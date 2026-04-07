@@ -203,7 +203,7 @@ async def main():
         # market_maker.run(),      # INACTIVO: sin pares configurados
         # haunter.run(),           # INACTIVO: señales RSI pero nunca ejecuta
         tg_commands.run(),
-        ws_broadcaster.run(),      # Dashboard WebSocket en ws://0.0.0.0:8000/ws/stream
+        _safe_run("WSBroadcaster", ws_broadcaster.run()),  # Dashboard WebSocket ws://0.0.0.0:8000/ws/stream
     ]
 
     # MemoryAgent — DESACTIVADO (solo alimentaba haunter que está apagado)
