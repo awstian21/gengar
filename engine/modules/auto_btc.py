@@ -29,7 +29,7 @@ from typing import Optional
 
 import aiohttp
 from py_clob_client.client import ClobClient
-from py_clob_client.clob_types import OrderArgs, OrderType
+from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOptions
 
 from core.config import CONFIG
 from engine.modules.risk_manager import KillSwitch
@@ -628,7 +628,7 @@ class AutoBTC:
                     None,
                     lambda: self.client.create_order(
                         OrderArgs(token_id=token_id, price=price, size=size, side=BUY),
-                        options={"tick_size": 0.01},
+                        options=PartialCreateOrderOptions(tick_size="0.01"),
                     ),
                 )
                 resp = await loop.run_in_executor(
