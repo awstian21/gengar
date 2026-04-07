@@ -90,6 +90,10 @@ BTC_MARKET_SLUGS = ["btc-updown-15m", "btc-updown-5m"]  # legacy compat
 GAMMA_API = "https://gamma-api.polymarket.com"
 CLOB_API  = "https://clob.polymarket.com"
 
+# ── Maker-first order system ──────────────────────────────────────────────────
+MAKER_FIRST  = True   # Try post-only maker order first (saves 2% taker fee)
+MAKER_WAIT_S = 25     # Max seconds to wait for maker fill before taker fallback
+
 # ── Trading ───────────────────────────────────────────────────────────────────
 ENTRY_DELAY_S       = 90
 MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
@@ -623,8 +627,134 @@ class AutoBTC:
         order_id = "DRY_RUN"
         if not CONFIG.dry_run:
             try:
-                loop  = asyncio.get_event_loop()
-                order = await loop.run_in_executor(
+                loop = asyncio.get_event_loop()
+
+                if MAKER_FIRST:
+                    # ── Maker-first path ────────────────────────────────────
+                    # Fetch order book to find best bid/ask for maker price
+                    maker_price = price  # fallback if book fetch fails
+                    try:
+                        session = await self._get_session()
+                        async with session.get(
+                            f"{CLOB_API}/book?token_id={token_id}",
+                            timeout=aiohttp.ClientTimeout(total=5),
+                        ) as book_resp:
+                            if book_resp.status == 200:
+                                book = await book_resp.json()
+                                if direction == "YES":
+                                    bids = book.get("bids", [])
+                                    if bids:
+                                        maker_price = float(bids[0]["price"])
+                                else:  # NO / DOWN
+                                    asks = book.get("asks", [])
+                                    if asks:
+                                        maker_price = float(asks[0]["price"])
+                    except Exception as book_err:
+                        logging.debug(f"[AUTO_BTC] book fetch failed: {book_err} — using mid price")
+
+                    # Clamp maker price to valid range
+                    maker_price = max(MIN_ENTRY_PRICE, min(maker_price, MAX_ENTRY_PRICE))
+                    maker_size  = round(stake / maker_price, 2)
+
+                    logging.info(
+                        f"[AUTO_BTC] MAKER order placed {maker_price:.3f} | waiting fill..."
+                    )
+
+                    maker_order = await loop.run_in_executor(
+                        None,
+                        lambda: self.client.create_order(
+                            OrderArgs(
+                                token_id=token_id,
+                                price=maker_price,
+                                size=maker_size,
+                                side=BUY,
+                            ),
+                            options={"tick_size": 0.01},
+                        ),
+                    )
+                    maker_resp = await loop.run_in_executor(
+                        None,
+                        lambda: self.client.post_order(
+                            maker_order, OrderType.GTC, post_only=True
+                        ),
+                    )
+
+                    if not maker_resp.get("success"):
+                        # post_only rejected (e.g. would cross book) — go straight to taker
+                        logging.info(
+                            f"[AUTO_BTC] MAKER rejected ({maker_resp.get('errorMsg')}) "
+                            f"— falling back to taker FOK"
+                        )
+                    else:
+                        maker_order_id = maker_resp.get("orderID", "")
+                        filled = False
+
+                        # Poll for fill
+                        for _ in range(MAKER_WAIT_S // 2):
+                            await asyncio.sleep(2)
+                            try:
+                                status = await loop.run_in_executor(
+                                    None,
+                                    lambda: self.client.get_order(maker_order_id),
+                                )
+                                if status.get("status") == "MATCHED":
+                                    filled = True
+                                    break
+                            except Exception:
+                                pass  # tolerate transient poll errors
+
+                        if filled:
+                            logging.info(
+                                f"[AUTO_BTC] MAKER filled — fee saved  [{maker_order_id[:8]}]"
+                            )
+                            order_id = maker_order_id
+                            # State update happens below — skip taker path
+                            self._deployed_usdc += stake
+                            self._open_positions[token_id] = {
+                                "title":        title,
+                                "direction":    direction,
+                                "signal_name":  signal_name,
+                                "entry_price":  maker_price,
+                                "stake":        stake,
+                                "size":         maker_size,
+                                "ts":           time.time(),
+                                "order_id":     order_id,
+                                "atr":          atr,
+                                "dual_tf":      dual_tf,
+                            }
+                            self._recent_signals.add(token_id)
+                            if len(self._recent_signals) > 20:
+                                self._recent_signals.discard(next(iter(self._recent_signals)))
+                            self._journal_write({
+                                "ts":           int(time.time()),
+                                "signal":       signal_name,
+                                "direction":    direction,
+                                "title":        title,
+                                "entry_price":  maker_price,
+                                "stake":        stake,
+                                "outcome":      None,
+                                "pnl":          None,
+                                "atr":          round(atr, 2),
+                                "dual_tf":      dual_tf,
+                                "order_id":     order_id,
+                                "maker":        True,
+                            })
+                            return
+
+                        # Timeout — cancel maker and fall through to taker
+                        logging.info(
+                            f"[AUTO_BTC] MAKER timeout — falling back to taker FOK"
+                        )
+                        try:
+                            await loop.run_in_executor(
+                                None,
+                                lambda: self.client.cancel(maker_order_id),
+                            )
+                        except Exception as cancel_err:
+                            logging.debug(f"[AUTO_BTC] cancel maker failed: {cancel_err}")
+
+                # ── Taker FOK path (always used when MAKER_FIRST=False; fallback otherwise) ──
+                taker_order = await loop.run_in_executor(
                     None,
                     lambda: self.client.create_order(
                         OrderArgs(token_id=token_id, price=price, size=size, side=BUY),
@@ -633,7 +763,7 @@ class AutoBTC:
                 )
                 resp = await loop.run_in_executor(
                     None,
-                    lambda: self.client.post_order(order, OrderType.FOK),
+                    lambda: self.client.post_order(taker_order, OrderType.FOK),
                 )
                 if not resp.get("success"):
                     logging.warning(
@@ -669,7 +799,7 @@ class AutoBTC:
             oldest = next(iter(self._recent_signals))
             self._recent_signals.discard(oldest)
 
-        # Journal
+        # Journal (taker/dry-run path — maker fills return early above)
         self._journal_write({
             "ts":           int(time.time()),
             "signal":       signal_name,
@@ -682,6 +812,7 @@ class AutoBTC:
             "atr":          round(atr, 2),
             "dual_tf":      dual_tf,
             "order_id":     order_id,
+            "maker":        False,
         })
 
     # ── Logica de evaluacion de senales ───────────────────────────────────────

@@ -12,12 +12,14 @@ import asyncio
 import json
 import logging
 import time
+from datetime import datetime
 from typing import Optional
 
 import aiohttp
 import websockets
 
 from core.config import CONFIG
+from engine.modules.momentum_tracker import momentum
 from engine.modules.risk_manager import KillSwitch
 from engine.modules.tg_commands import TG_STATE
 from engine.modules.trade_journal import TradeJournal, JournalEntry
@@ -27,9 +29,28 @@ _ORDER_FILLED = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfec
 _USDC_ASSET_ID = 0
 
 # ── Parámetros del detector ───────────────────────────────────────────────────
-MIN_WHALE_USDC  = 50.0    # compra mínima para considerar "whale"
-MIN_PRICE       = 0.55    # solo rango mid-high (estadística favorece YES)
-MAX_PRICE       = 0.88    # near-certain no vale la pena seguir
+MIN_WHALE_USDC  = 50.0    # compra mínima para considerar "whale" (prime hours)
+
+# ── Backtest-driven time filter ───────────────────────────────────────────────
+# Large trades at 18-23 UTC show 69-73% YES resolution (vs 50.6% baseline)
+# All other hours: require larger whale size to compensate
+_PRIME_HOURS_UTC = {18, 19, 20, 21, 22, 23, 0}  # 18:00-01:00 UTC
+_PRIME_MIN_USDC  = 50.0   # normal threshold during prime hours
+_NORMAL_MIN_USDC = 100.0  # higher threshold during off-peak hours
+
+def _is_prime_hour() -> bool:
+    return datetime.utcnow().hour in _PRIME_HOURS_UTC
+
+# ── Backtest-driven price range (CATE analysis) ───────────────────────────────
+# Backtest: CATE highest for 0.2-0.4 tokens when large whale buys
+# For big whales (>$100): allow lower price floor
+MIN_PRICE_NORMAL = 0.40   # was 0.55 — lowered based on CATE findings
+MIN_PRICE_LARGE  = 0.25   # for whale signals >$100: CATE=+0.29 in 0.2-0.4 bucket
+MAX_PRICE        = 0.88   # unchanged
+
+# Legacy alias kept for any code that references MIN_PRICE directly
+MIN_PRICE        = MIN_PRICE_NORMAL
+
 MAX_COPY_USDC = 2.33    # nuestro tamaño máximo por trade (4% de $64)
 COOLDOWN_S      = 120     # segundos de cooldown por token después de copiar
 GAMMA_API       = "https://gamma-api.polymarket.com"
@@ -157,9 +178,24 @@ class WhaleDetector:
         except Exception:
             return
 
-        if usdc_paid < MIN_WHALE_USDC:
+        # ── Backtest-driven time filter ───────────────────────────────────────
+        prime = _is_prime_hour()
+        effective_min = _PRIME_MIN_USDC if prime else _NORMAL_MIN_USDC
+        if usdc_paid < effective_min:
+            logging.info(
+                f"[WHALE] SKIP size ${usdc_paid:.0f} < {effective_min} "
+                f"(hour={datetime.utcnow().hour})"
+            )
             return
-        if not (MIN_PRICE <= price <= MAX_PRICE):
+        if prime:
+            logging.info(
+                f"[WHALE] PRIME_HOUR — threshold ${_PRIME_MIN_USDC:.0f} "
+                f"| hour={datetime.utcnow().hour} UTC"
+            )
+
+        # ── Backtest-driven price range (CATE) ───────────────────────────────
+        min_price = MIN_PRICE_LARGE if usdc_paid > 100 else MIN_PRICE_NORMAL
+        if not (min_price <= price <= MAX_PRICE):
             return
 
         logging.info(
@@ -217,8 +253,22 @@ class WhaleDetector:
                 logging.info(f"[WHALE] CLOB book error: {e}")
                 return
 
-        if not (MIN_PRICE <= current_price <= MAX_PRICE):
+        # Re-check price range with whale_usdc context
+        min_price_copy = MIN_PRICE_LARGE if whale_usdc > 100 else MIN_PRICE_NORMAL
+        if not (min_price_copy <= current_price <= MAX_PRICE):
             return
+
+        # ── Momentum filter ───────────────────────────────────────────────────
+        conf_mult = momentum.get_confidence_multiplier()
+        streak    = momentum.get_streak()
+        if conf_mult < 0.9:
+            logging.info(
+                f"[WHALE] Momentum bearish (streak={streak}) — reducing size"
+            )
+        effective_max = MAX_COPY_USDC * conf_mult
+
+        # Record trade for momentum tracking (YES = buying YES shares)
+        momentum.record_trade(is_yes=True, usdc_amount=whale_usdc)
 
         # Ejecutar orden
         if CONFIG.dry_run:
