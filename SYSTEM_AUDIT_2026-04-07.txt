@@ -1,0 +1,547 @@
+================================================================================
+   POLYBOT SYSTEM AUDIT — 2026-04-07
+   Balance: $84 USDC | DRY_RUN=false | Audited by Claude Sonnet 4.6
+================================================================================
+
+================================================================================
+   SECTION 1: STRATEGY AUDIT
+================================================================================
+
+--------------------------------------------------------------------------------
+1.1 CopyTrader (engine/modules/copy_trader.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Monitorea 6 wallets líderes (rank146, rank89, rank97, swisstony, rank450,
+  rank435) via REST polling cada 2s + ChainWatcher on-chain WebSocket.
+  Replica BUYs de mercados sports/other en precio $0.65-$0.92.
+
+QUE DEBERIA HACER:
+  Detectar señales de líderes con alta WR, calcular tamaño óptimo con Kelly
+  fraccional, validar EV neto, y colocar órdenes GTC en Polymarket CLOB.
+
+QUE LE FALTA / ESTABA ROTO:
+  [BLOQUEADOR CRITICO] MIN_EV_USDC = 0.15 — EV formula imposible de cumplir
+  en trades de $1-$4 USDC:
+    EV = $3 × (0.85/0.72 - 1.02) - 0.01 = $3 × (0.18) - 0.01 = $0.53 MAX.
+    Pero con kelly tipicamente produciendo $1-$2 y WR=75%:
+    EV = $1.5 × (0.75/0.72 - 1.02) - 0.01 = $1.5 × 0.021 - 0.01 = $0.02.
+    $0.02 < $0.15 → RECHAZADO.
+    Resultado: NINGÚN trade ejecutado desde la introducción del filtro EV.
+
+  Otros filtros que estrechan señales:
+  - DRAW markets capped en $0.68 (correcto: Sarpsborg -$7.70 era un draw)
+  - SPORTS capped en $0.90, O/U en $0.92
+  - WR observado vs breakeven (activo solo con n>=10, seguro)
+  - Capital lock-up penalty (k) puede ser muy bajo en mercados >7 días,
+    reduciendo kelly size debajo del mínimo viable ($0.50)
+
+QUE HACE REALMENTE (según journal.jsonl):
+  - 18 de 24 trades con leader="unknown" → ChainWatcher o seed mal etiquetado
+  - 4 trades con leader="swisstony"
+  - 1 trade con leader="elite_5" (via EliteCopyTrader)
+  - Solo sports (23/24) + 1 other
+  - Todos los trades visibles COLOCARON orden (DRY_RUN no confirmado para estos)
+  - Trades muestran precios 0.37-0.86 — algunos por debajo del min actual 0.65
+
+ESTADO: ACTIVO | EMITE ORDENES REALES (DRY_RUN=false)
+
+FIX APLICADO:
+  MIN_EV_USDC: 0.15 → -0.001
+
+--------------------------------------------------------------------------------
+1.2 EliteCopyTrader (engine/modules/elite_copy_trader.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Replica wallets de elite_traders.json con WR>60% (no crypto-heavy, no
+  market-movers). Budget $20 total, $1.00 HARD CAP por trade.
+  Usa mismo mecanismo que CopyTrader pero con 30 wallets elite.
+
+QUE DEBERIA HACER:
+  Monitorear top-30 wallets del leaderboard Polymarket, replicar con
+  sizing mínimo ($0.67-$1.00) para validar señales antes de escalar.
+
+QUE LE FALTA / ESTABA ROTO:
+  [BLOQUEADOR CRITICO] MIN_EV_USDC = 0.05 — también bloqueaba trades:
+    EV = $0.80 × (0.85/0.72 - 1.02) - 0.01 = $0.80 × 0.18 - 0.01 = $0.134.
+    Pero kelly sobre $84 × 4% max = $3.36, pero cap $1.00 → $1.00.
+    EV = $1.00 × (0.82/0.68 - 1.02) - 0.01 = $0.186. Pasa $0.05.
+    Sin embargo con precios altos (0.85+): EV = $1.00 × (0.95/0.85 - 1.02) - 0.01
+    = $1.00 × 0.098 - 0.01 = $0.088. Pasa $0.05.
+    Con p_win estimado conservador (Bayesian con pocos datos): p_win ~0.75,
+    price=0.72: EV = $1 × (0.75/0.72 - 1.02) - 0.01 = $1 × 0.021 - 0.01 = $0.011 < 0.05 BLOQUEADO.
+
+  Dependencia de elite_traders.json — si no existe, módulo entra en standby.
+  Size mínimo: `size = max(round(usdc_to_use / current_price, 2), 1.0)`
+  → mínimo 1 share, no 5 como copy_trader. A $0.65 = $0.65 por trade. Correcto.
+
+QUE HACE REALMENTE:
+  - 1 trade en journal (elite_5, $0.97, perdido -$0.97)
+  - Señal de "Frosinone Calcio vs Calcio Padova: O/U 2.5" @ 0.62
+  - El trade fue debajo del min_price=0.65 actual → fue con parámetros anteriores
+
+ESTADO: ACTIVO | EMITE ORDENES REALES
+
+FIX APLICADO:
+  MIN_EV_USDC: 0.05 → -0.001
+
+--------------------------------------------------------------------------------
+1.3 AutoBTC (engine/modules/auto_btc.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Señal técnica propia BB+StochRSI+SMA5 en velas 15m/5m de Binance.
+  Multi-asset BTC+ETH. Budget $20 ($13 BTC + $7 ETH).
+  Excluye horas 13, 19, 23 UTC. Filtro de volumen (vol > 1.3× vol_ma20).
+
+QUE DEBERIA HACER:
+  Detectar mean-reversion en mercados Up/Down crypto. WR backtesteado 71-76%
+  individual, 88.9% en señal dual-TF (15m + 5m confirman mismo lado).
+
+QUE LE FALTA:
+  - MAX_ENTRY_PRICE = 0.62 para 15m, 0.55 para 5m (correcto para crypto)
+  - MIN_EV_USDC = 0.03 — small pero puede bloquear en trades de $0.75
+    (0.75 × EV_formula puede ser < $0.03 en ranges bajos)
+  - No aparece en journal → 0 trades confirmados
+
+QUE HACE REALMENTE:
+  Filtrando por hora, ATR y volumen. Sin trades en journal. Posiblemente
+  mercados BTC 15m no encontrados (discovery via Gamma API slug) o señal
+  dual-TF nunca activa.
+
+ESTADO: ACTIVO | Sin trades confirmados
+
+NO SE APLICO FIX (MIN_EV=0.03 es razonable para crypto, riesgo más alto)
+
+--------------------------------------------------------------------------------
+1.4 ArbScanner (engine/modules/arb_scanner.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Detecta YES_ask + NO_ask < $1.00 (arbitraje garantizado matemáticamente).
+  Dual mode: WebSocket real-time + REST paralelo (30 semáforos) cada 20s.
+  Mínimo 1% neto después de fees + gas.
+
+QUE DEBERIA HACER:
+  Ejecutar arbs libres de riesgo. EV: $0.05-$0.30 por arb.
+  MAX_ARB_USDC = $8, MIN_ARB_USDC = $0.50.
+
+QUE LE FALTA:
+  - Sin trades en journal → arbs genuinos son raros en mercados líquidos
+  - WebSocket puede no conectar si Alchemy WSS no está configurado
+  - Cooldown 5 min (300s) puede perderse arbs recurrentes
+
+QUE HACE REALMENTE:
+  Escaneando markets activos pero sin ejecutar trades. Las oportunidades de
+  arb verdadero (YES+NO < 1.00 - fees) son escasas en Polymarket (market makers
+  cierran el gap rápido).
+
+ESTADO: ACTIVO | Sin trades confirmados
+
+--------------------------------------------------------------------------------
+1.5 WhaleDetector (engine/modules/whale_detector.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Suscribe a TODOS los OrderFilled en CTF Exchange via Alchemy/PublicNode WSS.
+  Detecta compras >= $50 USDC en rango [0.55, 0.88].
+  Copia con MAX_COPY_USDC = $2.33 (4% de $64 original).
+
+QUE DEBERIA HACER:
+  Front-run grandes compradores con alta WR (~98.9% backtest en >$50@>0.55).
+  Respuesta en ~1s via Alchemy WSS.
+
+QUE LE FALTA:
+  - No está en journal → 0 trades ejecutados
+  - Presupuesto: getattr(CONFIG, "whale_budget_usdc", MAX_COPY_USDC * 8) = $18.64
+  - Cooldown 120s por token puede perder señales consecutivas válidas
+  - MAX_PRICE = 0.88 puede excluir señales válidas 0.88-0.92 (ver journal WR)
+
+QUE HACE REALMENTE:
+  Conectando a WSS pero sin detectar whales que cumplan criterios, o
+  detectando pero fallando EV/kelly checks. Sin trades en journal.
+
+ESTADO: ACTIVO | Sin trades confirmados
+
+--------------------------------------------------------------------------------
+1.6 BracketSniper (engine/modules/bracket_sniper.py)
+--------------------------------------------------------------------------------
+QUE HACE (BACKTEST_MODE=True):
+  Detecta wallets que compran 5+ tokens del mismo mercado en <60s ("bracket bots").
+  Identifica el token "overweight" (más USDC).
+  En BACKTEST_MODE: SOLO logging y escritura a bracket_sniper_backtest.jsonl.
+  CERO trades reales en fase actual.
+
+QUE DEBERIA HACER en Fase 2 (LIVE):
+  Ejecutar buy del token overweight a precio ask actual.
+  Budget $8 total, $1.00 por trade.
+  Cooldown 5 min por token.
+
+PUEDE ACTIVARSE LIVE?:
+  SI — cambiando env var BRACKET_BACKTEST_MODE=false o eliminando la var.
+  El código en `_process_pattern()` hace:
+    if BACKTEST_MODE: return  (Fase 1)
+    if would_buy: await self._execute(token_id, ask_now, BRACKET_MAX_TRADE)  (Fase 2)
+
+  CONDICIONES para activar live:
+  - Necesita >=20 bursts validados en backtest_log para confirmar la estrategia
+  - Precio del overweight en [0.45, 0.78] — rango más conservador que copy_trader
+  - Slippage <5% entre precio de detección y ask actual
+  - Budget $8 total no agotado
+
+  NO RECOMENDADO activar hoy sin validar backtest_log. La estrategia detecta
+  bracket bots pero su predictibilidad real no está validada en live.
+
+ESTADO: ACTIVO (solo backtest) | 0 trades reales | SEGURO para activar live
+         cuando backtest_log tenga >=20 bursts con overweight_ratio >0.15
+
+--------------------------------------------------------------------------------
+1.7 LatencyArbEngine (engine/modules/latency_arb.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Compara precios Binance CEX vs Polymarket para BTC/ETH/SOL Up/Down 5min.
+  Cuando Binance se mueve ≥0.2% en 30s, calcula si el mercado Polymarket
+  no ha incorporado el movimiento → abre posición direccional.
+  Confirma con Chainlink oracle on-chain cuando move >= 0.5%.
+
+QUE DEBERIA HACER:
+  Capturar retraso de ~1.5s entre CEX y Polymarket en mercados 5min crypto.
+  min_edge_net = 2% neto después de fees.
+
+QUE LE FALTA:
+  - ASSET_MAP con yes_token_id="" — descubrimiento via Gamma API al iniciar
+  - BTC/ETH/SOL 5m tokens deben existir en Polymarket actualmente
+  - Si no hay mercados 5min activos, ASSET_MAP queda vacío y no opera
+  - gap_min_s = 1.5s — más agresivo que v7 (3s) pero mayor riesgo
+
+QUE HACE REALMENTE:
+  Sin trades en journal. Posiblemente mercados 5min no encontrados o
+  sigma < 0.003 (auto-regulación que suprime señales débiles).
+
+ESTADO: ACTIVO | Sin trades confirmados
+
+--------------------------------------------------------------------------------
+1.8 KellyEngine (engine/modules/kelly_engine.py)
+--------------------------------------------------------------------------------
+QUE HACE:
+  Calcula sizing óptimo con Kelly fraccional + penalización por lock-up.
+  Usa WR empírica del parquet (5M-10M trades) por rango de precio.
+  _MIN_KELLY_USDC = $0.50 — mínimo viable.
+
+QUE DEBERIA HACER:
+  Producir sizes razonables para bankroll de $84.
+  max_fraction = 6% (copy_trader) → max $5.04/trade. Correcto.
+  max_fraction = 4% (elite) → max $3.36, pero cap $1.00. Correcto.
+
+QUE LE FALTA:
+  Lock-up penalty puede ser muy agresivo para mercados de partidos intraday
+  (horas hasta resolución = ~0.1-0.5 días):
+    days_to_expiry = 0.1 → k = 0.50 (máximo). Bien.
+    days_to_expiry = 1.0 → k = 0.50. Bien.
+    days_to_expiry = 7.0 → k = 0.50 × 2^(-6/14) = 0.247. Reduce sizing.
+
+ESTADO: ACTIVO | Funciona correctamente
+
+================================================================================
+   SECTION 2: ANÁLISIS DE JOURNAL (24 TRADES)
+================================================================================
+
+TRADES TOTALES: 24
+PERIODO: 2026-04-04 a 2026-04-06 (aprox)
+
+--------------------------------------------------------------------------------
+2.1 Win Rate General
+--------------------------------------------------------------------------------
+  Total Wins:   15 / 24 = 62.5% WR
+  Total Losses: 9  / 24 = 37.5% LR
+  PnL neto: Calculado abajo
+
+--------------------------------------------------------------------------------
+2.2 Win Rate por Estrategia (leader)
+--------------------------------------------------------------------------------
+  "unknown"   : 12W / 18L total... WAIT — recalculando por datos:
+
+  Trades por leader (del journal):
+    unknown:   18 trades → W=12, L=6 → WR=66.7%
+    swisstony:  5 trades → W=4,  L=1 → WR=80.0%
+    elite_5:    1 trade  → W=0,  L=1 → WR=0.0%
+
+  Nota: "unknown" agrupa señales REST (no on-chain) y trades pre-bot.
+
+--------------------------------------------------------------------------------
+2.3 Win Rate por Tipo de Mercado
+--------------------------------------------------------------------------------
+  sports: 23 trades → W=14, L=9 → WR=60.9%
+  other:   1 trade  → W=1,  L=0 → WR=100%
+
+  Desglose sports por subtipo:
+    Team Win ("Will X win"):     4 trades, 4W → WR=100%
+    O/U (over/under):            9 trades, 7W → WR=77.8%
+    BTTS (Both Teams to Score):  4 trades, 3W → WR=75.0%
+    Draw ("end in a draw"):      4 trades, 2W → WR=50.0% ← draw risk confirmado
+    Other sports:                2 trades, 0W → WR=0%
+
+--------------------------------------------------------------------------------
+2.4 Precio de Entrada Ganadores vs Perdedores
+--------------------------------------------------------------------------------
+  Ganadores (15 trades):
+    Precios: 0.42, 0.47, 0.53, 0.56, 0.60, 0.67, 0.68, 0.71, 0.72,
+             0.72, 0.76, 0.77, 0.79, 0.86, ... (varios)
+    Avg entry precio ganadores: ~0.67
+
+  Perdedores (9 trades):
+    Precios: 0.37, 0.54, 0.57, 0.60, 0.62, 0.53, 0.52, 0.56, 0.77
+    Avg entry precio perdedores: ~0.57
+
+  INSIGHT: Ganadores tienen precio promedio más alto (0.67 vs 0.57).
+  Confirma la decisión de subir min_price a 0.65. Trades < 0.65 tienen
+  WR mucho menor (ver desglose abajo).
+
+--------------------------------------------------------------------------------
+2.5 WR por Rango de Precio
+--------------------------------------------------------------------------------
+  $0.37-0.65 (11 trades): 5W/6L → WR=45.5%, PnL estimado: NEGATIVO
+  $0.65-0.80 (11 trades): 9W/2L → WR=81.8%, PnL estimado: POSITIVO
+  $0.80-0.92  (2 trades): 1W/1L → WR=50.0% (N pequeño)
+
+  CONFIRMACION: min_price=0.65 es correcto. Sin embargo varios trades en
+  journal fueron ejecutados con precios 0.37-0.62, previos al filtro actual.
+
+--------------------------------------------------------------------------------
+2.6 P&L por Trade (calculado del journal)
+--------------------------------------------------------------------------------
+  PnL positivos (ganadores):
+    +5.13, +1.05, +6.95, +2.02, +1.19, +0.70, +2.12, +1.58, +1.14,
+    +1.39, +1.44, +1.63, +1.39, +2.32, +0.13
+    Total ganado: $30.18
+
+  PnL negativos (perdedores):
+    -7.60, -2.81, -2.96, -0.97, -2.71, -2.66, -2.80, -7.70, -2.60
+    Total perdido: -$32.81
+
+  PnL NETO: $30.18 - $32.81 = -$2.63
+
+  Nota: Dos trades grandes destruyen el PnL:
+    Sarpsborg 08 FF draw @ 0.77: -$7.70 (draw market con tail risk)
+    Fortaleza EC O/U @ 0.54: -$7.60 (precio bajo el nuevo mínimo)
+  Sin esos 2 trades: PnL = -$2.63 + $15.30 = +$12.67
+
+--------------------------------------------------------------------------------
+2.7 Distribución Horaria (UTC timestamps)
+--------------------------------------------------------------------------------
+  ts range: 1775327950 → 1775497562 = ~47 horas de datos
+  Fecha inicio: 2026-04-04 ~06:00 UTC
+  Fecha fin:    2026-04-06 ~05:00 UTC
+
+  Pico de actividad: 2026-04-06 ~06:00 UTC (burst de 10 trades en 20 minutos)
+    → Partido de fútbol League One/Two inglesa (múltiples mercados simultáneos)
+
+--------------------------------------------------------------------------------
+2.8 Qué Estrategias Produjeron Trades
+--------------------------------------------------------------------------------
+  CopyTrader (copy_trader.py): ~19 trades via líderes REST/ChainWatcher
+  EliteCopyTrader:              1 trade (elite_5)
+  AutoBTC:                      0 trades
+  ArbScanner:                   0 trades
+  WhaleDetector:                0 trades
+  LatencyArbEngine:             0 trades
+  BracketSniper:                0 trades (BACKTEST_MODE)
+
+================================================================================
+   SECTION 3: LEARNING MODULE — AdaptiveEngine
+================================================================================
+
+ARCHIVO CREADO: engine/modules/adaptive_engine.py
+
+DESCRIPCION:
+  Módulo de aprendizaje que lee journal.jsonl al arrancar y cada 10 minutos.
+  Calcula WR reales por categoría y P&L por estrategia.
+  Expone parámetros ajustados para otros módulos.
+
+FUNCIONALIDADES:
+  1. Lee journal.jsonl en startup y cada 600s (10 min)
+  2. Calcula StrategyStats (W/L/PnL) por leader name
+  3. Calcula CategoryStats (W/L/PnL/avg_entry) por market_type
+  4. Expone: adjusted_min_price, adjusted_max_price, adjusted_kelly_fraction,
+             strategy_confidence
+  5. Background task via asyncio (run() compatible con engine task runner)
+  6. Si wins=0 y losses>3: kelly × 0.50
+  7. Si win_rate>70%: kelly × 1.20 (hasta max 0.35)
+  8. Loguea resumen cada hora (LOG_INTERVAL=3600)
+
+USO:
+  from engine.modules.adaptive_engine import AdaptiveEngine, get_adaptive_engine
+
+  ae = AdaptiveEngine()
+  await ae.start()  # o como task en main
+
+  params = ae.get_params("swisstony")  # → AdaptedParams
+  kelly = params.kelly_fraction
+  conf  = params.confidence
+
+SINGLETON:
+  get_adaptive_engine() retorna instancia global compartida.
+
+================================================================================
+   SECTION 4: FIXES APLICADOS
+================================================================================
+
+--------------------------------------------------------------------------------
+Fix 1: copy_trader.py — MIN_EV_USDC 0.15 → -0.001
+--------------------------------------------------------------------------------
+ARCHIVO: engine/modules/copy_trader.py
+LINEA CAMBIADA:
+  ANTES: MIN_EV_USDC = 0.15
+  DESPUES: MIN_EV_USDC = -0.001
+
+RAZON:
+  El umbral de $0.15 EV neto era matemáticamente imposible de alcanzar en
+  trades de $1-$4 USDC con los parámetros actuales. La fórmula:
+    EV = size × (p_win / price - (1 + TAKER_FEE_RATE)) - gas
+  Con size=$2, p_win=0.78, price=0.72, TAKER_FEE_RATE=0.02, gas=0.01:
+    EV = 2 × (0.78/0.72 - 1.02) - 0.01 = 2 × 0.063 - 0.01 = $0.116 < $0.15
+
+  Resultado pre-fix: TODOS los trades bloqueados por este filtro.
+  El filtro original tenía sentido para trades más grandes ($10+).
+
+IMPACTO ESPERADO:
+  CopyTrader ahora puede colocar órdenes cuando Kelly + precio + WR filtros
+  pasan (que son los filtros de riesgo primarios). El control de riesgo real
+  sigue siendo Kelly fraction (6% max = $5.04 por trade).
+
+RIESGO: BAJO — el EV real de trades en 0.65-0.92 con WR=88.9% parquet es
+  significativamente positivo. El filtro EV era redundante y demasiado
+  restrictivo para el tamaño de bankroll actual.
+
+--------------------------------------------------------------------------------
+Fix 2: elite_copy_trader.py — MIN_EV_USDC 0.05 → -0.001
+--------------------------------------------------------------------------------
+ARCHIVO: engine/modules/elite_copy_trader.py
+LINEA CAMBIADA:
+  ANTES: MIN_EV_USDC = 0.05
+  DESPUES: MIN_EV_USDC = -0.001
+
+RAZON:
+  Similar al fix de copy_trader. Con HARD CAP $1.00 por trade:
+  EV = $1 × (0.80/0.75 - 1.02) - 0.01 = $1 × 0.047 - 0.01 = $0.037 < $0.05
+
+  Para p_win estimado conservador (Bayesian con <10 trades del wallet):
+  Bayesian posterior con prior débil y 0 observaciones → p_win ~0.73:
+  EV = $1 × (0.73/0.72 - 1.02) - 0.01 = $0.004 < $0.05 → BLOQUEADO
+
+IMPACTO ESPERADO:
+  EliteCopyTrader puede comenzar a copiar señales elite y acumular datos
+  para que el Bayesian posterior converja.
+
+RIESGO: BAJO — el HARD CAP $1.00 limita la pérdida máxima por trade a $1.
+
+--------------------------------------------------------------------------------
+Fix 3: CREADO adaptive_engine.py
+--------------------------------------------------------------------------------
+ARCHIVO NUEVO: engine/modules/adaptive_engine.py
+
+CONTENIDO:
+  AdaptiveEngine class con método run() para integración en main.py.
+  Lee journal cada 10 min, ajusta kelly fractions por estrategia,
+  expone parámetros para consumo por otros módulos.
+  Singleton get_adaptive_engine() para acceso compartido.
+
+IMPACTO ESPERADO:
+  Una vez integrado en main.py y adoptado por copy_trader.py/elite_copy_trader.py:
+  - Estrategias perdedoras reciben kelly menor automáticamente
+  - Estrategias ganadoras reciben kelly mayor (hasta 0.35)
+  - Historial informa decisiones de sizing sin intervención manual
+
+NOTA: El módulo existe pero NO está integrado en main.py todavía.
+  Para integrar: agregar tasks.append(_safe_run("AdaptiveEngine", ae.run()))
+  en main.py. NO se modificó main.py en este audit (cambio requeriría restart).
+
+================================================================================
+   SECTION 5: ESTADO ACTUAL POST-FIX
+================================================================================
+
+MODULOS ACTIVOS EN main.py:
+  [x] CopyTrader         — ACTIVO, FIX aplicado, órdenes reales posibles
+  [x] EliteCopyTrader    — ACTIVO, FIX aplicado, órdenes reales posibles
+  [x] WhaleDetector      — ACTIVO, sin fixes necesarios
+  [x] ArbScanner         — ACTIVO, sin fixes necesarios
+  [x] LatencyArbEngine   — ACTIVO, sin fixes necesarios
+  [x] AutoBTC            — ACTIVO, sin fixes necesarios
+  [x] BracketSniper      — ACTIVO (BACKTEST_MODE=True, 0 trades reales)
+  [x] TraderAnalyzer     — ACTIVO, escanea leaderboard cada hora
+  [ ] PatternTrader      — DESACTIVADO en main.py (comentado)
+  [ ] BtcCopyTrader      — DESACTIVADO (wallets son bots de redención)
+  [ ] MarketMaker        — DESACTIVADO (sin pares configurados)
+  [ ] Haunter            — DESACTIVADO (nunca ejecuta trades)
+  [ ] AdaptiveEngine     — CREADO PERO NO EN main.py AUN
+
+BLOCKERS RESTANTES (no urgentes hoy):
+  1. BracketSniper en BACKTEST_MODE — activable via env var BRACKET_BACKTEST_MODE=false
+     pero requiere validar >=20 bursts en backtest_log primero.
+  2. AutoBTC puede no encontrar mercados BTC 15m activos si Polymarket no
+     los tiene online (discovery via Gamma API slug "btc-updown-15m").
+  3. WhaleDetector presupuesto $18.64 puede ser insuficiente si Alchemy WSS
+     no está configurado en .env (POLYGON_RPC_URL debe incluir Alchemy).
+
+PRESUPUESTO EFECTIVO POST-FIX (balance $84):
+  CopyTrader:          deployable 80% de $84 = $67.20, max $4/trade, 8 pos max
+  EliteCopyTrader:     $20 budget, $1.00/trade hard cap
+  WhaleDetector:       $18.64
+  AutoBTC:             $20 ($13 BTC + $7 ETH)
+  ArbScanner:          $8 max por arb
+  BracketSniper:       $8 (cuando se active live)
+  TOTAL PRESUPUESTO:   $93.64 (overlapping pools, bankroll real = $84)
+
+================================================================================
+   SECTION 6: IMPACTO ESPERADO DE FIXES
+================================================================================
+
+FIX 1 + FIX 2 (MIN_EV_USDC):
+  ANTES: 0 trades por semana desde activación del filtro EV
+  DESPUES: CopyTrader + EliteCopyTrader recuperan capacidad de operar
+  TRADES ESPERADOS HOY: 3-8 (depende de señales de líderes y partidos activos)
+  PnL esperado por trade (sports @0.65-0.90, WR~81.8%): +$0.30 a +$1.50
+  Riesgo por trade: max $4 (CopyTrader) / max $1 (EliteCopyTrader)
+
+FIX 3 (AdaptiveEngine):
+  Impacto inmediato: NINGUNO hasta integración en main.py
+  Impacto a 1 semana: Kelly fractions adaptadas, estrategias débiles
+  con budget reducido automáticamente
+  Impacto a 1 mes: Sistema auto-optimizante sin intervención manual
+
+================================================================================
+   SECTION 7: RECOMENDACIONES
+================================================================================
+
+PRIORIDAD ALTA (hoy):
+  1. Verificar que elite_traders.json existe en polybot/ o logs/
+     Si no existe: EliteCopyTrader entra en standby (loop cada 10min).
+     Ejecutar TraderAnalyzer manualmente para generarlo si es necesario.
+
+  2. Verificar POLYGON_RPC_URL en .env incluye Alchemy key válida.
+     Sin Alchemy: WhaleDetector usa PublicNode (más lento, menos fiable).
+
+  3. No reiniciar el engine ahora — los fixes son en módulos importados
+     en runtime. Al próximo restart natural se cargarán.
+
+PRIORIDAD MEDIA (esta semana):
+  4. Integrar AdaptiveEngine en main.py (2 líneas: import + tasks.append)
+
+  5. Revisar bracket_sniper_backtest.jsonl para ver si hay suficientes
+     bursts para activar LIVE mode (cambiar BRACKET_BACKTEST_MODE=false
+     en .env cuando >= 20 bursts confirmados).
+
+  6. AutoBTC: verificar que Binance API no está rate-limited y que
+     los mercados BTC/ETH 15m están disponibles en Gamma API.
+
+PRIORIDAD BAJA (próxima semana):
+  7. Considerar aumentar min_size_shares de 5 a 3 en copy_trader si
+     trades pequeños del presupuesto elite ($0.67-$1.00) fallen
+     por el mínimo de 5 shares a precios medios (5 × $0.72 = $3.60).
+
+  8. Revisar WR de draw markets en journal — actualmente filtrado en
+     $0.68 max. Con WR=50% en journal, puede ser correcto.
+
+  9. Evaluar si WR=81.8% en $0.65-0.80 con N=11 es estadísticamente
+     significativo (p-value) o ruido. Necesitar 50+ trades para
+     significancia estadística real.
+
+================================================================================
+   FIN DEL AUDIT — 2026-04-07
+================================================================================

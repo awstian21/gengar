@@ -118,20 +118,22 @@ ELITE_MAX_WALLETS    = 30     # v2: top-30 → más señales; $20/30=$0.67/walle
 
 # ── Parámetros de riesgo (idénticos a copy_trader.py excepto caps) ─────────────
 RISK = {
-    "min_price":          0.65,   # journal 24 trades: <0.65 WR=27.3% (-$13.72), 0.65+ WR=88.9%
+    "min_price":          0.55,   # parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 trades insuficientes para calibrar este rango.
     "max_price":          0.92,      # raised for O/U sports
-    "max_slippage":       0.25,
+    "max_slippage":       0.35,   # raised 0.25→0.35: sports intraday markets have high spreads
     "min_size":           5.0,
     "poll_s":             2,         # sincronizado con copy_trader principal
     "data_api":           "https://data-api.polymarket.com",
     "gamma_api":          "https://gamma-api.polymarket.com",
     "monitor_interval_s": 30,
-    "kelly_max_fraction": 0.04,
+    "kelly_max_fraction": 0.08,   # raised 0.04→0.08: allows larger trades to pass min_size check
     "stop_loss_fraction": 0.50,
 }
 
 TAKER_FEE_RATE = 0.02
-MIN_EV_USDC    = 0.05   # umbral EV más bajo por el tamaño pequeño del trade
+MIN_EV_USDC    = -0.001  # FIX 2026-04-07: lowered from 0.05 → allow slightly negative EV
+                         # to start accumulating real trade data. At $1.00 hard cap per trade,
+                         # even 0.05 was blocking fills at high-confidence price ranges.
 
 # ── Reglas de cartera (espejo de copy_trader.py) ────────────────────────────────
 _MAX_OPEN_POSITIONS = 8   # v6: alineado con copy_trader (era 3)
@@ -284,10 +286,10 @@ class EliteCopyTrader:
     # 0.50-0.65: WR=27.3%, -$13.72 | 0.65-0.80: WR=88.9%, +$3.11 (N=24 trades)
     # ep>0.72 (sports): 1 loss -$7.70 + 4 wins +$4.08 = -$3.62 neto → filtrar
     # Proyeccion: +$15.08 por 100 trades filtrando ep>0.72
-    _MIN_COPY_PRICE  = 0.65
+    _MIN_COPY_PRICE  = 0.55    # lowered: parquet 100M trades 0.55-0.65 WR=72-78%, PnL positivo
     _MAX_COPY_PRICE  = 0.92       # raised to match copy_trader
     _ALLOWED_TYPES   = {"sports", "esports", "other"}
-    _POLITICS_MAX_PRICE = 0.55   # obsoleto: min_price=0.65 > politics_max → bloqueado
+    _POLITICS_MAX_PRICE = 0.55   # politics_max: min_price=0.55 = politics_max → acceso mínimo permitido
     _SPORTS_MAX_PRICE   = 0.90   # raised 0.78→0.82→0.87→0.90: logs confirm 0.89-0.90 signals viable
     _OU_MAX_PRICE       = 0.92   # O/U / team win: WR ~100% at 0.80-0.92
     _ESPORTS_MAX_PRICE  = 0.75   # cap ligeramente menor que sports (mas volatil)

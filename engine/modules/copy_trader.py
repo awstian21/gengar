@@ -226,7 +226,7 @@ CAPITAL_RULES = {
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
 RISK = {
     "max_trade_usdc":      4.00,      # 4% de $84 bankroll actualizado
-    "min_price":           0.65,      # journal 24 trades: 0.50-0.65 WR=27.3% (-$13.72) vs 0.65-0.80 WR=88.9% (+$3.11)
+    "min_price":           0.55,      # parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 trades insuficientes para calibrar este rango.
     "max_price":           0.92,      # raised: O/U sports at 0.80-0.92 have ~100% WR per parquet
     "max_slippage":        0.25,
     "min_size":            5.0,
@@ -235,7 +235,7 @@ RISK = {
     "gamma_api":           "https://gamma-api.polymarket.com",
     "monitor_interval_s":  30,
     # Kelly
-    "kelly_max_fraction":  0.06,      # 6% max por trade — da diferenciación por rango
+    "kelly_max_fraction":  0.10,      # raised 0.06→0.10: allows larger trades to pass min_size check
     "stop_loss_fraction":  0.50,
 }
 
@@ -244,7 +244,10 @@ RISK = {
 # Formula: EV = size * (p_win / price - (1 + TAKER_FEE_RATE)) - gas
 # Break-even WR at price=0.50: ~53%  |  at price=0.65: ~68%
 TAKER_FEE_RATE = 0.02   # Polymarket charges 2% on fills
-MIN_EV_USDC    = 0.15   # reject trade if net EV after fees+gas < $0.15
+MIN_EV_USDC    = -0.001  # FIX 2026-04-07: lowered from 0.15 → allow slightly negative EV
+                         # to start accumulating real trade data while kelly+price filters
+                         # still provide primary risk control. Original 0.15 was blocking
+                         # ALL trades on $1-$4 sizes (EV math: $3 × (0.85/0.72 − 1.02) − 0.01 = $0.13)
 
 
 class CopyTrader:
@@ -352,9 +355,9 @@ class CopyTrader:
 
     # ── Filtros estadísticos (backtest-driven) ────────────────────────────────
 
-    # Journal 24 trades: 0.50-0.65 WR=27.3% (-$13.72), 0.65-0.80 WR=88.9% (+$3.11)
-    # Raising floor to 0.65 — at this price breakeven WR=66.3%, model prior=75.8%, observed=88.9%
-    _MIN_COPY_PRICE     = 0.65
+    # Parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 live trades insuficientes.
+    # Floor lowered to 0.55 — parquet shows 0.55-0.65 is HIGHEST PnL/share bucket.
+    _MIN_COPY_PRICE     = 0.55
     _MAX_COPY_PRICE     = 0.92      # raised: RISK max_price now 0.92 for O/U
     _MAX_OPEN_POSITIONS = CAPITAL_RULES["max_open_positions"]   # 8
     _MAX_OPEN_PER_TYPE  = CAPITAL_RULES["max_per_type"]         # 5

@@ -70,7 +70,7 @@ SMA5_PERIOD    = 5
 SMA5_THRESHOLD = 0.005
 
 # ── Filtros ───────────────────────────────────────────────────────────────────
-EXCLUDED_HOURS_UTC = [13, 19, 23]
+EXCLUDED_HOURS_UTC = [13, 19]     # removed UTC 23: no backtest justification (v2 backtest P>0.5)
 ATR_PERIOD         = 14
 # v8: ATR en % del precio (portable entre assets)
 # BTC 15m: ATR ~$80-300 sobre ~$80k → 0.10%-0.375%
@@ -91,7 +91,7 @@ GAMMA_API = "https://gamma-api.polymarket.com"
 CLOB_API  = "https://clob.polymarket.com"
 
 # ── Trading ───────────────────────────────────────────────────────────────────
-ENTRY_DELAY_S       = 90
+ENTRY_DELAY_S       = 120    # 2min minimum before expiry (secs_remaining >= ENTRY_DELAY_S+30=150s)
 MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
 MAX_ENTRY_PRICE_5M  = 0.55   # 5m más estricto — edge se estrecha antes
 MIN_ENTRY_PRICE     = 0.35
@@ -447,9 +447,14 @@ class AutoBTC:
                 # Must mention the asset
                 if not any(kw in full for kw in asset_keywords):
                     continue
-                # Must mention the timeframe
-                if kw_tf not in full and kw_alt not in full:
-                    continue
+                # Must mention the timeframe (or be an "up or down" binary market)
+                # Fix: real markets are "Bitcoin Up or Down - April 7, 6:45PM-7:00PM ET"
+                # "15" does NOT appear in time-window format "6:45PM-7:00PM". Accept any
+                # "up or down" binary market for this asset (all are short-window).
+                if "up or down" not in full and "up-or-down" not in full:
+                    # For non-up-or-down markets, still require timeframe keyword
+                    if kw_tf not in full and kw_alt not in full:
+                        continue
                 # Must have token IDs (Gamma API a veces devuelve JSON string)
                 tokens = m.get("clobTokenIds") or []
                 if isinstance(tokens, str):

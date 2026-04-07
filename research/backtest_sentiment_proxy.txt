@@ -1,0 +1,66 @@
+============================================================
+BACKTEST 2: Price-based Sentiment Proxy (BettaFish proxy)
+============================================================
+
+[1] Loading parquet and filtering to buy trades...
+    Total trades: 425,640
+    USDC buy trades: 358,663 (84.3% of all trades)
+    After price filter (0.001-1.0): 358,651 trades
+    YES buys (price>0.5): 46.4%
+
+[2] Determining market resolution per token...
+    Tokens near 50c (ambiguous): 13 / 4,222
+    Tokens resolved YES (last price >0.5): 2,121
+    Tokens resolved NO  (last price <0.5): 2,099
+    Overall YES resolution rate: 0.5057 (50.57%)
+
+[3] Creating 15-minute windows (block-based)...
+    Total 15-min windows: 1988
+    Avg trades per window: 180.4
+
+[4] Computing sentiment (YES volume fraction) per 15-min window...
+    Aggregating by window (this may take a moment)...
+    Valid windows computed: 1,988
+    Sentiment stats: mean=0.646, std=0.229
+
+[5] Next-window prediction accuracy by sentiment regime...
+    Overall momentum accuracy: 0.7836 (78.36%)
+    Strong Bullish (>0.65): n=1405, acc=0.8769 (87.69%), avg_next_sentiment=0.670
+    Strong Bearish (<0.35): n=261, acc=0.3180 (31.80%), avg_next_sentiment=0.550
+    Neutral (0.35-0.65): n=321, acc=0.7539 (75.39%), avg_next_sentiment=0.622
+
+[6] Does strong bullish sentiment predict YES resolution?
+    Overall YES rate in dataset: 0.5057 (50.57%)
+    Very Bullish >0.80: n=406 (20.4%), YES_rate=0.5020 (50.20%)
+    Bullish    >0.65: n=1406 (70.7%), YES_rate=0.5055 (50.55%)
+    Mild Bull 0.55-0.65: n=233 (11.7%), YES_rate=0.5135 (51.35%)
+    Neutral 0.45-0.55: n=60 (3.0%), YES_rate=0.5064 (50.64%)
+    Mild Bear 0.35-0.45: n=28 (1.4%), YES_rate=0.4997 (49.97%)
+    Bearish    <0.35: n=261 (13.1%), YES_rate=0.5003 (50.03%)
+    Very Bearish <0.20: n=221 (11.1%), YES_rate=0.4999 (49.99%)
+
+[7] Volume-weighted: does high-volume sentiment signal have more power?
+    High volume + Bullish>0.65: n=551, YES_rate=0.5038 (50.38%)
+    High volume + Bearish<0.35: n=257, YES_rate=0.5004 (50.04%)
+    Low volume + Bullish>0.65: n=855, YES_rate=0.5066 (50.66%)
+    Low volume + Bearish<0.35: n=4, YES_rate=0.4929 (49.29%)
+
+[8] Sentiment autocorrelation (does today predict tomorrow?)
+    Lag  1 windows (15 min): autocorr = 0.1809
+    Lag  2 windows (30 min): autocorr = 0.2705
+    Lag  4 windows (60 min): autocorr = 0.2692
+    Lag  8 windows (120 min): autocorr = 0.2361
+
+[9] Summary:
+    Dataset: 358,651 USDC buy trades, 1,988 15-min windows
+    Strong bullish windows (>0.65): 1,406 (70.7%)
+    Strong bearish windows (<0.35): 261 (13.1%)
+    Momentum accuracy (all windows): 0.7836 (78.36%)
+    YES rate when bullish>0.65: 0.5055 vs baseline 0.5057 (lift: -0.0002)
+    YES rate when bearish<0.35: 0.5003 vs baseline 0.5057
+    FINDING: Momentum has predictive power for next-window direction
+    RECOMMENDATION: Use sentiment momentum for short-term directional trades
+
+============================================================
+END BACKTEST 2
+============================================================

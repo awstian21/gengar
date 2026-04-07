@@ -295,6 +295,15 @@ async def main():
         except Exception as e:
             logging.warning(f"[ENGINE] AutoBTC no pudo instanciar: {e}")
 
+    # AdaptiveEngine — ACTIVO: lee journal.jsonl cada 10min y ajusta kelly fractions
+    try:
+        from engine.modules.adaptive_engine import get_adaptive_engine
+        adaptive = get_adaptive_engine()
+        tasks.append(_safe_run("AdaptiveEngine", adaptive.run()))
+        logging.info("[ENGINE] AdaptiveEngine añadido al gather")
+    except Exception as e:
+        logging.warning(f"[ENGINE] AdaptiveEngine no disponible: {e}")
+
     await asyncio.gather(*tasks)
 
 

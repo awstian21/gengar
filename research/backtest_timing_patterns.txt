@@ -1,0 +1,115 @@
+============================================================
+BACKTEST 3: Timing and Streak Patterns (MiroFish proxy)
+============================================================
+
+[1] Loading and preparing data...
+    Total trades: 425,640
+    USDC buy trades: 358,651
+    Block range -> approx 21 days, 24 hours/day covered
+
+[2] Computing resolution proxy per token...
+    YES tokens (resolved): 2,121
+    NO tokens (resolved):  2,101
+    Overall YES resolution rate: 0.5057
+
+[3] Hourly volume and trade patterns...
+     Hour       Vol($)   Trades  LargeFrac  AvgSize($)  YesFrac  YesRes%
+        0      408,614   13,605      0.059       30.03    0.469    50.5%
+        1      436,671   13,745      0.058       31.77    0.469    50.6%
+        2      421,270   14,237      0.055       29.59    0.474    50.2%
+        3      431,265   14,831      0.065       29.08    0.460    49.7%
+        4      378,010   13,851      0.065       27.29    0.464    50.2%
+        5      495,657   14,606      0.076       33.94    0.461    51.4%
+        6      495,861   14,574      0.081       34.02    0.461    50.3%
+        7      478,396   14,494      0.081       33.01    0.470    50.7%
+        8      362,055   14,564      0.080       24.86    0.470    50.8%
+        9      613,849   14,895      0.087       41.21    0.472    50.8%
+       10      567,947   15,363      0.078       36.97    0.462    50.5%
+       11      665,329   14,772      0.086       45.04    0.462    50.5%
+       12      649,032   14,143      0.080       45.89    0.451    50.8%
+       13      555,729   15,075      0.089       36.86    0.465    52.5%
+       14      767,451   16,275      0.080       47.16    0.454    50.3%
+       15      654,450   15,850      0.086       41.29    0.459    52.0%
+       16      748,060   17,024      0.074       43.94    0.464    50.9%
+       17      720,675   17,126      0.075       42.08    0.464    50.0%
+       18      668,214   16,145      0.072       41.39    0.461    49.6%
+       19      622,006   14,931      0.062       41.66    0.468    49.9%
+       20      576,986   15,186      0.061       37.99    0.463    50.5%
+       21      386,997   14,153      0.057       27.34    0.463    50.1%
+       22      426,198   14,639      0.055       29.11    0.471    51.1%
+       23      395,904   14,567      0.049       27.18    0.469    49.7%
+
+[4] Identifying 'hot windows' (hours with above-median large-trade fraction)...
+    Median large-trade fraction: 0.075
+    Hot hours (above median): [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17]
+    Cold hours (at/below median): [0, 1, 2, 3, 4, 16, 18, 19, 20, 21, 22, 23]
+
+[5] Do large trades in hot windows predict YES resolution more than cold windows?
+    Baseline (all trades) YES res:     0.5057 (n=358,651)
+    Large trades in HOT hours YES res: 0.6413 (n=14,818)
+    Large trades in COLD hours YES res:0.6936 (n=10,873)
+    Small trades in HOT hours YES res: 0.4970 (n=166,919)
+    Small trades in COLD hours YES res:0.4900 (n=166,041)
+
+    Top 5 hours by large-trade frequency (and YES resolution in those hours):
+    Hour 13 UTC: large_frac=0.089, n_large=1336, YES_res_when_large=0.6340
+    Hour 09 UTC: large_frac=0.087, n_large=1300, YES_res_when_large=0.5915
+    Hour 11 UTC: large_frac=0.086, n_large=1276, YES_res_when_large=0.6560
+    Hour 15 UTC: large_frac=0.086, n_large=1362, YES_res_when_large=0.6329
+    Hour 07 UTC: large_frac=0.081, n_large=1170, YES_res_when_large=0.6581
+
+[6] Autocorrelation: does YES volume fraction in hour H predict H+1?
+    Lag-1 hour autocorr (sentiment): 0.3576
+    Hourly direction accuracy (sentiment momentum): 0.6918 (69.18%)
+    Lag-2 hour autocorr (sentiment): 0.2835
+    Lag-3 hour autocorr (sentiment): 0.2056
+    Lag-4 hour autocorr (sentiment): 0.1653
+
+[7] Streak patterns: consecutive bullish/bearish hours...
+    Total runs identified: 154
+    Avg bullish run length: 4.23 hours
+    Avg bearish run length: 2.23 hours
+    Max bullish run:  22 hours
+    Max bearish run:  17 hours
+
+    After N consecutive bullish hours, prob next hour is also bullish:
+    After 1 bullish hours: n=312, P(next bullish)=0.7628 (76.28%)
+    After 2 bullish hours: n=237, P(next bullish)=0.7975 (79.75%)
+    After 3 bullish hours: n=189, P(next bullish)=0.8413 (84.13%)
+    After 4 bullish hours: n=162, P(next bullish)=0.8395 (83.95%)
+
+[8] Best hours for large-trade signals (YES resolution rate for large trades):
+     Hour  N_Large    Volume($)   YES_res%
+       23      721      302,152      73.0%
+        0      805      316,144      71.7%
+       21      813      293,654      71.6%
+       18     1161      560,567      70.4%
+       19      921      520,987      70.1%
+        3      970      333,410      69.5%
+       22      806      331,754      69.5%
+        4      903      285,789      68.9%
+        1      799      348,689      67.7%
+       16     1267      627,416      67.6%
+
+[9] Day-of-week volume and signal patterns:
+    Mon: trades=38,790.0, large=2732, vol=$1,303,177, YES_res=0.5142
+    Tue: trades=43,029.0, large=3413, vol=$1,620,935, YES_res=0.4942
+    Wed: trades=49,969.0, large=3611, vol=$1,968,528, YES_res=0.4927
+    Thu: trades=54,092.0, large=2562, vol=$1,385,197, YES_res=0.5147
+    Fri: trades=60,765.0, large=4150, vol=$1,793,190, YES_res=0.5090
+    Sat: trades=59,108.0, large=4497, vol=$2,196,832, YES_res=0.5119
+    Sun: trades=52,898.0, large=4726, vol=$2,658,765, YES_res=0.5010
+
+[10] Summary & Recommendations:
+    Dataset: 358,651 USDC buy trades over ~21 days
+    Hot hours (above-median large-trade activity): [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17]
+    Best YES resolution hour:  13 UTC (52.5%)
+    Worst YES resolution hour: 18 UTC (49.6%)
+    Lag-1 hour sentiment autocorr: 0.3576
+    Hourly direction momentum accuracy: 0.6918 (69.18%)
+    FINDING: Strong hourly sentiment persistence (>60% accuracy)
+    RECOMMENDATION: Trade with hourly momentum; double down when streak >= 2 hours
+
+============================================================
+END BACKTEST 3
+============================================================

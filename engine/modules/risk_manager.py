@@ -12,15 +12,25 @@ class KillSwitch:
 
     async def check(self, poly_spread: float, gap_pct: float) -> bool:
         async with self._lock:
-            if self.state.triggered:
-                return True
-
-            # Latencia obtenida del block_monitor (WebSocket real-time)
             from core.block_monitor import block_monitor
+
+            # Si está disparado por razón recuperable (nodo/latencia), auto-reset si ya mejoró
+            if self.state.triggered:
+                reason = self.state.reason or ""
+                recoverable = "nodo" in reason or "latency" in reason or "latencia" in reason
+                if recoverable and block_monitor.is_healthy and block_monitor.latency_ms < 2000:
+                    logging.info("[KILL SWITCH] Auto-reset: nodo Polygon saludable de nuevo")
+                    self.state = KillSwitchState()
+                else:
+                    return True
+
             polygon_latency_ms = block_monitor.latency_ms
 
-            # Regla 1: nodo Polygon no saludable
+            # Regla 1: nodo Polygon no saludable — soft (no permanente si es arranque)
             if not block_monitor.is_healthy:
+                # Si llevamos menos de 30s corriendo, solo bloquear sin disparar
+                if block_monitor.last_block_ts == 0:
+                    return True   # bloquear sin set triggered — es race condition de arranque
                 await self._trigger("Polygon nodo no saludable — sin bloques recientes")
                 return True
 

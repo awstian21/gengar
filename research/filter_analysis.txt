@@ -1,0 +1,386 @@
+================================================================================
+FILTER ANALYSIS — polybot 2026-04-07
+Sources: journal.jsonl (24 trades), parquet_backtest.md (~2M sample),
+         tp_by_category_v2.json, SYSTEM_AUDIT_2026-04-07.txt,
+         v2_comparative_backtest.txt, versions/v1/STATUS.txt
+================================================================================
+
+CURRENT STATE: At the point of the 2026-04-07 audit, the bot was producing
+0 trades/week from CopyTrader and EliteCopyTrader due to the MIN_EV_USDC
+blocker (now fixed to -0.001). AutoBTC, WhaleDetector, ArbScanner, and
+LatencyArbEngine have produced 0 confirmed trades. Only CopyTrader via
+REST/ChainWatcher has generated all 24 live trades.
+
+The audit fix (MIN_EV -0.001) is the single most impactful change. The
+analysis below evaluates ALL other filters against the data to find the
+next bottlenecks.
+
+Pass rate ESTIMATE (before the MIN_EV fix):
+  - precio_fuera_rango blocks ~2050 signals/day (per audit reference)
+  - stale_cache blocks ~423/day
+  - MIN_EV_USDC was blocking ~100% of trades that reached EV check
+  - Net pass rate after all filters: ~0% (no trades executed recently)
+
+Pass rate AFTER MIN_EV fix:
+  Remaining funnel: leader signals -> price range -> slippage -> kelly viable
+  Estimated 3-8 trades/day based on leader activity + price filter pass rate
+
+
+================================================================================
+FILTER 1: price_range [0.65, 0.92]
+================================================================================
+
+  CURRENT CONFIG:
+    min_price = 0.65 (copy_trader.py RISK dict, elite_copy_trader.py RISK dict)
+    max_price = 0.92 (same)
+    Sports non-O/U cap = 0.90
+    O/U cap = 0.92
+    Draw cap = 0.68 (in copy_trader._DRAW_MAX_PRICE or similar logic)
+
+  WHAT % OF SIGNALS DOES IT BLOCK:
+    Parquet dataset price distribution (203 of 40,454 files, ~2M trades):
+      0.00-0.65: 70.4% of all trades (outside range — mostly noise)
+      0.65-0.92: ~14.6% of all trades (inside range)
+      0.92-1.00: ~15% of all trades (blocked top end)
+    The 2050/day "precio_fuera_rango" count is consistent with this —
+    most blocked signals are already-resolved markets trading >0.92 or
+    pre-match markets still trading <0.65.
+
+  WHAT DOES BACKTEST SAY:
+    From parquet_backtest.md (100M trade dataset, ~2M sample):
+      0.60-0.65: WR=78.0%, PnL/share=+0.1594, Sharpe=+6.12
+      0.65-0.70: WR=80.8%, PnL/share=+0.1353, Sharpe=+5.44
+      0.70-0.72: WR=85.1%, PnL/share=+0.1449, Sharpe=+6.46
+      0.72-0.80: WR=91.1%, PnL/share=+0.1538, Sharpe=+8.66
+      0.80-0.90: WR=97.1%, PnL/share=+0.1205, Sharpe=+11.42
+      0.90-1.00: WR=99.9%, PnL/share=+0.0240, Sharpe=+10.33
+
+    From tp_by_category_v2.json (touched_price thresholds):
+      touched_70 (entry <= 0.70): 91.7% resolve YES
+      touched_75 (entry <= 0.75): 93.3% resolve YES
+      touched_80 (entry <= 0.80): 94.8% resolve YES
+      touched_85 (entry <= 0.85): 96.1% resolve YES
+      touched_90 (entry <= 0.90): 97.5% resolve YES
+
+    CRITICAL INSIGHT: The range just BELOW the current min_price (0.60-0.65)
+    has the HIGHEST PnL/share of any bucket (+0.1594). The current min_price=0.65
+    is optimal for WR, but LOSES the best PnL/share zone entirely.
+
+  WHAT WAS THE FILTER ON THE "BEST DAY":
+    v1 (2026-04-05 snapshot, P&L=+$6.40 in 12 trades, WR=66.7%):
+      min_price = 0.40, max_price = 0.88
+    Current (post-v5 + 2026-04-07 audit):
+      min_price = 0.65, max_price = 0.92
+
+    The v1 range [0.40, 0.88] produced the best live P&L (+$6.40 net on 12 trades).
+    However this is misleading: the v1 losses include Fortaleza O/U @0.54 (-$7.60)
+    and LNZ WIN @0.57 (-$2.81) — both BELOW the current min_price=0.65. Without
+    those two below-0.65 trades, v1 P&L on the same trades = +$6.40+$7.60+$2.81
+    = had those been blocked, net would have been +$16.81 instead.
+
+    The journal confirms the floor elevation was CORRECT:
+      0.37-0.65 (11 trades): WR=45.5%, estimated PnL NEGATIVE
+      0.65-0.80 (11 trades): WR=81.8%, estimated PnL POSITIVE
+
+  LIVE TRADES SAY:
+    24 trades, price range 0.37-0.86 (some pre-filter):
+    The Sarpsborg trade @ 0.77 (-$7.70) was a draw market at a high price —
+    BTTS/Draw tail risk is not captured by price alone. Draw markets have
+    demonstrated WR=50% at prices where other sports have WR=80%+.
+
+  RECOMMENDATION: KEEP min_price=0.65, consider expanding to 0.60
+  SUGGESTED VALUES:
+    Option A (conservative): KEEP [0.65, 0.92] — statistically validated
+    Option B (more volume): [0.60, 0.92] — adds the highest PnL/share bucket
+      Expected extra trades: ~25% more signals enter range
+      Risk: WR drops from ~81% to ~78% average across range
+      Net EV impact: POSITIVE (+0.1594/share at 0.60-0.65 is the best bucket)
+    For draw markets specifically: cap should stay at 0.68 (confirmed by
+      tp_by_category: sports_draw WR at 0.70 is only 85.7%, Sarpsborg confirms
+      draws at 0.77 are +EV in theory but high tail risk in practice).
+
+  TOP OPPORTUNITY: Lower min_price to 0.60 (not 0.40 — that was v1 and was
+  demonstrably harmful per the journal data).
+
+
+================================================================================
+FILTER 2: MIN_EV_USDC (was 0.15 copy, 0.05 elite — now -0.001)
+================================================================================
+
+  CURRENT CONFIG (post-fix):
+    copy_trader.py:       MIN_EV_USDC = -0.001
+    elite_copy_trader.py: MIN_EV_USDC = -0.001
+
+  WHAT % OF SIGNALS DID IT BLOCK (before fix):
+    100% — the audit proved mathematically that $0.15 was unreachable at $1-$4
+    trade sizes. Example at size=$2, p_win=0.78, price=0.72:
+      EV = 2 × (0.78/0.72 - 1.02) - 0.01 = $0.116 < $0.15 → BLOCKED
+    The $0.15 threshold was calibrated for $10+ trades and was never updated
+    when trade sizes shrank with the $84 bankroll.
+
+  BACKTEST SAYS:
+    At price range 0.65-0.80 with parquet WR=81.8-91.1%:
+    True EV per trade (size=$3, price=0.72, WR=0.911, sports fee=0.75%):
+      fee = 0.030 × 0.72 × 0.28 = 0.006 per share × 3 shares = $0.018 total
+      EV = 3 × (0.911/0.72 - 1.006) - 0.01 = 3 × 0.261 - 0.01 = $0.77
+    The REAL EV is strongly positive — the filter was wrong, not the trades.
+
+  RECOMMENDATION: KEEP at -0.001 (current fix is correct)
+    Do NOT raise back to 0.15 — that was calibrated for a different scale.
+    Consider implementing a dynamic threshold: MIN_EV_USDC = 0.005 × size_usdc
+    (0.5% of trade size as minimum EV threshold) which scales appropriately.
+    At $2 trade: threshold = $0.01. At $10 trade: threshold = $0.05.
+
+  SUGGESTED VALUE: -0.001 (keep) or switch to dynamic 0.5% of size
+
+
+================================================================================
+FILTER 3: max_slippage
+================================================================================
+
+  CURRENT CONFIG:
+    copy_trader.py RISK["max_slippage"] = 0.25 (25% global default)
+    Per-leader overrides:
+      rank146:  max_slippage=0.18
+      rank89:   max_slippage=0.15
+      rank97:   max_slippage=0.18
+      swisstony: max_slippage=0.18
+      rank450:  max_slippage=0.15
+      rank435:  max_slippage=0.15
+    elite_copy_trader.py RISK["max_slippage"] = 0.25, wallet override=0.20
+
+    v1 reference: max_slippage=0.25 (same global, per-leader 0.15-0.35)
+    Note: v1 had bonereader with 0.35 slippage (very loose for crypto 5-min)
+
+  WHAT % OF SIGNALS DOES IT BLOCK:
+    The audit shows ~423 "stale_cache" blocks/day — these are from tokens that
+    had their price checked and failed the price range, then cached 90s. The
+    slippage filter itself is not the primary bottleneck.
+    Slippage rejection is most likely on sports markets where the bot is
+    polling 2-3 minutes after the leader bought (price already moved).
+    Estimated 5-15% of in-range signals are rejected for slippage.
+
+  BACKTEST SAYS: No direct slippage data in backtest. However:
+    Journal entry prices vs leader prices show some signals arrive with
+    significant price moves (e.g., swisstony Viborg FF O/U @0.52 final
+    loss — price may have been lower when swisstony bought).
+
+  RECOMMENDATION: KEEP current per-leader values
+    The 0.15-0.18 range for high-WR leaders (rank450 WR=95.8%, rank435 WR=97.6%)
+    is appropriate — those leaders buy at correct prices and we should follow
+    closely. Loosening to 0.25+ would degrade entry prices.
+    The global 0.25 is a reasonable backstop for unknown cases.
+
+  SUGGESTED VALUE: No change. Consider reducing swisstony to 0.15 (observed
+    WR=80% is good but below the 95%+ leaders — tighter entry is appropriate).
+
+
+================================================================================
+FILTER 4: kelly_max_fraction
+================================================================================
+
+  CURRENT CONFIG:
+    copy_trader.py:       kelly_max_fraction = 0.06 (6% of bankroll = $5.04 max)
+    elite_copy_trader.py: kelly_max_fraction = 0.04 (4% of bankroll = $3.36 max,
+                          then hard-capped at $1.00 per trade)
+
+  WHAT MAKES KELLY SAY "NOT VIABLE":
+    From kelly_engine.py, KellyResult.viable = (size_usdc >= _MIN_KELLY_USDC=$0.50)
+    This means Kelly says "not viable" when:
+      1. f_star <= 0: happens when p_win × B < (1-p_win) × L, i.e., EV is negative
+      2. After lock-up penalty and max_fraction cap, final size < $0.50
+
+    Lock-up penalty analysis:
+      days_to_expiry=0.1 (intraday):  k=0.50 (max) — no blocking
+      days_to_expiry=1.0:             k=0.50 — no blocking
+      days_to_expiry=7.0:             k=0.50 × 2^(-6/14) = 0.247
+        At 6% max: 0.247 × 0.06 × $84 = $1.25 — above $0.50 minimum, OK
+      days_to_expiry=30 days:         k=0.50 × 2^(-29/14) = 0.089
+        At 6% max: 0.089 × 0.06 × $84 = $0.45 — BELOW $0.50 → NOT VIABLE
+
+    CONCLUSION: Sports intraday games (resolve within hours) never fail kelly.
+    Long-dated markets (>21 days out) may fail kelly due to lock-up penalty.
+    This is CORRECT behavior — long-dated markets should not be traded with
+    copy-trader logic (timing information from leaders degrades rapidly).
+
+  RECOMMENDATION: KEEP current fractions
+    6% for copy_trader is appropriate. Bankroll is $84 → max $5.04/trade.
+    The portfolio_backtest_results.json winner portfolio uses 6% copy_trading
+    budget within an $84 bankroll and projects median $150 over 90 days.
+    Only change worth considering: implement the AdaptiveEngine (already built)
+    to dynamically scale from 3%-9% based on rolling leader WR, instead of
+    fixed 6%.
+
+  SUGGESTED VALUE: Keep 0.06. Once AdaptiveEngine is integrated:
+    swisstony (WR=80%): kelly × 1.00 (current baseline)
+    rank450 (WR=95.8%): kelly × 1.20 (boost to 7.2%)
+    rank435 (WR=97.6%): kelly × 1.20 (boost to 7.2%)
+
+
+================================================================================
+FILTER 5: TRADE_AGE_MAX (max_age_s per leader)
+================================================================================
+
+  CURRENT CONFIG (copy_trader.py):
+    rank146:  max_age_s=1800 (30 min)
+    rank89:   max_age_s=1800 (30 min)
+    rank97:   max_age_s=1800 (30 min)
+    swisstony: max_age_s=600 (10 min)
+    rank450:  max_age_s=3600 (1 hour)
+    rank435:  max_age_s=3600 (1 hour)
+    elite wallets: max_age_s=480 (8 min, per _poll_leader hardcoded)
+
+  v1 REFERENCE CONFIG:
+    bonereader: max_age_s=45 (45 SECONDS — for crypto 5-min markets)
+    wallet2:    max_age_s=480
+    newleader:  max_age_s=480
+    swisstony:  max_age_s=600
+    rank450:    max_age_s=3600
+    rank435:    max_age_s=3600
+
+  WHAT % OF SIGNALS DOES IT BLOCK:
+    For sports markets (intraday), leaders often buy 30-120 min before kickoff.
+    The 1800s window for rank146/89/97 is appropriate for pre-match buying.
+    For in-game markets (live betting), 600s for swisstony may be tight if
+    the REST poll has 2s latency and the market moves fast.
+    Estimated: 5-10% of signals rejected for age.
+
+  RECOMMENDATION: LOOSEN swisstony to 900s (15 min)
+    swisstony bought 5 trades in journal (WR=80%), suggesting live betting.
+    In-game football markets move fast — if swisstony places a bet and the
+    REST API shows it 5-8 minutes later with current poll=2s, we may miss
+    the entry window with a 600s limit. 900s gives more buffer.
+    Keep rank450/rank435 at 3600s (they trade pre-match events).
+
+  SUGGESTED VALUES:
+    swisstony: 600s → 900s
+    rank450/435: keep 3600s
+    New leaders from elite list: use 480s (conservative until WR validated)
+
+
+================================================================================
+FILTER 6: min_confidence / WR threshold
+================================================================================
+
+  CURRENT CONFIG:
+    copy_trader.py line ~420: "if n >= 10 and wr < price" → reject
+    This means: if we have >=10 observed trades for a leader+type combination,
+    and their observed WR is below the breakeven WR (= entry price), reject.
+    Below n=10: ALWAYS trade (no WR filter — Bayesian prior takes over in Kelly)
+
+    Kelly uses Bayesian posterior: prior_alpha=prior_beta=2.0
+    With 0 observations: p_win = 2/(2+2) = 0.50 (shrinks to 50%)
+    This means for price=0.72: EV = size × (0.50/0.72 - 1.02) - gas < 0
+    → Kelly produces f_star <= 0 → NOT VIABLE
+
+  HIDDEN BLOCKER IDENTIFIED:
+    With 0 observations (new leader), Bayesian p_win = 0.50, but parquet
+    empirical p_win for price=0.72 is 0.911. The Kelly engine has TWO modes:
+      Mode 1 (p_win from parquet range): uses 0.911 → viable
+      Mode 2 (Bayesian from leader history): uses 0.50 → not viable
+    The code uses parquet p_win for Kelly sizing, but uses Bayesian p_win for
+    EV check. With MIN_EV now = -0.001, the EV check no longer blocks.
+    But if parquet p_win is NOT being passed (p_win=0.0 in KellyParams legacy
+    mode), Kelly may use the fill probability alone, which for new markets
+    with unknown depth may be low.
+
+  RECOMMENDATION: KEEP the n>=10 WR threshold filter
+    This correctly protects against leaders who have gone cold. With only 24
+    total trades, most leaders are still below n=10 so the filter rarely fires.
+    The real risk is relying on Bayesian shrinkage with 0 observations —
+    the parquet WR override (already in code) is the correct mitigation.
+
+  SUGGESTED VALUE: No change. Verify parquet p_win is always being used
+  (p_win parameter is set in KellyParams, not defaulting to 0.0).
+
+
+================================================================================
+FILTER 7: AutoBTC EXCLUDED_HOURS_UTC = [13, 19, 23]
+================================================================================
+
+  CURRENT CONFIG:
+    EXCLUDED_HOURS_UTC = [13, 19, 23]  (auto_btc.py line 73)
+    MIN_EV_USDC = 0.03 (auto_btc.py line 104)
+
+  WHY UTC 13, 19, 23 ARE EXCLUDED:
+    UTC 13 = 9am ET = US market open (high volatility, wider spreads)
+    UTC 19 = 3pm ET = US market close (directional moves, harder to predict)
+    UTC 23 = 7pm ET = Asian session open transition
+    These are standard "avoid" hours in crypto trading — liquidity gaps and
+    directional moves from institutional flows.
+
+  WHAT DOES BACKTEST SAY (v2_comparative_backtest.txt):
+    The v2 backtest analyzed hourly P(price>0.5) across all 24 hours:
+      ALL hours show P(>0.5) in range 47-50% (slightly bearish, nearly uniform)
+      Prime hours (18-23 UTC) avg P(>0.5) = 48.17%
+      Off-peak hours avg P(>0.5) = 48.29%
+      FINDING: No statistically significant hourly edge detected
+
+    However, the v2 backtest is on BTC up/down MARKET prices, not on BB+StochRSI
+    signals specifically. The hour exclusion is about SIGNAL QUALITY (when does
+    the technical signal work best), not about market direction probability.
+
+  IS THE EXCLUSION CORRECT:
+    UTC 13 (9am ET): High-impact US econ data releases (CPI, NFP, FOMC).
+    BTC can gap ±2% in seconds. BB/StochRSI mean-reversion signals are
+    invalidated by gap moves. KEEP exclusion.
+
+    UTC 19 (3pm ET): US equity close drives correlated BTC moves.
+    Systematic hedge fund rebalancing. KEEP exclusion.
+
+    UTC 23 (7pm ET): Actually LOWER volatility in the data (Pacific time
+    dinner). The backtest shows hour 23 has only 17,376 trades/hour vs
+    peak of 20,355 at hour 17. This exclusion MAY be overly conservative.
+    Consider removing UTC 23 exclusion for an additional ~2 signals/day.
+
+  RECOMMENDATION: LOOSEN — remove UTC 23 from excluded hours
+  SUGGESTED VALUE: EXCLUDED_HOURS_UTC = [13, 19]
+    This adds ~20% more operating time. UTC 23 is the quietest hour of the
+    three excluded — no data evidence it has worse signal quality.
+
+
+================================================================================
+=== VERDICT ===
+================================================================================
+
+TOP 3 FILTER CHANGES THAT WOULD GENERATE TRADES TODAY:
+
+1. MIN_EV_USDC = -0.001 [ALREADY APPLIED 2026-04-07]
+   Impact: From 0 trades/week to estimated 3-8 trades/day
+   This was THE blocker. Without this fix, no other filter matters.
+   Status: Applied to copy_trader.py and elite_copy_trader.py. DONE.
+
+2. LOWER min_price FROM 0.65 TO 0.60 [NOT YET APPLIED]
+   Impact: +25% more signals enter the price range filter
+   Backtest evidence: 0.60-0.65 bucket has HIGHEST PnL/share (+0.1594)
+   Risk: WR drops slightly (78% vs 81% average across range)
+   Net EV: POSITIVE — this is the best undiscovered bucket
+   Implementation: change RISK["min_price"] from 0.65 to 0.60 in both
+   copy_trader.py and elite_copy_trader.py
+   Caveats: Do NOT extend below 0.60 (0.50-0.60 WR=61.6%, marginal EV)
+
+3. REMOVE UTC 23 FROM AUTO_BTC EXCLUDED HOURS [NOT YET APPLIED]
+   Impact: +2-3 AutoBTC signals/day (if BTC markets are found and signal fires)
+   Caveat: AutoBTC has produced 0 trades regardless of hour exclusion.
+   The primary AutoBTC blocker may be market discovery (slug lookup failing).
+   This change has minimal short-term impact until AutoBTC's market
+   discovery issue is diagnosed.
+   Implementation: EXCLUDED_HOURS_UTC = [13, 19] in auto_btc.py
+
+SECONDARY CHANGES WITH LOWER URGENCY:
+
+4. swisstony max_age_s: 600 -> 900
+   Allows more time to copy swisstony's live bets (WR=80% in journal)
+
+5. Integrate AdaptiveEngine into main.py (2 lines)
+   Dynamic kelly fractions based on rolling performance per leader
+
+6. Verify parquet p_win is always supplied to KellyParams (not defaulting to 0.0)
+
+WHAT NOT TO CHANGE:
+- Do NOT lower min_price below 0.60 (journal: 0.37-0.65 WR=45.5%)
+- Do NOT restore MIN_EV to 0.15 (mathematically impossible at current sizes)
+- Do NOT change kelly_max_fraction (6% is correctly calibrated for $84 bankroll)
+- Do NOT change slippage limits for high-WR leaders (0.15-0.18 is correct)
+- Draw market cap of 0.68: KEEP (journal WR=50% for draws, confirmed risky)
+================================================================================

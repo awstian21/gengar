@@ -1,0 +1,368 @@
+================================================================================
+AUTONOMOUS MODEL ROADMAP — polybot 2026-04-07
+================================================================================
+
+CURRENT CAPABILITY: The bot currently operates in DEPENDENT mode only.
+  - CopyTrader: copies 6 known leader wallets via REST polling (2s interval)
+    and ChainWatcher on-chain WebSocket. Zero independent judgment.
+  - EliteCopyTrader: copies 30 elite wallets from leaderboard. Zero independent
+    judgment.
+  - AutoBTC: one independent strategy (BB+StochRSI+SMA5 signals on Binance 15m/5m
+    candles for BTC/ETH Up/Down markets). This is the only fully autonomous module
+    but has produced 0 confirmed trades (market discovery issue).
+  - WhaleDetector: follows large on-chain buys (semi-autonomous signal detection,
+    but decisions are mechanical threshold-based, not modeled).
+  - ArbScanner: purely mechanical math (YES+NO<1.00). No model needed.
+  - LatencyArbEngine: rule-based CEX-to-Polymarket lag detection.
+
+  WHAT THE BOT CANNOT DO YET:
+  - Select markets independently (which game to bet on without a leader)
+  - Estimate resolution probability from event fundamentals (team stats, odds)
+  - Model price trajectories within a market's lifetime
+  - Detect when a leader's signal is stale/low-quality vs actionable
+  - Learn systematically from its own trade outcomes
+  - Adjust position size using live portfolio correlation (only Kelly applied)
+  - Know when NOT to trade (regime detection, low-alpha periods)
+
+================================================================================
+PHASE 1: IMMEDIATE (this week — fix current production failures)
+================================================================================
+
+ITEM 1.1: Integrate AdaptiveEngine into main.py
+  What: Add 2 lines to main.py to run AdaptiveEngine as a background task.
+        The module already exists at engine/modules/adaptive_engine.py.
+  Why: AdaptiveEngine reads journal every 10 min, adjusts kelly fractions
+       per leader based on observed WR. With 24 trades now in journal, it has
+       enough data to begin differentiation: rank450 (WR=95.8%) should get
+       kelly × 1.20; any leader with WR < 50% over 10+ trades should get
+       kelly × 0.50 automatically.
+  Data needed: journal.jsonl (already exists, 24 trades)
+  Algorithm: Beta-Bayesian posterior per leader, exponential kelly adjustment
+  Estimated effort: 30 minutes (2 lines in main.py + testing)
+  Expected impact: +5-15% PnL improvement as high-WR leaders get more capital
+
+ITEM 1.2: Fix AutoBTC market discovery (slug lookup via Gamma API)
+  What: AutoBTC uses Gamma API to discover BTC/ETH up/down market token IDs.
+        The ASSET_MAP is populated at startup via slug (e.g. "btc-updown-15m").
+        If the slug format changed or no 15m markets exist, ASSET_MAP stays
+        empty and AutoBTC never fires.
+  Why: AutoBTC is the ONLY fully independent technical strategy. It has
+       backtested WR=71-76% individual, 88.9% dual-TF. Zero trades in 3 days
+       suggests market discovery is broken, not the signal logic.
+  Data needed: Live Gamma API response for BTC up/down markets
+  Algorithm: Fix slug pattern match in _discover_markets(); add fallback
+             to search by question keyword if slug fails
+  Estimated effort: 2-4 hours (debug + fix + test)
+  Expected impact: 2-5 AutoBTC trades/day at $1.50/trade average
+
+ITEM 1.3: Lower min_price to 0.60 in copy_trader.py and elite_copy_trader.py
+  What: Change RISK["min_price"] = 0.65 → 0.60 in both modules.
+        Also change _MIN_COPY_PRICE class constant to 0.60.
+  Why: Parquet backtest shows 0.60-0.65 is the HIGHEST PnL/share bucket
+       (+0.1594/share, WR=78.0%, Sharpe=6.12). Current filter blocks
+       this bucket entirely. Live journal confirms trades < 0.65 were
+       mostly in the 0.37-0.55 zone (genuinely bad); 0.60-0.65 has not
+       been tested live and the parquet data strongly favors it.
+  Data needed: Already available (parquet_backtest.md)
+  Algorithm: Simple constant change — no model needed
+  Estimated effort: 15 minutes
+  Expected impact: +25% more signals enter range. At 3-8 trades/day
+                   baseline, expect 4-10 trades/day after this change.
+
+ITEM 1.4: Remove UTC 23 from AutoBTC excluded hours
+  What: Change EXCLUDED_HOURS_UTC = [13, 19, 23] → [13, 19] in auto_btc.py
+  Why: v2 backtest shows UTC 23 has 17,376 trades/hour (quietest hour) and
+       NO measurable edge difference vs other hours (P>0.5 = 48.35%).
+       The exclusion was precautionary, not data-driven.
+  Data needed: v2_comparative_backtest.txt (already analyzed)
+  Algorithm: Constant change
+  Estimated effort: 5 minutes
+  Expected impact: Minor unless AutoBTC market discovery is fixed first
+
+ITEM 1.5: Activate BracketSniper live mode (conditional)
+  What: Change env var BRACKET_BACKTEST_MODE=false when bracket_sniper_backtest.jsonl
+        shows >= 20 validated bursts with overweight_ratio > 0.15.
+  Why: BracketSniper detects wallets that buy 5+ tokens of same market in <60s.
+       The strategy is theoretically sound (bracket bots reveal directional info).
+       Needs validation first to avoid premature live activation.
+  Data needed: bracket_sniper_backtest.jsonl (accumulating since v5 deployment)
+  Algorithm: Already implemented. Just needs activation.
+  Estimated effort: 5 minutes (env var change + monitoring)
+  Expected impact: 1-3 extra trades/day when activated
+
+
+================================================================================
+PHASE 2: SHORT TERM (2-4 weeks — make the bot smarter)
+================================================================================
+
+ITEM 2.1: Sports Market Probability Model (Resolution Predictor)
+  What: A model that takes a sports market title + current price and outputs
+        an independent probability of YES resolution, without needing a leader
+        to copy. This enables the bot to evaluate leader trades for quality
+        and, eventually, trade independently.
+  Why: Currently the bot has no way to know if a leader is making a good bet
+       or a bad one. With a baseline model, we can filter out leaders whose
+       bets are EV-negative (market price > model estimate).
+  Data needed:
+    - Closed sports markets from Polymarket Gamma API (last 90 days)
+    - Market title, market type (O/U, Win, Draw, BTTS), entry price, resolution
+    - External: Oddsportal or TheOddsAPI historical odds for same events
+    - Journal trades (24 entries) as initial ground truth
+  Algorithm:
+    Step 1: Build a resolution rate lookup table by market_subtype × price_bucket
+            (e.g., O/U markets at 0.70-0.80 resolve YES at 91.1% per parquet).
+            This is already partially done in kelly_engine.py _RANGE_WIN_PROB.
+    Step 2: Augment with Gamma API closed markets to get sports-specific rates.
+            From tp_by_category_v2.json (23 sports_draw samples): WR at 0.70 = 85.7%.
+            Need 200+ samples per category for statistical significance.
+    Step 3: Add a simple logistic regression on price + subtype → p_win.
+            Feature vector: [entry_price, is_ou, is_draw, is_btts, is_team_win]
+            Target: binary YES/NO resolution
+    Step 4: Use model p_win instead of (or alongside) parquet range lookup in Kelly.
+  Estimated effort: 3-5 days
+    - 1 day: fetch 500+ closed sports markets from Gamma API
+    - 1 day: build lookup table + logistic regression
+    - 1 day: A/B test model p_win vs parquet range in Kelly (shadow mode)
+    - 1-2 days: validate on held-out data, tune
+  Expected impact: Better EV estimation per trade. Prevents copying leaders
+    who buy draw markets at 0.77 (Sarpsborg loss). Estimated +10-20% PnL
+    improvement by filtering 1-2 bad trades per week.
+
+ITEM 2.2: Leader Signal Quality Scorer
+  What: A score (0-100) per leader per trade that combines:
+        (a) Leader's rolling WR over last 30 trades
+        (b) Market price vs. model prediction (is the leader buying positive EV?)
+        (c) Leader's position size relative to their normal (conviction signal)
+        (d) Time since leader's last winning streak
+  Why: Currently all 6 leaders are treated equally (only budgets differ). A
+       leader buying a 0.72 O/U that the model says should be 0.80 is buying
+       CHEAP (smart signal). A leader buying at 0.72 when model says 0.65 is
+       buying EXPENSIVE (dumb signal). We should size differently.
+  Data needed:
+    - Leader trade history from Polymarket data API (last 90 days per leader)
+    - Model from ITEM 2.1 for market probability
+    - Journal trades for real performance data
+  Algorithm:
+    score = 0.4 × bayesian_wr + 0.3 × (model_p_win - entry_price) + 0.2 × size_factor + 0.1 × streak
+    Normalize to [0, 1], multiply kelly_fraction by score.
+    At score=0.90: kelly × 1.20 (vs. current flat kelly)
+    At score=0.40: kelly × 0.50 (shrink on poor quality signal)
+  Estimated effort: 2-3 days
+  Expected impact: +15-25% PnL from better capital allocation per signal
+
+ITEM 2.3: Position Monitoring & Dynamic Exit Rules
+  What: Track each open position's price trajectory in real-time and apply:
+        (a) PNR stop-loss (already coded in v2/v3/v4 — verify it's active)
+        (b) ROCE/hour take-profit at price >= 0.98 with >= 18h remaining (v4)
+        (c) Bracket rebalanceo: close losing leg when correlated leg wins (v5)
+  Why: The journal shows the bot holds ALL positions to expiry (exit_price=1.0
+       for wins, 0.0 for losses). PNR logic was added in v2 but per the audit,
+       may not have prevented the -$7.70 Sarpsborg loss (draw market).
+  Data needed: Real-time CLOB order book prices (already polled in _scan_wallet_positions)
+  Algorithm: Already implemented in v4/v5. Priority is VERIFICATION:
+    - Confirm PNR Criterion A (velocity) fires correctly in football
+    - Confirm PNR Criterion B (price < 0.15) triggers immediate sell
+    - Add explicit logging [PNR CHECK] on every scan to confirm it's running
+  Estimated effort: 1 day (verify + test with paper trades)
+  Expected impact: Saves 25-35% of capital on losing trades (PNR value from v2
+    analysis: -$7.60 Fortaleza → saves ~$2.75; -$7.70 Sarpsborg → saves ~$2.70)
+
+ITEM 2.4: WhaleDetector Outcome Validation Loop
+  What: After each whale-triggered trade resolves, record the outcome in a
+        separate whale_outcomes.jsonl. Compute WR by: whale_size_bucket,
+        price_at_detection, hour_of_detection, market_category.
+  Why: WhaleDetector has 0 confirmed trades despite being active. The v2
+       backtest (TEST 3) shows 81.4 extra whale detections/day at prime hours,
+       with avg price 0.60 — but no outcome validation. Without validation,
+       we cannot know if whale signals actually predict YES resolution.
+       The claimed 98.9% WR in the audit is a hypothesis, not a validated result.
+  Data needed:
+    - WhaleDetector activation logs (check for "WHALE" entries in main log)
+    - Outcome data from Gamma API for tokens where whales bought
+    - Historical: btc_updown_raw_trades.parquet + resolution data
+  Algorithm:
+    Step 1: Match whale detections (timestamp + token_id) to resolution outcomes.
+    Step 2: Calculate WR by (price_bucket, size_bucket, hour).
+    Step 3: If WR > 75% at any bucket, confirm threshold; if WR < 60%, raise threshold.
+  Estimated effort: 2-3 days
+  Expected impact: Validates or invalidates the WhaleDetector strategy.
+    If validated at 80%+ WR: WhaleDetector becomes a major signal source
+    (580 detections/day × some fill rate).
+
+
+================================================================================
+PHASE 3: MEDIUM TERM (1-3 months — true autonomy)
+================================================================================
+
+ITEM 3.1: Market Selection Model (Which Markets to Trade Without a Leader)
+  What: A model that scans ALL open sports markets on Polymarket and identifies
+        markets where the current price is below the model's fair value estimate.
+        Bot places bets autonomously without copying any leader.
+  Why: The entire CopyTrader/EliteCopyTrader architecture depends on leaders
+       being active and placing trades we can observe. If no leader trades a
+       given day, bot makes no money. A selection model removes this dependency.
+  Data needed:
+    - Gamma API: all active sports markets (price, question, close_time)
+    - External odds API (TheOddsAPI, $10/month): fair odds for same events
+    - Historical: 500+ closed markets with resolution outcomes for training
+    - Parquet dataset: WR by price range and category (already analyzed)
+  Algorithm:
+    Model A (rule-based, fast to deploy):
+      1. Fetch all active sports markets with current_price in [0.60, 0.88]
+      2. Match to external odds (title-based fuzzy matching)
+      3. If external_implied_probability > current_price + 0.05: potential buy
+      4. Apply Kelly sizing with model probability
+      5. Trade top-5 opportunities per day by expected value
+    Model B (ML, 6-8 weeks to build):
+      Input features: [title_embeddings, price, hours_to_close, market_type,
+                       category, external_odds, time_of_day, day_of_week]
+      Target: binary YES resolution
+      Architecture: LightGBM or LogisticRegression (low data regime)
+      Train on: 500-2000 closed Polymarket sports markets + external odds
+      Validate: walk-forward backtest with 70/30 time split
+  Estimated effort:
+    Model A: 1 week
+    Model B: 4-6 weeks (data collection + training + validation)
+  Expected impact: 5-15 independent trades/day not dependent on any leader.
+    At projected WR=72% (model-backed) and avg size $2: +$0.50/day EV minimum.
+
+ITEM 3.2: Price Trajectory / Timing Model
+  What: Given that a trade has been identified (either via leader or model),
+        predict the optimal ENTRY TIME within the pre-match window.
+        Currently the bot enters immediately when a leader trades. Better
+        entries can be found by waiting for price to dip.
+  Why: Journal shows leaders often buy 30-90 minutes before kickoff.
+       In that window, prices fluctuate. A "buy at minimum" strategy
+       would improve entry prices by 2-5% on average (at 0.72 avg price,
+       a 3% improvement = entry at 0.699 instead of 0.72 → +$0.02/share profit).
+  Data needed:
+    - 5-minute price history for open sports markets from Polymarket data API
+    - Resolution outcomes to validate timing quality
+    - Journal: existing 24 trades as seed data (insufficient, need 200+)
+  Algorithm:
+    Step 1: Collect price time series for 100+ sports markets from CLOB
+            (ask price every 5 minutes from market open to close)
+    Step 2: Identify the statistical minimum of price in the 2-hour pre-match
+            window. Is it predictable? Does price systematically dip and recover?
+    Step 3: If yes: implement a "wait for dip" entry that places a limit order
+            0.03-0.05 below current price, cancels after 20 minutes if unfilled.
+    Step 4: Compare entry quality (actual vs leader's entry) over 100 trades.
+  Estimated effort: 4-6 weeks (data collection phase is the bottleneck)
+  Expected impact: 2-5% better entry prices. On 10 trades/day × $2.50 avg
+    size × 3% improvement = +$0.75/day incremental EV.
+
+ITEM 3.3: Portfolio Correlation & Risk Management Model
+  What: Before placing any trade, check the correlation of the new position
+        with existing open positions. If two open positions are highly correlated
+        (e.g., two European football O/U markets on same day), reduce size on the
+        second one.
+  Why: The journal shows a "burst" on 2026-04-06 of 10 trades in 20 minutes —
+       all English League One/Two football. These markets are correlated (same
+       day, same league tier, same weather, same referee pool). Taking 10 full-size
+       positions in correlated markets is equivalent to taking 1 large concentrated
+       position with 10x the risk of a bad day.
+  Data needed:
+    - Historical outcome data for correlated markets (same league same day)
+    - Rolling correlation matrix across open positions
+  Algorithm:
+    1. Define correlation proxy: same_date + same_country + same_tier + same_type
+       = correlation coefficient of 0.4 (calibrated from v2 bracket analysis)
+    2. Diversification penalty on kelly:
+       kelly_effective = kelly_raw × max(0.50, 1 - 0.15 × n_correlated_open)
+       Where n_correlated_open = count of open positions in same market cluster
+    3. Maximum 3 correlated positions at any time (enforce in CopyTrader)
+  Estimated effort: 1-2 weeks
+  Expected impact: Reduces max drawdown. Portfolio backtest shows max_dd=34.7%;
+    correlation-aware sizing should reduce this to 20-25%.
+
+ITEM 3.4: Autonomous Feedback Loop (Online Learning)
+  What: A continuous learning system that updates the model's priors after
+        each resolved trade, without human intervention.
+  Why: Currently AdaptiveEngine adjusts kelly by leader WR (statistical),
+       but no model parameters are updated. Over 3-6 months of trading,
+       the bot accumulates enough trades (target: 500+) to retrain models
+       periodically and improve predictions using its own live data.
+  Data needed:
+    - journal.jsonl (all resolved trades with entry_price, market_type,
+      leader, pnl, won — already structured)
+    - Auto-labeled features: title → market subtype, league, country
+      (expand trade_journal.py classification logic)
+  Algorithm:
+    Layer 1 (Online, immediate): AdaptiveEngine already does this for kelly.
+      Add: update _RANGE_WIN_PROB table entries every 100 resolved trades
+      using journal outcomes to supplement parquet priors.
+    Layer 2 (Batch, weekly): Every Sunday at 00:00 UTC, re-run the logistic
+      regression from ITEM 2.1 using accumulated journal data + Gamma API
+      closed markets from the past week. Serialize updated model to
+      logs/sports_model_v{n}.pkl. Copy trader auto-loads newest model.
+    Layer 3 (Leader quality, rolling): Rolling 30-trade window WR per leader,
+      updated after every resolved trade. If WR drops below 55% for any leader
+      over 15+ trades: auto-pause that leader (set budget to $0 temporarily)
+      and send Telegram alert. Requires AdaptiveEngine integration (ITEM 1.1).
+  Estimated effort: 3-4 weeks (phased implementation)
+  Expected impact: System that gets measurably better over time. With 500+
+    trades (estimated 2-3 months at projected pace), model p_win accuracy
+    should reach 75-80% vs. 60-65% from range-lookup alone.
+
+ITEM 3.5: Market Regime Detector (When NOT to Trade)
+  What: Detect macro/crypto market regimes where the sports copy-trading edge
+        degrades (e.g., high global uncertainty days, major sports upsets wave)
+        and automatically reduce position sizes or pause trading.
+  Why: The largest losses in the journal (-$7.70 Sarpsborg, -$7.60 Fortaleza)
+       both occurred on 2026-04-05, suggesting a bad day for the signal (leader
+       was wrong, possibly overfitting to recent form). A regime detector would
+       have flagged "leaders are performing below 60% today — reduce to 50% kelly."
+  Data needed:
+    - Rolling daily WR of all leaders (from AdaptiveEngine, once integrated)
+    - External: crypto market volatility (BTC 24h vol) as correlation signal
+    - Polymarket: "are leaders net up or down today?" aggregate signal
+  Algorithm:
+    Regime A (healthy): rolling_3day_WR > 65% → normal sizing
+    Regime B (caution): rolling_3day_WR 50-65% → kelly × 0.70
+    Regime C (pause): rolling_3day_WR < 50% for 5+ trades → kelly × 0.25,
+                      alert to Telegram, require manual resume
+    Signal: compute from journal as leaders resolve positions each day
+  Estimated effort: 1-2 weeks (after AdaptiveEngine is live)
+  Expected impact: Prevents catastrophic drawdown weeks. Main defense against
+    extended losing streaks (addressed the -$2.63 net PnL problem in the
+    current journal, where 2 bad trades destroyed 9 days of gains).
+
+
+================================================================================
+IMPLEMENTATION PRIORITY MATRIX
+================================================================================
+
+  Priority | Item   | Effort  | Expected Impact
+  ---------|--------|---------|----------------
+  P1       | 1.1    | 30 min  | +5-15% PnL (adaptive kelly) — UNBLOCK NOW
+  P1       | 1.2    | 2-4 hrs | +2-5 trades/day (AutoBTC discovery fix)
+  P1       | 1.3    | 15 min  | +25% signal volume (lower min_price to 0.60)
+  P2       | 1.4    | 5 min   | Minor (remove UTC 23 from AutoBTC exclusion)
+  P2       | 1.5    | 5 min   | +1-3 trades/day (BracketSniper when validated)
+  P2       | 2.3    | 1 day   | Preserve 25-35% of capital on losing trades
+  P2       | 2.1    | 3-5 days| +10-20% PnL (sports model for EV filtering)
+  P2       | 2.4    | 2-3 days| Validates or invalidates WhaleDetector
+  P3       | 2.2    | 2-3 days| +15-25% PnL (leader quality scoring)
+  P3       | 3.3    | 1-2 wks | Reduce max drawdown 34%→20-25%
+  P3       | 3.4    | 3-4 wks | System improves over time (feedback loop)
+  P3       | 3.1    | 4-6 wks | Full autonomy (no leader dependency)
+  P3       | 3.2    | 4-6 wks | 2-5% better entry prices
+  P3       | 3.5    | 1-2 wks | Regime detection / catastrophic loss prevention
+
+================================================================================
+KEY METRICS TO TRACK PROGRESS TOWARD AUTONOMY
+================================================================================
+
+  Metric                              Current    Target (3 months)
+  ----------------------------------- ---------- ------------------
+  Trades generated by own models      0%         30%+ of daily trades
+  Leader dependency                   100%       <60%
+  Validated sports model accuracy     N/A        70%+ AUC on holdout
+  PNR stop-loss saves per week        ~$0        ~$3-5
+  AdaptiveEngine kelly adjustment     Not active Live, per-leader
+  Journal trades (total)              24         500+
+  Estimated daily EV                  $0.30-1.50 $2.00-5.00
+  Max drawdown                        34.7%      <20%
+  Win rate (sports, 0.60-0.92)        81.8%      80%+ (maintained with more volume)
+
+================================================================================
