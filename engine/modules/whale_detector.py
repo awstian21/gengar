@@ -219,10 +219,9 @@ class WhaleDetector:
         if token_id in TG_STATE["open_positions"]:
             return
 
-        # Budget restante
+        # Budget restante (size is recomputed after momentum mult is known)
         remaining = self._budget_total - self._budget_spent
-        size = min(MAX_COPY_USDC, remaining)
-        if size < 0.50:
+        if remaining < 0.50:
             logging.info("[WHALE] Budget agotado")
             return
 
@@ -266,6 +265,10 @@ class WhaleDetector:
                 f"[WHALE] Momentum bearish (streak={streak}) — reducing size"
             )
         effective_max = MAX_COPY_USDC * conf_mult
+        size = min(effective_max, remaining)
+        if size < 0.50:
+            logging.info("[WHALE] Budget agotado tras ajuste de momentum")
+            return
 
         # Record trade for momentum tracking (YES = buying YES shares)
         momentum.record_trade(is_yes=True, usdc_amount=whale_usdc)

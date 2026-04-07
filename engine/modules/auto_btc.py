@@ -32,6 +32,7 @@ from py_clob_client.client import ClobClient
 from py_clob_client.clob_types import OrderArgs, OrderType
 
 from core.config import CONFIG
+from engine.modules.momentum_tracker import momentum
 from engine.modules.risk_manager import KillSwitch
 
 BUY = "BUY"
@@ -142,6 +143,9 @@ class AutoBTC:
 
         # Presupuesto por asset (no comparte budget)
         self._asset_deployed: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+
+        # Momentum confidence multiplier (updated each evaluation cycle)
+        self._momentum_conf_mult: float = 1.0
 
         assets_str = "+".join(SUPPORTED_ASSETS.keys())
         logging.info(
@@ -855,7 +859,10 @@ class AutoBTC:
 
         dual_tf         = signals["dual_tf"]
         high_conviction = signals["high_conviction"]
-        stake = min(STAKE_HIGH_CONV if high_conviction else STAKE_NORMAL, asset_budget)
+        # Apply momentum multiplier (backtest: streak 3+ = 84% next bullish → +30%)
+        mom_mult = getattr(self, "_momentum_conf_mult", 1.0)
+        base_stake = STAKE_HIGH_CONV if high_conviction else STAKE_NORMAL
+        stake = min(base_stake * mom_mult, asset_budget)
 
         executed_directions: set[str] = set()
 
@@ -933,6 +940,18 @@ class AutoBTC:
         if hour_utc in EXCLUDED_HOURS_UTC:
             logging.info(f"[AUTO_BTC] SKIP hora excluida UTC {hour_utc}")
             return
+
+        # ── Momentum context (backtest: streak 3+ = 84% next bullish) ─────────
+        mom_signal  = momentum.get_momentum_signal()
+        streak      = momentum.get_streak()
+        conf_mult   = momentum.get_confidence_multiplier()
+        logging.info(
+            f"[AUTO_BTC] Momentum: {mom_signal} streak={streak} mult={conf_mult:.2f}"
+        )
+
+        # For BTC 15m markets: adjust stake by momentum
+        # Stored on self so _evaluate_signals_for_asset can read it
+        self._momentum_conf_mult = conf_mult
 
         # Lanzar evaluación en paralelo para cada asset
         logging.info(f"[AUTO_BTC] Evaluando señales hora UTC={hour_utc}")
