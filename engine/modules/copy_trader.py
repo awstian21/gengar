@@ -863,9 +863,9 @@ class CopyTrader:
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
         # Precio actual fuera de rango → mercado casi resuelto, no entrar.
-        # Cachear por 10 min para evitar HTTP /book repetidos en el mismo token.
+        # Cachear por 90s — precio puede volver al rango rápido en sports/intraday.
         if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
-            self._stale_tokens[token_id] = now + 600   # 10 min TTL
+            self._stale_tokens[token_id] = now + 90    # 90s TTL
             logging.info(
                 f"[COPY] SKIP precio actual={current_price:.3f} fuera de [{RISK['min_price']},{RISK['max_price']}] "
                 f"(lider={leader_price:.3f}) {title[:35]}"

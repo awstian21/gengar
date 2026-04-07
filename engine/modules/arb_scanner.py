@@ -109,9 +109,19 @@ class ArbScanner:
             logging.warning(f"[ARB_SCAN] fetch_markets error: {e}")
             return
 
+        # Solo escanear mercados de los activos que tradea el bot
+        ARB_KEYWORDS = ("bitcoin", "btc", "ethereum", "eth", "xrp", "ripple", "solana", "sol")
+
         new_pairs    = {}
         new_token_map = {}
         for m in markets:
+            # Filtrar por slug/question — solo crypto relevante
+            slug = (m.get("slug", "") or "").lower()
+            question = (m.get("question", "") or "").lower()
+            text = slug + " " + question
+            if not any(kw in text for kw in ARB_KEYWORDS):
+                continue
+
             tokens = m.get("clobTokenIds", [])
             # Gamma API a veces devuelve clobTokenIds como JSON string en lugar de lista
             if isinstance(tokens, str):

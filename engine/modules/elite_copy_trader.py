@@ -784,7 +784,7 @@ class EliteCopyTrader:
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
         if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
-            self._stale_tokens[token_id] = now + 600   # 10 min TTL
+            self._stale_tokens[token_id] = now + 90    # 90s TTL — precio puede volver al rango
             logging.info(
                 f"[ELITE_COPY] SKIP precio actual={current_price:.3f} fuera de "
                 f"[{RISK['min_price']},{RISK['max_price']}] "
