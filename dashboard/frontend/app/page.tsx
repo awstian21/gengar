@@ -36,7 +36,7 @@ export default function Dashboard() {
   useEffect(() => {
     // Priority: env var → serveo tunnel (tonight's session) → localhost dev
     const WS_URL = process.env.NEXT_PUBLIC_GENGAR_WS_URL
-      || 'wss://craniometrical-nondivisively-jessie.ngrok-free.dev/ws/stream';
+      || 'wss://ba80643b43c658ce-179-6-1-30.serveousercontent.com/ws/stream';
     let ws: WebSocket;
     let reconnectTimer: ReturnType<typeof setTimeout>;
 
