@@ -1,0 +1,225 @@
+POLYMARKET CLOB V2 FEE STRUCTURE BACKTEST
+Generated: 2026-04-07
+Dataset:   425,438 trades (deduped across all parquet files)
+Total volume: $14,259,299.80 USDC
+
+========================================================================
+  DATA OVERVIEW
+========================================================================
+Primary file:  D:/claude/polybot/research/btc_updown_raw_trades.parquet
+Batch files:   D:/claude/polybot/research/btc_trades_batch_000.parquet, D:/claude/polybot/research/btc_trades_batch_001.parquet
+Columns:       ['block_number', 'transaction_hash', 'log_index', 'order_hash', 'maker', 'taker', 'maker_asset_id', 'taker_asset_id', 'maker_amount', 'taker_amount', 'fee', 'timestamp', '_fetched_at', '_contract', '_source', 'maker_asset_id_str', 'taker_asset_id_str', 'price', 'size_usdc', 'old_fee', 'new_crypto', 'new_sports', 'new_finpol', 'diff_crypto', 'fee_ratio_crypto', 'price_bucket']
+Valid trades:  425,438
+Total volume:  $14,259,299.80 USDC
+Price range:   [0.0011, 0.9990]
+Median price:  0.5000
+Mean price:    0.5102
+Size range:    $0.0001 - $19,418.00
+Median size:   $4.0500
+
+--- Price Distribution ---
+  [0.0-0.1]   38,814  ████████████████
+  [0.1-0.2]   27,210  ███████████
+  [0.2-0.3]   40,709  █████████████████
+  [0.3-0.4]   32,801  █████████████
+  [0.4-0.5]   64,032  ██████████████████████████
+  [0.5-0.6]   71,701  ██████████████████████████████
+  [0.6-0.7]   37,391  ███████████████
+  [0.7-0.8]   31,106  █████████████
+  [0.8-0.9]   30,355  ████████████
+  [0.9-1.0]   51,319  █████████████████████
+
+========================================================================
+  SECTION 1: FEE COMPARISON — OLD VS NEW
+========================================================================
+Old fee formula:        size × 0.020  (flat 2.0%)
+New Crypto formula:     size × 0.072 × p × (1-p)
+
+Metric                                                Old Fee   New Crypto V2
+-----------------------------------------------------------------------------
+Total fees collected ($)                           285,186.00      206,177.14
+Average fee per trade ($)                              0.6703          0.4846
+Average effective fee rate                             2.000%          1.446%
+Net fee difference V2 minus Old ($)                -79,008.86
+Net fee difference V2 minus Old (%)                   -27.70%
+
+RESULT: V2 Crypto fees are LOWER than old flat fee
+        by $79,008.86 total (27.70%)
+
+--- Fee by Category Comparison (same volume) ---
+  Crypto                feeRate=0.072  total=$  206,177.14  vs old $  -79,008.86  ( -27.70%)
+  Sports                feeRate=0.030  total=$   85,907.14  vs old $ -199,278.85  ( -69.88%)
+  Finance/Politics      feeRate=0.040  total=$  114,542.86  vs old $ -170,643.14  ( -59.84%)
+  Geopolitics           feeRate=0.000  total=$        0.00  vs old $ -285,186.00  (-100.00%)
+
+========================================================================
+  SECTION 2: EV BREAKEVEN PRICE BANDS
+========================================================================
+Breakeven condition: V2 Crypto fee < Old flat fee
+  0.072 × p × (1-p) = 0.020
+  No real crossover (V2 always cheaper or always pricier)
+
+Fee rates at key prices (as % of stake = size_usdc):
+     Price    Old fee%    V2 Crypto%    V2 Sports%    V2 FinPol%   Crypto vs Old
+  ------------------------------------------------------------------------
+      0.05      2.000%        0.342%        0.143%        0.190%       0.171x CHEAPER
+      0.10      2.000%        0.648%        0.270%        0.360%       0.324x CHEAPER
+      0.15      2.000%        0.918%        0.382%        0.510%       0.459x CHEAPER
+      0.20      2.000%        1.152%        0.480%        0.640%       0.576x CHEAPER
+      0.25      2.000%        1.350%        0.562%        0.750%       0.675x CHEAPER
+      0.30      2.000%        1.512%        0.630%        0.840%       0.756x CHEAPER
+      0.35      2.000%        1.638%        0.682%        0.910%       0.819x CHEAPER
+      0.40      2.000%        1.728%        0.720%        0.960%       0.864x CHEAPER
+      0.45      2.000%        1.782%        0.743%        0.990%       0.891x CHEAPER
+      0.50      2.000%        1.800%        0.750%        1.000%       0.900x CHEAPER
+      0.55      2.000%        1.782%        0.742%        0.990%       0.891x CHEAPER
+      0.60      2.000%        1.728%        0.720%        0.960%       0.864x CHEAPER
+      0.65      2.000%        1.638%        0.682%        0.910%       0.819x CHEAPER
+      0.70      2.000%        1.512%        0.630%        0.840%       0.756x CHEAPER
+      0.75      2.000%        1.350%        0.562%        0.750%       0.675x CHEAPER
+      0.80      2.000%        1.152%        0.480%        0.640%       0.576x CHEAPER
+      0.85      2.000%        0.918%        0.383%        0.510%       0.459x CHEAPER
+      0.90      2.000%        0.648%        0.270%        0.360%       0.324x CHEAPER
+      0.95      2.000%        0.342%        0.143%        0.190%       0.171x CHEAPER
+
+Max V2 Crypto fee at p=0.50: 1.800% (vs 2.000% old)
+V2 Crypto fee at p=0.30:     1.512%
+V2 Crypto fee at p=0.40:     1.728%
+V2 Crypto fee at p=0.20:     1.152%
+V2 Crypto fee at p=0.10:     0.648%
+
+========================================================================
+  SECTION 3: CATEGORY-SPECIFIC EV BY PRICE BUCKET
+========================================================================
+      Bucket    Count      Volume $   OldRate%   CryptoRate%   SportsRate%   Ratio C/O  V2 Verdict
+  -----------------------------------------------------------------------------------------------
+     0.0-0.1   44,303     71,393.00     2.000%        0.429%        0.179%       0.215     CHEAPER
+     0.1-0.2   27,784    147,517.83     2.000%        0.970%        0.404%       0.485     CHEAPER
+     0.2-0.3   34,646    301,362.04     2.000%        1.385%        0.577%       0.692     CHEAPER
+     0.3-0.4   38,286    460,491.58     2.000%        1.651%        0.688%       0.826     CHEAPER
+     0.4-0.5   75,144  7,529,525.23     2.000%        1.798%        0.749%       0.899     CHEAPER
+     0.5-0.6   55,104  1,138,724.95     2.000%        1.777%        0.741%       0.889     CHEAPER
+     0.6-0.7   37,391    844,251.89     2.000%        1.612%        0.672%       0.806     CHEAPER
+     0.7-0.8   35,632    869,218.32     2.000%        1.320%        0.550%       0.660     CHEAPER
+     0.8-0.9   30,179    906,103.26     2.000%        0.852%        0.355%       0.426     CHEAPER
+     0.9-1.0   46,969  1,990,711.70     2.000%        0.212%        0.088%       0.106     CHEAPER
+
+Buckets CHEAPER under V2 Crypto:  ['0.0-0.1', '0.1-0.2', '0.2-0.3', '0.3-0.4', '0.4-0.5', '0.5-0.6', '0.6-0.7', '0.7-0.8', '0.8-0.9', '0.9-1.0']
+Buckets COSTLIER under V2 Crypto: []
+Volume in CHEAPER buckets:  $14,259,299.80 (100.0%)
+Volume in COSTLIER buckets: $0.00 (0.0%)
+
+========================================================================
+  SECTION 4: MAKER REBATE VALUE
+========================================================================
+Assumptions:
+  Maker fill rate:       30% of volume executed as maker
+  Maker rebate (Crypto): 20% of taker fees on maker-filled orders
+  Average price used:    0.5102
+  V2 Crypto fee at avg p: 1.7992%
+
+Per $100 of total volume:
+  Taker portion (70%):    $70
+  Maker portion (30%):    $30
+  Taker fees paid:        $1.2595
+  Taker fees on maker fills: $0.5398
+  Maker rebate earned:    $0.1080
+  Net fee (taker - rebate): $1.1515
+
+Comparison per $100 volume:
+  Old flat fee (all taker):        $2.0000
+  V2 Crypto (all taker):           $1.7992
+  V2 Crypto (30% maker strategy):  $1.1515
+  Saving vs old flat fee:          $+0.8485
+  Saving vs V2 all-taker:          $+0.6477
+
+Full dataset maker rebate (if 30% maker fills):
+  Total V2 Crypto taker fees:      $206,177.14
+  Maker rebate earned:             $12,370.63
+  Net fees after rebate:           $131,953.37
+  Rebate as % of total V2 fees:    6.00%
+
+========================================================================
+  SECTION 5: IMPACT ON AUTO_BTC STRATEGY (Crypto Category)
+========================================================================
+All trades in this dataset are classified as Crypto (feeRate=0.072)
+
+Total trades analyzed:           425,438
+Trades paying MORE under V2:     0 (0.0%)
+Trades paying LESS under V2:     425,438 (100.0%)
+Trades with equal fee:           0
+
+Total OLD fees (historical):     $285,186.00
+Total V2 Crypto fees (hypothetical): $206,177.14
+Net fee delta (V2 minus Old):    $-79,008.86
+Impact on AUTO_BTC P&L:          $+79,008.86 (negative = strategy pays more)
+
+Impact breakdown per trade:
+         Category     Count   Total Delta $   Avg Price
+  -------------------------------------------------------
+        Saves >1c   282,435    -78,217.2917      0.5858
+     Saves 0.1-1c   135,269       -787.1566      0.3735
+          Neutral     7,734         -4.4079      0.1443
+
+========================================================================
+  SECTION 6: KELLY_ENGINE.PY — RECOMMENDED FEE RATE UPDATE
+========================================================================
+Current kelly_engine.py:  _TAKER_FEE = 0.020  (old flat rate)
+
+V2 Crypto fee is price-dependent: fee_rate = 0.072 × p × (1-p)
+
+Volume-weighted average effective fee rate (full dataset):
+  _TAKER_FEE (vol-weighted) = 0.014459  (1.4459%)
+
+Volume-weighted average for p in [0.3, 0.7] (typical BTC range):
+  _TAKER_FEE (BTC range)    = 0.017720  (1.7720%)
+
+Fee at specific prices (Crypto):
+  p=0.50 (max):  0.018000  (1.8000%)
+  p=0.40/0.60:   0.017280  (1.7280%)
+  p=0.30/0.70:   0.015120  (1.5120%)
+  p=0.20/0.80:   0.011520  (1.1520%)
+  p=0.10/0.90:   0.006480  (0.6480%)
+
+RECOMMENDATION:
+  Option A — Static conservative: _TAKER_FEE = 0.0180  (worst case at p=0.5)
+  Option B — Volume-weighted avg: _TAKER_FEE = 0.0145  (realistic average)
+  Option C — Dynamic (BEST):      fee = 0.072 * p * (1-p)  (per-trade calculation)
+
+  Conservative rounded-up:        _TAKER_FEE = 0.0150
+
+  Code change for kelly_engine.py:
+    OLD: _TAKER_FEE = 0.020
+    NEW: def taker_fee(p: float) -> float:
+             return 0.072 * p * (1 - p)  # CLOB v2 Crypto
+    OR:  _TAKER_FEE = 0.0180  # conservative static (max at p=0.5)
+    OR:  _TAKER_FEE = 0.0145  # vol-weighted avg from backtest
+
+KEY INSIGHT: For BTC markets near p=0.5, V2 fee (1.800%) is LOWER
+than old fee (2.000%) at all price points (no real crossover found).
+
+========================================================================
+  EXECUTIVE SUMMARY
+========================================================================
+Dataset: 425,438 BTC/Crypto Polymarket trades, $14,259,300 total volume
+
+1. OVERALL FEE IMPACT (Crypto category, feeRate=0.072):
+   Old total fees: $285,186.00
+   V2 total fees:  $206,177.14
+   Net change:     $-79,008.86 (LOWER under V2)
+
+2. BREAKEVEN PRICES:
+
+3. AUTO_BTC IMPACT:
+   0.0% of trades would pay MORE under V2
+   100.0% of trades would pay LESS under V2
+   Net P&L impact: $+79,008.86
+
+4. MAKER STRATEGY VALUE (per $100 volume):
+   Net fees with 30% maker fills: $1.1515
+   Saving vs old 2% flat fee:     $+0.8485
+
+5. KELLY ENGINE RECOMMENDATION:
+   Use dynamic fee: 0.072 × p × (1-p)
+   Or static conservative: _TAKER_FEE = 0.0180
+   Or vol-weighted avg: _TAKER_FEE = 0.0145
