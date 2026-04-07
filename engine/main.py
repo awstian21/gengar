@@ -132,6 +132,14 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] AutoBTC no disponible: {e}")
 
+_weekly_crypto_cls = None
+try:
+    from engine.modules.weekly_crypto_trader import WeeklyCryptoTrader
+    _weekly_crypto_cls = WeeklyCryptoTrader
+    logging.info("[ENGINE] WeeklyCryptoTrader disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] WeeklyCryptoTrader no disponible: {e}")
+
 # ── Módulos opcionales (no bloquean si fallan al importar) ────────────────────
 _latency_arb_cls   = None
 _trader_analyzer_cls = None
@@ -294,6 +302,16 @@ async def main():
             logging.info("[ENGINE] AutoBTC añadido al gather")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoBTC no pudo instanciar: {e}")
+
+    # WeeklyCryptoTrader — ACTIVO v1: edge fundamental en mercados semanales/diarios
+    # BTC/ETH price prediction (above/dip/reach). Budget=$15, MaxTrade=$2.50.
+    if _weekly_crypto_cls is not None:
+        try:
+            weekly = _weekly_crypto_cls(client=client, bankroll=CONFIG.bankroll_usdc)
+            tasks.append(_safe_run("WeeklyCryptoTrader", weekly.run()))
+            logging.info("[ENGINE] WeeklyCryptoTrader añadido al gather")
+        except Exception as e:
+            logging.warning(f"[ENGINE] WeeklyCryptoTrader no pudo instanciar: {e}")
 
     # AdaptiveEngine — ACTIVO: lee journal.jsonl cada 10min y ajusta kelly fractions
     try:
