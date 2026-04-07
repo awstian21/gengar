@@ -1,0 +1,41 @@
+# Secrets — NEVER commit
+.env
+.env.*
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Logs & runtime state
+logs/
+*.log
+engine.pid
+
+# Data & research output
+*.csv
+*.parquet
+data/
+research/*.parquet
+research/*.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Node (frontend)
+node_modules/
+.next/
+out/

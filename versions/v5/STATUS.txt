@@ -1,0 +1,49 @@
+================================================================================
+POLYBOT — VERSION 5 (v5)
+Fecha snapshot: 2026-04-05
+Estado: APLICADA A PRODUCCION
+================================================================================
+
+## CAMBIOS RESPECTO A v4
+
+### 1. copy_trader.py — Bracket Rebalanceo
+  Logica: al final de cada scan de posiciones, detectar pares correlados en el
+          mismo evento donde una posicion esta ganando (>$0.80) y la otra
+          perdiendo (<$0.30). Cerrar automaticamente la perdedora via _pnr_sell().
+  Activacion: necesita >=2 posiciones activas en rango 0.15-0.95 simultaneas.
+  Umbral cierre: residual >= $0.30 (minimo para justificar gas).
+  Match de evento: mismo algoritmo que _same_event_position_exists() (primeros
+                   15 chars del event base, stripping O/U / BTTS / separadores).
+  Implementacion: _bracket_watch dict acumulado en loop + check post-loop.
+  Log: [BRACKET] Cerrando perdedora: <title> @ <price> (ganadora: <title>)
+  TG: alerta BRACKET REBALANCEO con ambas posiciones.
+
+### 2. main.py — LatencyArbEngine reactivado
+  Antes: comentado (DESACTIVADO: sigma=0)
+  Ahora: activo con auto-regulacion por sigma interno.
+  Comportamiento: si sigma BTC/ETH < umbral -> no hay trades (log silencioso).
+                  Si sigma sube -> comienza a ejecutar arb de latencia.
+  Log startup: [ENGINE] LatencyArbEngine anadido al gather
+
+### 3. main.py — BracketSniper Fase 1 activado
+  Antes: comentado (DESACTIVADO: BACKTEST_MODE=True)
+  Ahora: activo en BACKTEST_MODE=True (cero trades reales).
+  Objetivo: acumular >=20 bursts validados en bracket_sniper_backtest.jsonl
+  Fase 2: cuando >=20 bursts -> cambiar env BRACKET_BACKTEST_MODE=false
+  Log startup: [ENGINE] BracketSniper anadido al gather (Fase 1 BACKTEST)
+
+## ARCHIVOS MODIFICADOS EN v5
+  - engine/modules/copy_trader.py : bracket rebalanceo en _scan_wallet_positions
+  - engine/main.py                : LatencyArbEngine + BracketSniper activados
+
+## METRICAS v4 AL MOMENTO DE SNAPSHOT v5
+  - Trades unicos: 13
+  - Win Rate: 69.2% (9W / 4L)
+  - P&L neto: ~+$6.53
+  - Balance: ~$84 USDC
+
+## PROXIMAS MEJORAS PARA v6
+  - BracketSniper Fase 2: cuando >=20 bursts validados en backtest log
+  - LatencyArb calibracion: ajustar sigma_per_min si BTC vol aumenta
+  - Dynamic budget: ajuste de budget por WR rolling del lider
+================================================================================

@@ -1,0 +1,108 @@
+================================================================================
+POLYBOT — VERSION 2 (v2)
+Fecha snapshot: 2026-04-05
+Estado: PENDIENTE (no aplicada a producción)
+================================================================================
+
+## DESCRIPCION
+Mejoras quantitativas basadas en análisis de 400M+ trades y journal real de v1.
+Dos cambios principales: expansión de keywords de clasificación + PNR stop-loss.
+
+## CAMBIOS RESPECTO A v1
+
+### 1. trade_journal.py — Nuevas keywords de clasificación
+Origen: Agente de backtest analizo 28 titulos excluidos como "other".
+Resultado: 16 eran realmente no capturados. Solo 3 tipos justifican habilitacion.
+
+Nuevas keywords añadidas a _SPORTS_KW:
+  Tennis:
+    - "total sets", "total games"  → captura Total Sets/Games markets
+  Football (bare head-to-head):
+    - " fc ", " sc "               → captura "FC Union Berlin vs. FC St. Pauli 1910"
+    - "in a draw"                  → captura mercados de empate explícitos
+  MLB (27 team names, excluye ambiguos):
+    - orioles, phillies, mariners, blue jays, brewers, padres, guardians, pirates
+    - white sox, rockies, royals, diamondbacks, marlins, astros, dodgers, rays
+    - athletics, yankees, cubs, cardinals, reds, twins, angels, mets, red sox
+    - braves, tigers
+  NCAA (señal débil, añadidos para completitud):
+    - sooners, mountaineers, golden hurricane
+
+Cobertura resultante: 27/28 titulos previamente excluidos ahora clasifican como sports.
+Estimado: +15-25 oportunidades/dia que 17 traders elite del top-50 ya explotan.
+Seguridad: " fc " / " sc " (con espacios) no conflictan — crypto evalúa PRIMERO.
+
+### 2. copy_trader.py — Modelo PNR (Punto de No Retorno)
+Origen: Análisis quant de 4 trades perdedores → 100% pérdida total, recovery=0%.
+Si se cierra anticipado: recupera 24-36% del capital vs. $0.
+
+Calibración:
+  - Fortaleza O/U 2.5: perderia -$7.60 → PNR@0.20 salvaria $2.76 (36%)
+  - LNZ WIN:           perderia -$2.81 → PNR@0.20 salvaria $0.84 (30%)
+  - UTA Arad BTS:      perderia -$2.96 → PNR@0.20 salvaria $0.88 (30%)
+  - Frosinone O/U:     perderia -$0.97 → PNR@0.20 salvaria $0.29 (30%)
+
+Criterios de activación (order de prioridad):
+  Criterio B (precio absoluto): precio_actual < 0.15
+    → Recovery rate = 0% según datos. Vender inmediato.
+  Criterio A (velocity): Δprice_3min < -0.22 Y precio < 0.35
+    → Caída de gol en fútbol: 0.55→0.20 en 3 min (Δ=-0.35 > threshold)
+    → Activa stop-loss anticipado capturando ~35% del capital
+
+Implementación:
+  - self._price_snapshots: dict[token_id → [(ts, price)]] (historial 10 min)
+  - _check_pnr(token_id, price) → (bool, reason)
+  - _pnr_sell(token_id, size, price, cost, title) → venta CLOB + journal + TG
+  - Activado cuando 0.05 < precio < 0.40 (zona intermedia)
+  - dry_run=False requerido para ejecutar (en dry_run solo loguea)
+
+## ANALISIS QUANTITATIVO (fuente: agente bracket quant v2)
+
+### Hold to Expiry vs. Cierre Anticipado (ROCE/hora)
+Escenario: entry=$0.62, size=$3.40, tasa 1.5 trades/día, EV=$0.20/trade
+
+  | Precio cierre | ROCE/hora (24h restantes) | ROCE/hora (4h restantes) |
+  | $0.92 | +1.89%/h | +11.35%/h |
+  | $0.95 | +2.09%/h | +12.54%/h |
+  | $0.98 | +2.29%/h | +13.73%/h |
+  | $1.00 | +2.55%/h | +15.32%/h |
+
+REGLA: Hold to expiry SIEMPRE gana vs. cierre < $0.98.
+Solo cerrar anticipado si: precio >= 0.98 Y horas_restantes >= 18 (implementar en v3).
+
+### Correlación en brackets (par UNDER + WIN)
+  - rho observado (Kryvbas O/U + LNZ WIN): -1.0 (correlación negativa perfecta)
+  - Par asincrónico: cuando UNDER sube, WIN local baja
+  Regla de rebalanceo:
+    A > 0.80 y B < 0.30 → cerrar B (recupera $0.83 vs pérdida total)
+    A > 0.92 y B < 0.20 → cerrar ambas (lock +$2.28 vs esperar expiry)
+  (Implementar en v3 cuando BracketSniper tenga ≥20 bursts validados)
+
+## ARCHIVOS MODIFICADOS EN v2
+  - trade_journal.py : +18 keywords en _SPORTS_KW (tennis, football FC, MLB, NCAA)
+  - copy_trader.py   : +self._price_snapshots, +_check_pnr(), +_pnr_sell()
+                       Añadido PNR tracking en _scan_wallet_positions()
+
+## ARCHIVOS SIN CAMBIOS (copiados de v1)
+  - main.py, elite_copy_trader.py, arb_scanner.py, whale_detector.py
+  - latency_arb.py, bracket_sniper.py, gas_oracle.py, config.py, pattern_trader.py
+
+## PROTOCOLO DE APLICACION A LIVE
+1. Verificar bot corriendo (PID activo)
+2. cp versions/v2/snapshot/trade_journal.py engine/modules/trade_journal.py
+3. cp versions/v2/snapshot/copy_trader.py engine/modules/copy_trader.py
+4. Limpiar pyc cache: find . -name "*.pyc" -delete
+5. Reiniciar bot con kill del proceso actual
+6. Verificar logs: [JOURNAL] cargados X trades, [PNR] Monitoreando ...
+
+## METRICAS v1 AL MOMENTO DE SNAPSHOT v2
+  - Trades únicos: 12 (después de limpieza de duplicados)
+  - Win Rate: 66.7% (8W / 4L)
+  - P&L neto: +$6.40 aprox
+  - Balance: ~$84 USDC
+
+## PROXIMAS MEJORAS PARA v3
+  - ROCE/hora take-profit: cierre anticipado a precio >= 0.98 con 18h+ restantes
+  - Bracket rebalanceo: matriz de decisión para pares UNDER+WIN correlacionados
+  - BracketSniper Fase 2: si ≥20 bursts validados en 7-14 días de Fase 1
+================================================================================

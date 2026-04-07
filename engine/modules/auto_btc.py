@@ -1,0 +1,947 @@
+"""
+AutoBTC — BB+StochRSI multi-asset para mercados Up/Down Polymarket.
+
+Estrategia: mean reversion tecnica propia (sin copy trading).
+  Modo 1  — BB+StochRSI (15m): WR=71.2% (datos reales Polymarket)
+  Modo 2  — SMA5 (15m):        WR=76.2% (datos reales Polymarket)
+  Upgrade — Dual-TF:           WR=88.9% cuando 15m y 5m confirman mismo lado
+
+Assets: BTC, ETH (multi-asset v8)
+Fuente de datos: Binance REST API (klines BTCUSDT + ETHUSDT 15m/5m)
+Resolucion: Chainlink oracle (mismo que Polymarket usa para settlement)
+
+Version: v8 (2026-04-07)
+Cambios v8:
+  - Multi-asset: BTC + ETH (2x mercados)
+  - Volume filter: vol > 1.3x vol_ma20 (validado Bitstamp 3m out-of-sample)
+  - ATR_MAX eliminado: backtest muestra que el cap en 300 hurta WR
+  - Refactor: _evaluate_signals_for_asset() loop por asset
+"""
+
+import asyncio
+import json
+import logging
+import math
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+import aiohttp
+from py_clob_client.client import ClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType
+
+from core.config import CONFIG
+from engine.modules.risk_manager import KillSwitch
+
+BUY = "BUY"
+
+# ── Fuente de datos ───────────────────────────────────────────────────────────
+BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
+INTERVAL_15M = "15m"
+INTERVAL_5M  = "5m"
+CANDLES_NEEDED = 30
+
+# ── Assets soportados (v8 multi-asset) ────────────────────────────────────────
+SUPPORTED_ASSETS = {
+    "BTC": {
+        "symbol":        "BTCUSDT",
+        "market_kw":     ["btc", "bitcoin"],
+        "budget":        13.0,   # $10 orig + $3 reasignados de BtcCopyTrader desactivado
+    },
+    "ETH": {
+        "symbol":        "ETHUSDT",
+        "market_kw":     ["eth", "ethereum", "ether"],
+        "budget":        7.0,    # $5 orig + $2 reasignados de BtcCopyTrader desactivado
+    },
+}
+
+# ── Parametros de indicadores ─────────────────────────────────────────────────
+BB_PERIOD   = 20
+BB_STD      = 2.25
+STOCHRSI_RSI_PERIOD   = 14
+STOCHRSI_STOCH_PERIOD = 14
+STOCHRSI_K_PERIOD     = 3
+STOCHRSI_D_PERIOD     = 3
+STOCHRSI_OVERSOLD     = 20
+STOCHRSI_OVERBOUGHT   = 80
+
+SMA5_PERIOD    = 5
+SMA5_THRESHOLD = 0.005
+
+# ── Filtros ───────────────────────────────────────────────────────────────────
+EXCLUDED_HOURS_UTC = [13, 19, 23]
+ATR_PERIOD         = 14
+# v8: ATR en % del precio (portable entre assets)
+# BTC 15m: ATR ~$80-300 sobre ~$80k → 0.10%-0.375%
+# ETH 15m: ATR ~$10-30 sobre ~$1,800 → 0.55%-1.67%
+ATR_MIN_PCT        = 0.0008   # 0.08% mínimo (mkt tranquilo — sin señal)
+ATR_HIGH_FOR_5M_PCT = 0.0006  # 0.06% para confirmar 5m
+VOL_MA_PERIOD      = 20       # v8: filtro de volumen (validado Bitstamp 3m)
+VOL_SPIKE_MULT     = 1.3      # señal válida solo si vol > 1.3x vol_ma20
+
+# Compatibilidad legacy (no se usa en v8 multi-asset)
+ATR_MIN    = 80.0
+ATR_MAX    = 9999.0
+ATR_HIGH_FOR_5M = 80.0
+
+# ── Mercados objetivo ─────────────────────────────────────────────────────────
+BTC_MARKET_SLUGS = ["btc-updown-15m", "btc-updown-5m"]  # legacy compat
+GAMMA_API = "https://gamma-api.polymarket.com"
+CLOB_API  = "https://clob.polymarket.com"
+
+# ── Trading ───────────────────────────────────────────────────────────────────
+ENTRY_DELAY_S       = 90
+MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
+MAX_ENTRY_PRICE_5M  = 0.55   # 5m más estricto — edge se estrecha antes
+MIN_ENTRY_PRICE     = 0.35
+STAKE_NORMAL        = 1.50   # 15m stake base
+STAKE_HIGH_CONV     = 3.00   # 15m dual-TF confirmado
+STAKE_5M            = 0.75   # 5m: mitad — WR 57% vs 71% en 15m (backtest API)
+TOTAL_BUDGET    = 20.00   # presupuesto total (BTC $13 + ETH $7) — +$5 de BtcCopyTrader desactivado
+MAX_OPEN_POS    = 4       # v8: 2→4 (2 por asset × 2 assets)
+FEE_RATE        = 0.020
+MIN_EV_USDC     = 0.03
+
+# ── Journal ───────────────────────────────────────────────────────────────────
+JOURNAL_FILE = "logs/auto_btc_journal.jsonl"
+
+
+class AutoBTC:
+    """
+    Bot de trading autonomo para mercados BTC Up/Down en Polymarket.
+    Estrategia propia basada en mean reversion (sin copy trading).
+
+    Modo 1 -- BB+StochRSI: senal al inicio de cada periodo 15min
+    Modo 2 -- SMA5: senal complementaria independiente
+    Upgrade -- Dual TF: cuando 15m y 5m confirman mismo lado -> stake doble
+
+    Fuente: Binance REST API (BTCUSDT 15m/5m klines)
+    Resolucion: Chainlink oracle (mismo que Polymarket)
+    WR esperado: 71-76% individual | 88.9% en senal dual-TF
+    """
+
+    def __init__(self, client: ClobClient, kill_switch: KillSwitch):
+        self.client = client
+        self.ks     = kill_switch
+
+        self._deployed_usdc:  float = 0.0
+        self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
+        self._recent_signals: set[str] = set()      # token_ids operados recientemente
+
+        self._total_trades: int   = 0
+        self._wins:         int   = 0
+        self._losses:       int   = 0
+        self._pnl_total:    float = 0.0
+
+        self._session: Optional[aiohttp.ClientSession] = None
+
+        # Presupuesto por asset (no comparte budget)
+        self._asset_deployed: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+
+        assets_str = "+".join(SUPPORTED_ASSETS.keys())
+        logging.info(
+            f"[AUTO_BTC] Iniciado v8 | Budget=${TOTAL_BUDGET} "
+            f"| Assets: {assets_str} | BB+StochRSI+VOL + SMA5 | Dual-TF: ON"
+        )
+
+    # ── Utilities ─────────────────────────────────────────────────────────────
+
+    def _budget_remaining(self) -> float:
+        return max(0.0, TOTAL_BUDGET - self._deployed_usdc)
+
+    async def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession()
+        return self._session
+
+    # ── Indicadores tecnicos ──────────────────────────────────────────────────
+
+    async def _fetch_candles(self, interval: str, limit: int,
+                             symbol: str = "BTCUSDT") -> list:
+        """Obtiene velas de Binance REST API. v8: symbol configurable."""
+        session = await self._get_session()
+        params = {
+            "symbol":   symbol,
+            "interval": interval,
+            "limit":    str(limit),
+        }
+        try:
+            async with session.get(
+                BINANCE_KLINES_URL,
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as r:
+                if r.status != 200:
+                    logging.warning(f"[AUTO_BTC] Binance klines HTTP {r.status}")
+                    return []
+                raw = await r.json()
+            candles = []
+            for row in raw:
+                candles.append({
+                    "ts":     int(row[0]),
+                    "open":   float(row[1]),
+                    "high":   float(row[2]),
+                    "low":    float(row[3]),
+                    "close":  float(row[4]),
+                    "volume": float(row[5]),
+                })
+            return candles
+        except Exception as e:
+            logging.warning(f"[AUTO_BTC] _fetch_candles error: {e}")
+            return []
+
+    def _calc_bb(self, closes: list, period: int, std_dev: float) -> tuple:
+        """Bollinger Bands. Retorna (upper, middle, lower) para la ultima vela."""
+        if len(closes) < period:
+            return (None, None, None)
+        window = closes[-period:]
+        sma    = sum(window) / period
+        variance = sum((x - sma) ** 2 for x in window) / period
+        std    = math.sqrt(variance)
+        upper  = sma + std_dev * std
+        lower  = sma - std_dev * std
+        return (upper, sma, lower)
+
+    def _calc_rsi_series(self, closes: list, period: int) -> list:
+        """Calcula serie de RSI para los ultimos N+period valores. Retorna lista de RSI."""
+        if len(closes) < period + 1:
+            return []
+        rsi_values = []
+        for i in range(period, len(closes)):
+            window = closes[i - period: i + 1]
+            gains  = [max(window[j] - window[j - 1], 0.0) for j in range(1, len(window))]
+            losses = [max(window[j - 1] - window[j], 0.0) for j in range(1, len(window))]
+            avg_gain = sum(gains) / period
+            avg_loss = sum(losses) / period
+            if avg_loss == 0:
+                rsi = 100.0
+            else:
+                rs  = avg_gain / avg_loss
+                rsi = 100.0 - (100.0 / (1.0 + rs))
+            rsi_values.append(rsi)
+        return rsi_values
+
+    def _calc_stochrsi(self, closes: list) -> Optional[float]:
+        """
+        StochRSI K line (0-100).
+        Paso 1: RSI(14) para ultimas 14+N velas
+        Paso 2: StochRSI sobre ventana de 14 RSI valores
+        Paso 3: SMA3 de StochRSI -> K
+        """
+        needed = STOCHRSI_RSI_PERIOD + STOCHRSI_STOCH_PERIOD + STOCHRSI_K_PERIOD + 2
+        if len(closes) < needed:
+            return None
+
+        rsi_series = self._calc_rsi_series(closes, STOCHRSI_RSI_PERIOD)
+        if len(rsi_series) < STOCHRSI_STOCH_PERIOD + STOCHRSI_K_PERIOD:
+            return None
+
+        # StochRSI para cada punto de la serie RSI
+        stochrsi_vals = []
+        for i in range(STOCHRSI_STOCH_PERIOD - 1, len(rsi_series)):
+            window  = rsi_series[i - STOCHRSI_STOCH_PERIOD + 1: i + 1]
+            rsi_min = min(window)
+            rsi_max = max(window)
+            denom   = rsi_max - rsi_min
+            if denom == 0:
+                stochrsi_vals.append(50.0)
+            else:
+                stochrsi_vals.append(
+                    100.0 * (rsi_series[i] - rsi_min) / denom
+                )
+
+        if len(stochrsi_vals) < STOCHRSI_K_PERIOD:
+            return None
+
+        # K = SMA3 de los ultimos 3 stochrsi values
+        k_window = stochrsi_vals[-STOCHRSI_K_PERIOD:]
+        k = sum(k_window) / STOCHRSI_K_PERIOD
+        return k
+
+    def _calc_sma(self, closes: list, period: int) -> Optional[float]:
+        """SMA simple."""
+        if len(closes) < period:
+            return None
+        return sum(closes[-period:]) / period
+
+    def _calc_vol_ma(self, volumes: list, period: int) -> Optional[float]:
+        """Media móvil de volumen para filtro de spike."""
+        if len(volumes) < period:
+            return None
+        return sum(volumes[-period:]) / period
+
+    def _calc_atr(self, candles: list, period: int) -> Optional[float]:
+        """Average True Range."""
+        if len(candles) < period + 1:
+            return None
+        true_ranges = []
+        for i in range(1, len(candles)):
+            high       = candles[i]["high"]
+            low        = candles[i]["low"]
+            prev_close = candles[i - 1]["close"]
+            tr = max(
+                high - low,
+                abs(high - prev_close),
+                abs(low  - prev_close),
+            )
+            true_ranges.append(tr)
+        recent = true_ranges[-period:]
+        return sum(recent) / len(recent)
+
+    # ── Generador de senales ──────────────────────────────────────────────────
+
+    def _get_signals(self, candles_15m: list, candles_5m: list) -> dict:
+        """Evalua todos los indicadores y retorna dict de senales.
+        v8: agrega volume spike filter (vol > 1.3x vol_ma20).
+        """
+        now_utc  = datetime.now(timezone.utc)
+        hour_utc = now_utc.hour
+
+        result = {
+            "bb_stochrsi_15m": None,
+            "sma5_15m":        None,
+            "bb_stochrsi_5m":  None,
+            "atr_15m":         None,
+            "atr_5m":          None,
+            "vol_ok_15m":      False,
+            "vol_ok_5m":       False,
+            "hour_utc":        hour_utc,
+            "excluded_hour":   hour_utc in EXCLUDED_HOURS_UTC,
+            "dual_tf":         False,
+            "high_conviction": False,
+        }
+
+        # -- 15m indicators --
+        if len(candles_15m) >= CANDLES_NEEDED:
+            # Usar penultima vela (cerrada), no la actual en formacion
+            signal_candles = candles_15m[:-1]
+            closes_15m  = [c["close"]  for c in signal_candles]
+            volumes_15m = [c["volume"] for c in signal_candles]
+
+            atr_15m = self._calc_atr(signal_candles, ATR_PERIOD)
+            result["atr_15m"] = atr_15m
+
+            # v8: volume spike filter
+            vol_ma = self._calc_vol_ma(volumes_15m[:-1], VOL_MA_PERIOD)
+            if vol_ma and vol_ma > 0:
+                result["vol_ok_15m"] = volumes_15m[-1] >= vol_ma * VOL_SPIKE_MULT
+
+            # v8: ATR porcentual — portable entre BTC ($80k) y ETH ($1,800)
+            price_ref = closes_15m[-1] if closes_15m else 1.0
+            atr_pct   = (atr_15m / price_ref) if (atr_15m and price_ref > 0) else 0.0
+
+            # Heartbeat: log condiciones aunque no haya señal
+            vol_ratio = 0.0
+            if len(volumes_15m) > VOL_MA_PERIOD:
+                vol_ma = self._calc_vol_ma(volumes_15m[:-1], VOL_MA_PERIOD) or 1
+                vol_ratio = volumes_15m[-1] / vol_ma if vol_ma else 0.0
+            logging.info(
+                f"[AUTO_BTC] indicators | ATR_pct={atr_pct:.4f}(>={ATR_MIN_PCT}) "
+                f"vol={vol_ratio:.2f}x(need {VOL_SPIKE_MULT}x) spike={result['vol_ok_15m']} "
+                f"price={price_ref:.0f}"
+            )
+
+            if atr_15m is not None and atr_pct >= ATR_MIN_PCT:
+                # BB+StochRSI 15m — solo cuando hay spike de volumen
+                if result["vol_ok_15m"]:
+                    upper, mid, lower = self._calc_bb(closes_15m, BB_PERIOD, BB_STD)
+                    stochrsi_k = self._calc_stochrsi(closes_15m)
+                    price = closes_15m[-1]
+
+                    if upper is not None and stochrsi_k is not None:
+                        if price <= lower and stochrsi_k < STOCHRSI_OVERSOLD:
+                            result["bb_stochrsi_15m"] = "UP"
+                        elif price >= upper and stochrsi_k > STOCHRSI_OVERBOUGHT:
+                            result["bb_stochrsi_15m"] = "DOWN"
+
+                # SMA5 15m — sin filtro de volumen (señal independiente)
+                sma5  = self._calc_sma(closes_15m, SMA5_PERIOD)
+                price = closes_15m[-1]
+                if sma5 is not None and sma5 > 0:
+                    deviation = (price - sma5) / sma5
+                    if deviation < -SMA5_THRESHOLD:
+                        result["sma5_15m"] = "UP"
+                    elif deviation > SMA5_THRESHOLD:
+                        result["sma5_15m"] = "DOWN"
+
+        # -- 5m indicators --
+        if len(candles_5m) >= CANDLES_NEEDED:
+            signal_candles_5m = candles_5m[:-1]
+            closes_5m  = [c["close"]  for c in signal_candles_5m]
+            volumes_5m = [c["volume"] for c in signal_candles_5m]
+
+            atr_5m = self._calc_atr(signal_candles_5m, ATR_PERIOD)
+            result["atr_5m"] = atr_5m
+
+            vol_ma_5m = self._calc_vol_ma(volumes_5m[:-1], VOL_MA_PERIOD)
+            if vol_ma_5m and vol_ma_5m > 0:
+                result["vol_ok_5m"] = volumes_5m[-1] >= vol_ma_5m * VOL_SPIKE_MULT
+
+            # v8: ATR porcentual para 5m también
+            price_ref_5m = closes_5m[-1] if closes_5m else 1.0
+            atr_pct_5m   = (atr_5m / price_ref_5m) if (atr_5m and price_ref_5m > 0) else 0.0
+
+            if atr_5m is not None and atr_pct_5m >= ATR_HIGH_FOR_5M_PCT:
+                if result["vol_ok_5m"]:
+                    upper5, mid5, lower5 = self._calc_bb(closes_5m, BB_PERIOD, BB_STD)
+                    stochrsi_k5 = self._calc_stochrsi(closes_5m)
+                    price5 = closes_5m[-1]
+
+                    if upper5 is not None and stochrsi_k5 is not None:
+                        if price5 <= lower5 and stochrsi_k5 < STOCHRSI_OVERSOLD:
+                            result["bb_stochrsi_5m"] = "UP"
+                        elif price5 >= upper5 and stochrsi_k5 > STOCHRSI_OVERBOUGHT:
+                            result["bb_stochrsi_5m"] = "DOWN"
+
+        # -- Dual TF check --
+        sig_15 = result["bb_stochrsi_15m"]
+        sig_5  = result["bb_stochrsi_5m"]
+        if sig_15 is not None and sig_5 is not None and sig_15 == sig_5:
+            result["dual_tf"] = True
+            atr15 = result["atr_15m"] or 0.0
+            result["high_conviction"] = atr15 > ATR_HIGH_FOR_5M
+
+        return result
+
+    # ── Descubrimiento de mercados ────────────────────────────────────────────
+
+    async def _find_active_market(
+        self, direction: str, timeframe: str = "15m",
+        asset_keywords: list = None,
+    ) -> Optional[dict]:
+        """
+        Busca mercado activo en Gamma API.
+        v8: soporte multi-asset via asset_keywords (default: BTC)
+        timeframe: '15m' o '5m'
+        Retorna {token_id_yes, token_id_no, title, end_time} o None.
+        """
+        if asset_keywords is None:
+            asset_keywords = ["btc", "bitcoin"]
+
+        session = await self._get_session()
+        try:
+            # NOTE: tag=crypto devuelve basura en Gamma API. Usar order=volume
+            # para que los mercados btc-updown-15m aparezcan en el top-500.
+            params = {"active": "true", "limit": "500", "closed": "false",
+                      "order": "volume", "ascending": "false"}
+            async with session.get(
+                f"{GAMMA_API}/markets",
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=12),
+            ) as r:
+                if r.status != 200:
+                    return None
+                markets = await r.json()
+
+            now_ts = time.time()
+            kw_tf  = timeframe  # "15m" or "5m"
+            kw_alt = "15" if timeframe == "15m" else "5"
+
+            candidates = []
+            for m in markets:
+                slug  = (m.get("slug") or "").lower()
+                title = (m.get("question") or m.get("title") or "").lower()
+                full  = slug + " " + title
+
+                # Must mention the asset
+                if not any(kw in full for kw in asset_keywords):
+                    continue
+                # Must mention the timeframe
+                if kw_tf not in full and kw_alt not in full:
+                    continue
+                # Must have token IDs (Gamma API a veces devuelve JSON string)
+                tokens = m.get("clobTokenIds") or []
+                if isinstance(tokens, str):
+                    try:
+                        import json as _json
+                        tokens = _json.loads(tokens)
+                    except Exception:
+                        tokens = []
+                if len(tokens) < 2:
+                    tokens = m.get("clob_token_ids") or []
+                if isinstance(tokens, str):
+                    try:
+                        import json as _json
+                        tokens = _json.loads(tokens)
+                    except Exception:
+                        tokens = []
+                if len(tokens) < 2:
+                    continue
+
+                # Parse end_time
+                end_str = m.get("endDateIso") or m.get("end_date_iso") or m.get("endDate") or ""
+                end_ts  = 0.0
+                if end_str:
+                    try:
+                        from datetime import datetime, timezone
+                        end_ts = datetime.fromisoformat(
+                            str(end_str).replace("Z", "+00:00")
+                        ).timestamp()
+                    except Exception:
+                        end_ts = 0.0
+                if end_ts == 0.0:
+                    end_ts_raw = m.get("end_date") or m.get("endDateTs") or 0
+                    try:
+                        end_ts = float(end_ts_raw)
+                    except Exception:
+                        end_ts = 0.0
+
+                if end_ts == 0.0:
+                    continue
+
+                secs_remaining = end_ts - now_ts
+                if secs_remaining < ENTRY_DELAY_S + 30:
+                    continue  # too close to expiry
+
+                candidates.append({
+                    "token_id_yes": tokens[0],
+                    "token_id_no":  tokens[1],
+                    "title":        m.get("question") or m.get("title") or slug,
+                    "end_time":     end_ts,
+                    "secs_remaining": secs_remaining,
+                    "slug":         slug,
+                })
+
+            if not candidates:
+                logging.info(
+                    f"[AUTO_BTC] _find_active_market: 0 candidatos {timeframe} "
+                    f"({'+'.join(asset_keywords)}) de {len(markets)} mercados"
+                )
+                return None
+
+            # Pick the one with least time remaining (most active / most traded)
+            candidates.sort(key=lambda x: x["secs_remaining"])
+            return candidates[0]
+
+        except Exception as e:
+            logging.warning(f"[AUTO_BTC] _find_active_market error: {e}")
+            return None
+
+    async def _get_market_price(self, token_id: str) -> Optional[float]:
+        """Retorna el best_ask actual del token en CLOB."""
+        session = await self._get_session()
+        try:
+            async with session.get(
+                f"{CLOB_API}/book",
+                params={"token_id": token_id},
+                timeout=aiohttp.ClientTimeout(total=5),
+            ) as r:
+                if r.status != 200:
+                    return None
+                data = await r.json()
+            asks = sorted(
+                data.get("asks", []),
+                key=lambda x: float(x.get("price", 1)),
+            )
+            if asks:
+                return float(asks[0]["price"])
+        except Exception as e:
+            logging.debug(f"[AUTO_BTC] _get_market_price error: {e}")
+        return None
+
+    # ── Ejecucion de trades ───────────────────────────────────────────────────
+
+    async def _place_trade(
+        self,
+        direction:   str,
+        token_id:    str,
+        price:       float,
+        stake:       float,
+        title:       str,
+        signal_name: str,
+        atr:         float,
+        dual_tf:     bool,
+    ) -> None:
+        """Coloca una orden FOK en el CLOB."""
+
+        # Kill switch check
+        killed = await self.ks.check(0.0, 0.0)
+        if killed:
+            logging.info(f"[AUTO_BTC] SKIP {signal_name} — kill switch activo")
+            return
+
+        # Budget check
+        if self._budget_remaining() < stake:
+            logging.warning(
+                f"[AUTO_BTC] SKIP {signal_name} — budget insuficiente "
+                f"(restante=${self._budget_remaining():.2f})"
+            )
+            return
+
+        # Max open positions
+        if len(self._open_positions) >= MAX_OPEN_POS:
+            logging.info(
+                f"[AUTO_BTC] SKIP {signal_name} — max {MAX_OPEN_POS} posiciones abiertas"
+            )
+            return
+
+        # Dedup: ya tenemos este token
+        if token_id in self._open_positions:
+            logging.debug(f"[AUTO_BTC] SKIP {signal_name} — token ya en posicion")
+            return
+        if token_id in self._recent_signals:
+            logging.debug(f"[AUTO_BTC] SKIP {signal_name} — senal reciente duplicada")
+            return
+
+        # Price filter
+        if not (MIN_ENTRY_PRICE <= price <= MAX_ENTRY_PRICE):
+            logging.info(
+                f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
+                f"| price={price:.3f} | ATR={atr:.0f} "
+                f"| skip: precio fuera de [{MIN_ENTRY_PRICE},{MAX_ENTRY_PRICE}]"
+            )
+            return
+
+        # EV calculation
+        # Estimacion conservadora: win_prob basada en WR historico segun senal
+        if "DUAL" in signal_name:
+            win_prob = 0.889
+        elif "SMA5" in signal_name:
+            win_prob = 0.762
+        else:
+            win_prob = 0.712
+        fee = stake * FEE_RATE
+        ev  = stake * (win_prob * (1.0 - price) - (1.0 - win_prob) * price) - fee
+
+        if ev < MIN_EV_USDC:
+            logging.info(
+                f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
+                f"| price={price:.3f} | ATR={atr:.0f} "
+                f"| skip: EV={ev:.4f} < {MIN_EV_USDC}"
+            )
+            return
+
+        size = round(stake / price, 2)
+
+        logging.info(
+            f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:40]}  "
+            f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}"
+            f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
+        )
+
+        order_id = "DRY_RUN"
+        if not CONFIG.dry_run:
+            try:
+                loop  = asyncio.get_event_loop()
+                order = await loop.run_in_executor(
+                    None,
+                    lambda: self.client.create_order(
+                        OrderArgs(token_id=token_id, price=price, size=size, side=BUY),
+                        options={"tick_size": 0.01},
+                    ),
+                )
+                resp = await loop.run_in_executor(
+                    None,
+                    lambda: self.client.post_order(order, OrderType.FOK),
+                )
+                if not resp.get("success"):
+                    logging.warning(
+                        f"[AUTO_BTC] Orden rechazada: {resp.get('errorMsg')}"
+                    )
+                    return
+                order_id = resp.get("orderID", "")
+                logging.info(
+                    f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:35]}  "
+                    f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
+                )
+            except Exception as e:
+                logging.warning(f"[AUTO_BTC] _place_trade CLOB error: {e}")
+                return
+
+        # Update state
+        self._deployed_usdc += stake
+        self._open_positions[token_id] = {
+            "title":        title,
+            "direction":    direction,
+            "signal_name":  signal_name,
+            "entry_price":  price,
+            "stake":        stake,
+            "size":         size,
+            "ts":           time.time(),
+            "order_id":     order_id,
+            "atr":          atr,
+            "dual_tf":      dual_tf,
+        }
+        # Track recent signals (rolling set capped at 20)
+        self._recent_signals.add(token_id)
+        if len(self._recent_signals) > 20:
+            oldest = next(iter(self._recent_signals))
+            self._recent_signals.discard(oldest)
+
+        # Journal
+        self._journal_write({
+            "ts":           int(time.time()),
+            "signal":       signal_name,
+            "direction":    direction,
+            "title":        title,
+            "entry_price":  price,
+            "stake":        stake,
+            "outcome":      None,
+            "pnl":          None,
+            "atr":          round(atr, 2),
+            "dual_tf":      dual_tf,
+            "order_id":     order_id,
+        })
+
+    # ── Logica de evaluacion de senales ───────────────────────────────────────
+
+    async def _evaluate_signals_for_asset(
+        self, asset_name: str, asset_cfg: dict
+    ) -> None:
+        """
+        v8: evalua señales para un asset específico (BTC o ETH).
+        Reutiliza la misma lógica BB+StochRSI/SMA5 con el símbolo correcto.
+        """
+        symbol       = asset_cfg["symbol"]
+        asset_kw     = asset_cfg["market_kw"]
+        asset_budget = asset_cfg.get("budget", STAKE_NORMAL * 2)
+        tag          = f"[AUTO_BTC:{asset_name}]"
+
+        try:
+            candles_15m, candles_5m = await asyncio.gather(
+                self._fetch_candles(INTERVAL_15M, CANDLES_NEEDED, symbol=symbol),
+                self._fetch_candles(INTERVAL_5M,  CANDLES_NEEDED, symbol=symbol),
+            )
+        except Exception as e:
+            logging.warning(f"{tag} fetch error: {e}")
+            return
+
+        if len(candles_15m) < CANDLES_NEEDED or len(candles_5m) < CANDLES_NEEDED:
+            return
+
+        signals = self._get_signals(candles_15m, candles_5m)
+        hour    = signals["hour_utc"]
+        atr_15m = signals["atr_15m"] or 0.0
+
+        if signals["excluded_hour"]:
+            return  # ya logueado en el primer asset
+
+        # v8: ATR como % del precio (portable entre assets)
+        # _get_signals() ya calculó atr_pct internamente; aquí no tenemos el precio
+        # Usamos el check del propio _get_signals — si no hay señal, no hay trade
+        # El log de skip ya ocurre dentro de _get_signals si no pasa el filtro ATR_PCT
+
+        dual_tf         = signals["dual_tf"]
+        high_conviction = signals["high_conviction"]
+        stake = min(STAKE_HIGH_CONV if high_conviction else STAKE_NORMAL, asset_budget)
+
+        executed_directions: set[str] = set()
+
+        # ── Señal 1: BB+StochRSI 15m (con filtro de volumen) ─────────────────
+        sig_bb = signals["bb_stochrsi_15m"]
+        vol_ok = signals["vol_ok_15m"]
+        if sig_bb is not None:
+            if not vol_ok:
+                logging.info(
+                    f"{tag} SIGNAL {sig_bb} BB_STOCHRSI | skip: vol sin spike "
+                    f"(vol_ok={vol_ok})"
+                )
+            else:
+                signal_name = f"BB_STOCHRSI_DUAL_TF_{asset_name}" if dual_tf else f"BB_STOCHRSI_15M_{asset_name}"
+                market = await self._find_active_market(sig_bb, "15m", asset_keywords=asset_kw)
+                if market is None:
+                    logging.info(f"{tag} SIGNAL {sig_bb} ({signal_name}) | skip: no hay mercado activo 15m")
+                else:
+                    token_id = market["token_id_yes"] if sig_bb == "UP" else market["token_id_no"]
+                    price    = await self._get_market_price(token_id)
+                    if price is not None:
+                        await self._place_trade(
+                            direction=sig_bb, token_id=token_id, price=price,
+                            stake=stake, title=market["title"],
+                            signal_name=signal_name, atr=atr_15m, dual_tf=dual_tf,
+                        )
+                        executed_directions.add(sig_bb)
+
+        # ── Señal 2: SMA5 15m (independiente, sin filtro de volumen) ─────────
+        sig_sma = signals["sma5_15m"]
+        if sig_sma is not None and sig_sma not in executed_directions:
+            market = await self._find_active_market(sig_sma, "15m", asset_keywords=asset_kw)
+            if market is None:
+                logging.info(f"{tag} SIGNAL {sig_sma} SMA5_15M | skip: no hay mercado activo 15m")
+            else:
+                token_id = market["token_id_yes"] if sig_sma == "UP" else market["token_id_no"]
+                price    = await self._get_market_price(token_id)
+                if price is not None:
+                    await self._place_trade(
+                        direction=sig_sma, token_id=token_id, price=price,
+                        stake=STAKE_NORMAL, title=market["title"],
+                        signal_name=f"SMA5_15M_{asset_name}", atr=atr_15m, dual_tf=False,
+                    )
+                    executed_directions.add(sig_sma)
+
+        # ── Señal 3: BB+StochRSI 5m — peso reducido ───────────────────────────
+        # Backtest API: WR=57% en 5m vs 71% en 15m. Sin datos parquet 5m directos.
+        # Solo actua si: hay spike vol 5m + sin trade 15m ya ejecutado en esa dir.
+        sig_5m   = signals["bb_stochrsi_5m"]
+        vol_5m   = signals["vol_ok_5m"]
+        if sig_5m is not None and sig_5m not in executed_directions and vol_5m:
+            market_5m = await self._find_active_market(sig_5m, "5m", asset_keywords=asset_kw)
+            if market_5m is None:
+                logging.info(f"{tag} SIGNAL {sig_5m} BB_5M | skip: no hay mercado activo 5m")
+            else:
+                token_id = market_5m["token_id_yes"] if sig_5m == "UP" else market_5m["token_id_no"]
+                price    = await self._get_market_price(token_id)
+                if price is not None:
+                    if price > MAX_ENTRY_PRICE_5M:
+                        logging.info(
+                            f"{tag} SIGNAL {sig_5m} BB_5M | skip: precio {price:.3f} "
+                            f"> max 5m {MAX_ENTRY_PRICE_5M} (15m threshold {MAX_ENTRY_PRICE})"
+                        )
+                    else:
+                        await self._place_trade(
+                            direction=sig_5m, token_id=token_id, price=price,
+                            stake=STAKE_5M, title=market_5m["title"],
+                            signal_name=f"BB_5M_{asset_name}", atr=atr_15m, dual_tf=False,
+                        )
+
+    async def _evaluate_signals(self) -> None:
+        """v8: loop multi-asset — evalua BTC y ETH en paralelo."""
+        now_utc  = datetime.now(timezone.utc)
+        hour_utc = now_utc.hour
+        if hour_utc in EXCLUDED_HOURS_UTC:
+            logging.info(f"[AUTO_BTC] SKIP hora excluida UTC {hour_utc}")
+            return
+
+        # Lanzar evaluación en paralelo para cada asset
+        logging.info(f"[AUTO_BTC] Evaluando señales hora UTC={hour_utc}")
+        await asyncio.gather(*[
+            self._evaluate_signals_for_asset(name, cfg)
+            for name, cfg in SUPPORTED_ASSETS.items()
+        ])
+
+    # ── Monitor de posiciones ─────────────────────────────────────────────────
+
+    async def _monitor_positions(self) -> None:
+        """Verifica si los mercados abiertos ya resolvieron."""
+        if not self._open_positions:
+            return
+
+        closed_tokens = []
+        for token_id, pos in list(self._open_positions.items()):
+            try:
+                price = await self._get_market_price(token_id)
+                if price is None:
+                    continue
+
+                resolved = False
+                won      = False
+
+                if price >= 0.95:
+                    resolved = True
+                    won      = True
+                elif price <= 0.05:
+                    resolved = True
+                    won      = False
+
+                if not resolved:
+                    continue
+
+                stake     = pos["stake"]
+                size      = pos["size"]
+                entry_px  = pos["entry_price"]
+                title     = pos["title"]
+                direction = pos["direction"]
+
+                if won:
+                    pnl = size * (1.0 - entry_px) - stake * FEE_RATE
+                else:
+                    pnl = -stake
+
+                self._total_trades += 1
+                self._pnl_total    += pnl
+                if won:
+                    self._wins   += 1
+                    logging.info(
+                        f"[AUTO_BTC] [WIN]  {title[:45]}  "
+                        f"+${pnl:.2f}  (WR: {self._wins}/{self._total_trades})"
+                    )
+                else:
+                    self._losses += 1
+                    logging.info(
+                        f"[AUTO_BTC] [LOSS]  {title[:45]}  "
+                        f"-${abs(pnl):.2f}  (WR: {self._wins}/{self._total_trades})"
+                    )
+
+                # Release budget
+                self._deployed_usdc = max(0.0, self._deployed_usdc - stake)
+                closed_tokens.append(token_id)
+
+                # Update journal
+                self._journal_write({
+                    "ts":           int(time.time()),
+                    "signal":       pos["signal_name"],
+                    "direction":    direction,
+                    "title":        title,
+                    "entry_price":  entry_px,
+                    "stake":        stake,
+                    "outcome":      "WIN" if won else "LOSS",
+                    "pnl":          round(pnl, 4),
+                    "atr":          round(pos.get("atr", 0.0), 2),
+                    "dual_tf":      pos.get("dual_tf", False),
+                })
+
+            except Exception as e:
+                logging.warning(f"[AUTO_BTC] _monitor_positions token error: {e}")
+
+        for token_id in closed_tokens:
+            self._open_positions.pop(token_id, None)
+
+    # ── Journal ───────────────────────────────────────────────────────────────
+
+    def _journal_write(self, entry: dict) -> None:
+        try:
+            path = Path(JOURNAL_FILE)
+            path.parent.mkdir(exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry) + "\n")
+        except Exception as e:
+            logging.warning(f"[AUTO_BTC] journal_write error: {e}")
+
+    # ── Loop principal ────────────────────────────────────────────────────────
+
+    async def run(self) -> None:
+        """Loop principal del AutoBTC."""
+        logging.info("[AUTO_BTC] run() iniciado")
+
+        last_eval_minute = -1
+        session = await self._get_session()
+
+        while True:
+            try:
+                # Esperar que kill switch no este activo
+                if self.ks.state.triggered:
+                    logging.info("[AUTO_BTC] Kill switch activo — pausado 30s")
+                    await asyncio.sleep(30)
+                    continue
+
+                now = datetime.now(timezone.utc)
+
+                # Evaluar senales al inicio de cada vela de 15min
+                # (minutos 0, 15, 30, 45 UTC)
+                current_15m_period = (now.minute // 15) * 15
+                eval_key = now.hour * 100 + current_15m_period
+
+                if eval_key != last_eval_minute:
+                    # Esperar ENTRY_DELAY_S segundos despues del inicio de vela
+                    secs_into_period = (now.minute % 15) * 60 + now.second
+                    if secs_into_period >= ENTRY_DELAY_S:
+                        last_eval_minute = eval_key
+                        try:
+                            await self._evaluate_signals()
+                        except Exception as e:
+                            logging.warning(f"[AUTO_BTC] _evaluate_signals: {e}")
+
+                # Monitor de posiciones cada ciclo (30s efectivo via sleep)
+                try:
+                    await self._monitor_positions()
+                except Exception as e:
+                    logging.warning(f"[AUTO_BTC] _monitor_positions: {e}")
+
+                await asyncio.sleep(30)
+
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.error(f"[AUTO_BTC] run() error inesperado: {e}", exc_info=True)
+                await asyncio.sleep(60)

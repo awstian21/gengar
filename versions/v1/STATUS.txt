@@ -1,0 +1,90 @@
+================================================================================
+POLYBOT — VERSION 1 (v1)
+Fecha snapshot: 2026-04-05
+Estado: PRODUCCION ACTIVA (bot corriendo)
+================================================================================
+
+## DESCRIPCION
+Primera version estabilizada del bot con todos los modulos core operativos.
+Esta version es el baseline desde el cual se ramifican mejoras futuras.
+
+## MODULOS ACTIVOS
+- CopyTrader v2         : swisstony, wallet2, bonereader, newleader, rank450, rank435
+- EliteCopyTrader       : top 20 wallets de elite_traders.json, $1.00 hard cap/trade
+- WhaleDetector         : compras grandes >$50 on-chain
+- ArbScanner            : YES+NO < $1.00 arb garantizado
+- LatencyArbEngine      : lag Binance→oracle en crypto 5-min
+- PatternTrader         : BACKTEST_MODE=True (simulacion, NO activo en live)
+- BracketSniper         : BACKTEST_MODE=True, Fase 1 logging (NO activo en live)
+- Haunter               : RSI/Stoch BTC deep-OTM
+- TraderAnalyzer        : leaderboard scan cada 1h
+- TradeJournal          : persistencia y aprendizaje de todos los modulos
+
+## LIDERES COPY TRADER (6 wallets)
+1. bonereader  : 0xd84c2b6d65dc596f49c7b6aadd6d74ca91e407b9 | $15 budget
+2. wallet2     : 0xfe787d2da716d60e8acff57fb87eb13cd4d10319 | $15 budget
+3. newleader   : 0x594edb9112f526fa6a80b8f858a6379c8a2c1c11 | $10 budget
+4. swisstony   : 0x204f72f35326db932158cba6adff0b9a1da95e14 | $15 budget
+5. rank450     : 0x50e9c0d387c3889eb457d0d0071fcd258e055efe | $12 budget | NBA/NHL/MLB O/U
+6. rank435     : 0xe6a3e2f9af2bc666692a6da98009659ad8aa04be | $15 budget | EU lower leagues
+
+## FILTROS ACTIVOS
+- Tipos permitidos     : sports, politics, esports (CS2/LoL/Dota2/Valorant)
+- Rango precio copy    : $0.40 - $0.86
+- Politics max precio  : $0.55
+- Sports max precio    : $0.86
+- Esports max precio   : $0.80
+- Max slippage         : 15-20% segun lider
+- Anti-averaging down  : activo (no repite token_id por lider)
+- Filtro mismo evento  : activo (_same_event_position_exists)
+- Portfolio guard      : max 3 posiciones globales, max 1 por tipo
+- Hard reserve capital : 20% del balance bloqueado
+
+## CAPITAL
+- Balance configurado  : $84.00 USDC
+- Hard reserve         : 20% ($16.80)
+- Desplegable          : $67.20
+- Kelly fraction       : 0.25
+- Max daily loss       : $10.00
+
+## FEES
+- Taker fee            : 2.0% (corregido de 1.6% anterior)
+- Gas oracle           : PublicNode fallback activo, POL precio real ~$0.09
+
+## FIXES APLICADOS EN ESTA VERSION (vs version inicial)
+1. PID lockfile        : previene multiples instancias (ctypes Windows)
+2. Gas oracle          : CoinGecko ID corregido matic-network → polygon-ecosystem-token
+3. Gas fallback price  : $0.60 → $0.09 (precio real POL)
+4. TradeJournal dedup  : _GLOBAL_RECORDED set global entre instancias
+5. Same-event filter   : no copia O/U y WIN del mismo partido
+6. Esports clasificacion: 25 keywords, categoria propia con cap $0.80
+7. Keywords deportivas  : Spread:, Ligue2, SerieB, Eredivisie, NHL, ATP, WTA, MLS
+8. EliteCopyTrader     : esports habilitado con _ESPORTS_MAX_PRICE=0.80
+9. TradeJournal        : conectado a ARB, WHALE, LAT_ARB, HAUNTER
+10. BracketSniper Fase1 : 500 mercados indexados, logging JSONL
+
+## P&L REAL (trades cerrados al momento del snapshot)
+- Trades unicos        : 12
+- Win Rate             : 66.7% (8W / 4L)
+- P&L neto             : +$6.40
+- Balance on-chain     : ~$83-84 USDC
+
+## ARCHIVOS EN SNAPSHOT
+- main.py              : entry point + modulos opcionales
+- copy_trader.py       : CopyTrader v2 con 6 lideres
+- elite_copy_trader.py : EliteCopyTrader con esports
+- trade_journal.py     : TradeJournal con dedup global + keywords ampliadas
+- whale_detector.py    : WhaleDetector original
+- arb_scanner.py       : ArbScanner con TradeJournal
+- latency_arb.py       : LatencyArbEngine con TradeJournal
+- pattern_trader.py    : PatternTrader (BACKTEST_MODE=True)
+- bracket_sniper.py    : BracketSniper Fase 1 (BACKTEST_MODE=True)
+- gas_oracle.py        : GasOracle con PublicNode fallback y POL price fix
+- config.py            : BotConfig (bankroll=$84, dry_run=False)
+
+## PROXIMAS MEJORAS PLANIFICADAS (para v2)
+- Modelo stop-loss probabilistico (PNR) en posiciones abiertas
+- Cierre anticipado ganadora (ROCE/hora > threshold)
+- Matriz de decision bracket (Take Profit + Stop Loss coordinado)
+- BracketSniper Fase 2 (si Fase 1 valida edge en 7+ dias)
+================================================================================

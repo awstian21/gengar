@@ -1,0 +1,101 @@
+================================================================================
+POLYBOT — CATALOGO DE VERSIONES
+================================================================================
+
+Reglas del sistema de versiones:
+- Cambios de mejora/optimizacion siempre en archivos nuevos (no modificar live)
+- Cada version tiene su carpeta versions/vN/ con snapshot/ y STATUS.txt
+- El bot live SIEMPRE corre desde engine/ (carpeta principal)
+- Antes de aplicar cambios al live: crear nueva version, probar, luego merge
+
+VERSIONES:
+--------------------------------------------------------------------------------
+v1  | 2026-04-05 | ACTIVA EN PRODUCCION
+    | Baseline estabilizado: 6 lideres copy, EliteCopyTrader, BracketSniper Fase1
+    | Fixes: PID lock, gas oracle POL, journal dedup, same-event filter, esports
+    | WR: 66.7% | P&L: +$6.40 | Balance: ~$84 USDC
+    | Carpeta: versions/v1/
+--------------------------------------------------------------------------------
+v2  | 2026-04-05 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - +35 keywords en _SPORTS_KW (MLB teams, tennis Total Sets, FC/SC, draw)
+    |   - PNR stop-loss: Criterio A (velocity Δ3min<-0.22) + B (precio<0.15)
+    |   - _price_snapshots tracking en profit monitor (ventana 10 min)
+    |   - _check_pnr() + _pnr_sell() en copy_trader.py
+    | Pendiente para v3:
+    |   - ROCE/hora take-profit (precio >= 0.98 + 18h restantes)
+    |   - Bracket rebalanceo (correlación UNDER+WIN)
+    |   - BracketSniper Fase 2 (si v1 valida ≥20 bursts)
+    | Carpeta: versions/v2/
+--------------------------------------------------------------------------------
+
+v3  | 2026-04-05 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - Clasificador pattern-based: NBA/NHL teams, club suffixes (CF/FK/SK/JK/UD/AFC)
+    |   - Regex "X vs. Y" catch-all para bare matchups sin keywords
+    |   - MMA/UFC, ciclismo, tennis eventos, in-game, top-N keywords añadidos
+    |   - block_monitor.py fix: return block en try path (Alchemy latency fix)
+    |   - Resultado: 678/680 "other" skips → sports (99.7% reducción)
+    |   - max_per_type 1→3 en copy_trader, modulos muertos apagados en main.py
+    | Carpeta: versions/v3/
+--------------------------------------------------------------------------------
+
+v4  | 2026-04-05 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - elite_copy_trader _MAX_OPEN_PER_TYPE 1→3 (alineado con copy_trader)
+    |   - PNR Criterio C: bid_size<$50 AND precio<0.25 → cerrar si residual>$0.50
+    |   - ROCE/hora take-profit: precio>=0.98 AND NOT redeemable AND horas>=18
+    | Carpeta: versions/v4/
+--------------------------------------------------------------------------------
+
+v5  | 2026-04-05 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - Bracket rebalanceo: A>0.80 y B<0.30 mismo evento → cerrar B
+    |   - LatencyArbEngine reactivado (auto-regulado por sigma BTC)
+    |   - BracketSniper Fase 1 activado (BACKTEST_MODE=True, cero trades)
+    | Carpeta: versions/v5/
+--------------------------------------------------------------------------------
+
+v6  | 2026-04-05 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - BtcCopyTrader piloto: 10 whale wallets (5×5m + 5×15m)
+    |   - Budget separado $5.00, max $1.00/trade, precio $0.42-$0.72
+    |   - Journal independiente: logs/btc_copy_journal.jsonl
+    |   - Chainlink on-chain oracle confirmation en LatencyArbEngine:
+    |       · eth_call latestRoundData() BTC/USD Polygon (0xc907...)
+    |       · Solo para moves ≥0.5% (threshold deviation Chainlink)
+    |       · Si oracle contradice Binance → skip trade (filtro FP)
+    |       · Si oracle confirma dirección → +5% boost p_true
+    |       · Fallback transparente si eth_call falla (sin degradación)
+    | Pendiente para v7:
+    |   - BracketSniper Fase 2 (cuando >=20 bursts en backtest log)
+    |   - Per-trade hard cap $10-12 cuando balance > $250
+    | Carpeta: versions/v6/
+--------------------------------------------------------------------------------
+v7  | 2026-04-06 | APLICADA A PRODUCCION
+    | Cambios implementados:
+    |   - AutoBTC: nuevo modulo engine/modules/auto_btc.py
+    |       · Estrategia propia mean reversion (sin copy trading)
+    |       · Modo 1: BB+StochRSI 15m (WR esperado 71.2%)
+    |       · Modo 2: SMA5 15m (WR esperado 76.2%)
+    |       · Upgrade Dual-TF: 15m + 5m confirman -> stake doble (WR=88.9%)
+    |       · Fuente: Binance REST klines BTCUSDT 15m/5m
+    |       · Filtros: horas excluidas [13,19,23] UTC, ATR $80-$300
+    |       · Budget separado $15.00, $1.50/trade normal, $3.00 high conviction
+    |       · Journal: logs/auto_btc_journal.jsonl
+    |   - engine/main.py: AutoBTC registrado y conectado al gather
+    | Pendiente para v8:
+    |   - BracketSniper Fase 2 (cuando >=20 bursts en backtest log)
+    |   - Per-trade hard cap $10-12 cuando balance > $250
+    |   - AutoBTC: validar WR real vs esperado tras 30 trades
+    | Carpeta: versions/v7/
+--------------------------------------------------------------------------------
+
+PROTOCOLO PARA NUEVA VERSION:
+1. cp -r versions/vN versions/v(N+1)
+2. Editar archivos en versions/v(N+1)/snapshot/ con los cambios
+3. Hacer backtest/validacion
+4. Si OK: copiar archivos de snapshot/ → engine/modules/ y reiniciar bot
+5. Actualizar STATUS.txt de v(N+1) con cambios aplicados
+6. Actualizar este CATALOG.txt
+================================================================================

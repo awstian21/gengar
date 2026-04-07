@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POLYBOT · Positions</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #0c0c0c;
+    --bg2:        #111;
+    --bg3:        #161616;
+    --border:     #1e1e1e;
+    --gold:       #b8972e;
+    --gold-dim:   #7a6420;
+    --white:      #e8e8e8;
+    --muted:      #555;
+    --green:      #52b788;
+    --green-bg:   #0d2018;
+    --red:        #e07b8a;
+    --red-bg:     #1c0a10;
+    --yellow:     #d4a017;
+    --yellow-bg:  #1c1400;
+    --blue:       #6b9dff;
+    --font:       'SF Mono','Fira Code','JetBrains Mono',monospace;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--font);
+    font-size: 12px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    height: 44px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .hdr-left  { display: flex; align-items: center; gap: 16px; }
+  .logo      { font-size: 13px; font-weight: 700; letter-spacing: 4px; color: var(--gold); }
+  .nav a     { color: var(--muted); text-decoration: none; font-size: 11px; letter-spacing: 1px; padding: 4px 8px; }
+  .nav a:hover, .nav a.active { color: var(--white); }
+  .hdr-right { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 11px; }
+  #countdown { color: var(--yellow); }
+  #status    { display: flex; align-items: center; gap: 5px; }
+  .dot       { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .dot.ok    { background: var(--green); }
+  .dot.err   { background: var(--red); }
+
+  /* ── Summary bar ── */
+  .summary {
+    display: flex;
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .sum-card {
+    flex: 1;
+    background: var(--bg2);
+    padding: 12px 20px;
+  }
+  .sum-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  .sum-val   { font-size: 20px; font-weight: 300; margin-top: 2px; }
+  .sum-val.gold   { color: var(--gold); }
+  .sum-val.green  { color: var(--green); }
+  .sum-val.red    { color: var(--red); }
+  .sum-val.yellow { color: var(--yellow); }
+
+  /* ── Filters ── */
+  .filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .filter-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-right: 4px; }
+  .btn {
+    font-family: var(--font);
+    font-size: 10px;
+    letter-spacing: 1px;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.1s;
+  }
+  .btn:hover        { border-color: var(--gold-dim); color: var(--white); }
+  .btn.active       { border-color: var(--gold); color: var(--gold); background: #1a1400; }
+  .btn.active-green { border-color: var(--green); color: var(--green); background: var(--green-bg); }
+  .btn.active-red   { border-color: var(--red);   color: var(--red);   background: var(--red-bg); }
+  .btn.active-blue  { border-color: var(--blue);  color: var(--blue);  background: #0d1228; }
+  .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .search-wrap { margin-left: auto; }
+  #search {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--white);
+    font-family: var(--font);
+    font-size: 11px;
+    padding: 3px 10px;
+    width: 220px;
+    border-radius: 2px;
+    outline: none;
+  }
+  #search::placeholder { color: var(--muted); }
+  #search:focus { border-color: var(--gold-dim); }
+
+  /* ── Table ── */
+  .table-wrap {
+    overflow-x: auto;
+    padding: 0 0 40px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  thead th {
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    padding: 8px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    position: sticky;
+    top: 44px;
+    background: var(--bg);
+    cursor: pointer;
+    user-select: none;
+  }
+  thead th:hover { color: var(--white); }
+  thead th.sort-asc::after  { content: ' ↑'; color: var(--gold); }
+  thead th.sort-desc::after { content: ' ↓'; color: var(--gold); }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+  }
+  tbody tr:hover { background: var(--bg3); }
+  tbody tr.status-WIN  { background: var(--green-bg); }
+  tbody tr.status-LOSS { background: var(--red-bg); }
+
+  td { padding: 7px 14px; white-space: nowrap; }
+  td.muted  { color: var(--muted); }
+  td.green  { color: var(--green); }
+  td.red    { color: var(--red); }
+  td.gold   { color: var(--gold); }
+  td.yellow { color: var(--yellow); }
+  td.asset  { max-width: 340px; overflow: hidden; text-overflow: ellipsis; color: var(--white); }
+
+  .status-pill {
+    display: inline-block;
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-weight: 700;
+  }
+  .pill-WIN  { background: #0d2e1a; color: var(--green); border: 1px solid #1a5e33; }
+  .pill-LOSS { background: var(--red-bg); color: var(--red); border: 1px solid #5c1a27; }
+  .pill-OPEN { background: #1c1600; color: var(--yellow); border: 1px solid #4a3800; }
+
+  .wallet-pill {
+    display: inline-block;
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 2px 7px;
+    border-radius: 2px;
+  }
+  .w-MY-BOT     { background: #1a1200; color: var(--gold); border: 1px solid var(--gold-dim); }
+  .w-BONEREADER { background: #0d1228; color: var(--blue); border: 1px solid #2a4080; }
+  .w-WALLET2    { background: #1a0d28; color: #c46a8e; border: 1px solid #5c2060; }
+  .w-WALLET3    { background: #0d2010; color: #4dbb7a; border: 1px solid #1a5e33; }
+  .w-SWISSTONY  { background: #1a0a00; color: #e07b30; border: 1px solid #7a3a00; }
+
+  .flag { font-size: 9px; padding: 1px 5px; border-radius: 2px; margin-left: 4px; }
+  .flag-redeem  { background: #0d2e1a; color: var(--green); border: 1px solid #1a5e33; }
+  .flag-merge   { background: #1a1600; color: var(--yellow); border: 1px solid #4a3800; }
+
+  .empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 3px;
+  }
+
+  ::-webkit-scrollbar { width: 3px; height: 3px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  @keyframes flash-new {
+    0%   { background: #1a1a00; }
+    100% { background: transparent; }
+  }
+  .flash { animation: flash-new 0.8s ease-out; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="hdr">
+  <div class="hdr-left">
+    <span class="logo">POLYBOT</span>
+    <nav class="nav">
+      <a href="/">Dashboard</a>
+      <a href="/positions" class="active">Positions</a>
+    </nav>
+  </div>
+  <div class="hdr-right">
+    <span>Actualiza en <span id="countdown">—</span>s</span>
+    <div id="status"><span class="dot" id="dot"></span><span id="status-txt">cargando...</span></div>
+    <span id="clock">—</span>
+  </div>
+</header>
+
+<!-- Summary bar -->
+<div class="summary">
+  <div class="sum-card">
+    <div class="sum-label">Posiciones</div>
+    <div class="sum-val gold" id="s-total">—</div>
+  </div>
+  <div class="sum-card">
+    <div class="sum-label">Abiertas</div>
+    <div class="sum-val yellow" id="s-open">—</div>
+  </div>
+  <div class="sum-card">
+    <div class="sum-label">Ganadoras</div>
+    <div class="sum-val green" id="s-win">—</div>
+  </div>
+  <div class="sum-card">
+    <div class="sum-label">Perdedoras</div>
+    <div class="sum-val red" id="s-loss">—</div>
+  </div>
+  <div class="sum-card">
+    <div class="sum-label">P&amp;L Estimado</div>
+    <div class="sum-val" id="s-pnl">—</div>
+  </div>
+  <div class="sum-card">
+    <div class="sum-label">Valor Actual</div>
+    <div class="sum-val gold" id="s-value">—</div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="filters">
+  <span class="filter-label">Wallet</span>
+  <button class="btn active" data-filter-wallet="ALL"      onclick="setWalletFilter('ALL',this)">Todas</button>
+  <button class="btn"        data-filter-wallet="MY BOT"    onclick="setWalletFilter('MY BOT',this)">My Bot</button>
+  <button class="btn"        data-filter-wallet="BONEREADER" onclick="setWalletFilter('BONEREADER',this)">Bonereader</button>
+  <button class="btn"        data-filter-wallet="WALLET2"   onclick="setWalletFilter('WALLET2',this)">Wallet2</button>
+  <button class="btn"        data-filter-wallet="WALLET3"   onclick="setWalletFilter('WALLET3',this)">Wallet3</button>
+  <button class="btn"        data-filter-wallet="SWISSTONY" onclick="setWalletFilter('SWISSTONY',this)">Swisstony</button>
+  <div class="sep"></div>
+  <span class="filter-label">Estado</span>
+  <button class="btn active" data-filter-status="ALL"  onclick="setStatusFilter('ALL',this)">Todos</button>
+  <button class="btn"        data-filter-status="OPEN" onclick="setStatusFilter('OPEN',this)">Abiertos</button>
+  <button class="btn"        data-filter-status="WIN"  onclick="setStatusFilter('WIN',this)">Ganadores</button>
+  <button class="btn"        data-filter-status="LOSS" onclick="setStatusFilter('LOSS',this)">Perdedores</button>
+  <div class="sep"></div>
+  <button class="btn" onclick="forceRefresh()">Actualizar</button>
+  <div class="search-wrap">
+    <input id="search" type="text" placeholder="Buscar mercado..." oninput="applyFilters()">
+  </div>
+</div>
+
+<!-- Table -->
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th onclick="sortBy('wallet')">Wallet</th>
+        <th onclick="sortBy('asset')">Mercado</th>
+        <th onclick="sortBy('outcome')">Outcome</th>
+        <th onclick="sortBy('size')">Shares</th>
+        <th onclick="sortBy('cost')">Costo $</th>
+        <th onclick="sortBy('cur_price')">Precio Live</th>
+        <th onclick="sortBy('pnl')">P&amp;L $</th>
+        <th onclick="sortBy('pnl_pct')">P&amp;L %</th>
+        <th onclick="sortBy('status')">Estado</th>
+        <th>Flags</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="empty" class="empty" style="display:none">SIN POSICIONES</div>
+</div>
+
+<script>
+let _allData      = [];
+let _walletFilter = 'ALL';
+let _statusFilter = 'ALL';
+let _sortKey      = 'status';
+let _sortAsc      = true;
+let _countdown    = 8;
+let _timer        = null;
+
+// ── Fetch ──────────────────────────────────────────────────────
+async function fetchPositions() {
+  try {
+    const r = await fetch('/api/all-positions');
+    if (!r.ok) throw new Error(r.status);
+    _allData = await r.json();
+    document.getElementById('dot').className         = 'dot ok';
+    document.getElementById('status-txt').textContent = `${_allData.length} posiciones`;
+    applyFilters();
+  } catch(e) {
+    document.getElementById('dot').className         = 'dot err';
+    document.getElementById('status-txt').textContent = 'error';
+  }
+}
+
+function forceRefresh() {
+  _countdown = 8;
+  fetchPositions();
+}
+
+// ── Filters + sort ─────────────────────────────────────────────
+function setWalletFilter(val, btn) {
+  _walletFilter = val;
+  document.querySelectorAll('[data-filter-wallet]').forEach(b => b.className = 'btn');
+  btn.className = 'btn active';
+  applyFilters();
+}
+
+function setStatusFilter(val, btn) {
+  _statusFilter = val;
+  document.querySelectorAll('[data-filter-status]').forEach(b => b.className = 'btn');
+  if (val === 'OPEN') btn.className = 'btn active-green';
+  else if (val === 'WIN')  btn.className = 'btn active-green';
+  else if (val === 'LOSS') btn.className = 'btn active-red';
+  else btn.className = 'btn active';
+  applyFilters();
+}
+
+function sortBy(key) {
+  if (_sortKey === key) _sortAsc = !_sortAsc;
+  else { _sortKey = key; _sortAsc = true; }
+  document.querySelectorAll('thead th').forEach(th => {
+    th.classList.remove('sort-asc','sort-desc');
+    if (th.getAttribute('onclick') === `sortBy('${key}')`) {
+      th.classList.add(_sortAsc ? 'sort-asc' : 'sort-desc');
+    }
+  });
+  applyFilters();
+}
+
+function applyFilters() {
+  const q = (document.getElementById('search').value || '').toLowerCase();
+  let rows = _allData.filter(p => {
+    if (_walletFilter !== 'ALL' && p.wallet !== _walletFilter) return false;
+    if (_statusFilter !== 'ALL' && p.status !== _statusFilter) return false;
+    if (q && !p.asset.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    let va = a[_sortKey], vb = b[_sortKey];
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    if (va < vb) return _sortAsc ? -1 : 1;
+    if (va > vb) return _sortAsc ?  1 : -1;
+    return 0;
+  });
+
+  renderSummary(rows);
+  renderTable(rows);
+}
+
+// ── Summary ────────────────────────────────────────────────────
+function renderSummary(rows) {
+  const wins   = rows.filter(r => r.status === 'WIN').length;
+  const losses = rows.filter(r => r.status === 'LOSS').length;
+  const open   = rows.filter(r => r.status === 'OPEN').length;
+  const pnl    = rows.reduce((s, r) => s + (r.pnl || 0), 0);
+  const value  = rows.reduce((s, r) => s + (r.size * r.cur_price || 0), 0);
+
+  document.getElementById('s-total').textContent = rows.length;
+  document.getElementById('s-open').textContent  = open;
+  document.getElementById('s-win').textContent   = wins;
+  document.getElementById('s-loss').textContent  = losses;
+
+  const pnlEl = document.getElementById('s-pnl');
+  pnlEl.textContent = (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toFixed(2);
+  pnlEl.className   = 'sum-val ' + (pnl >= 0 ? 'green' : 'red');
+
+  document.getElementById('s-value').textContent = '$' + value.toFixed(2);
+}
+
+// ── Table render ───────────────────────────────────────────────
+function renderTable(rows) {
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty');
+
+  if (!rows.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = rows.map(p => {
+    const pnlCls  = p.pnl >= 0 ? 'green' : 'red';
+    const pnlSign = p.pnl >= 0 ? '+' : '';
+    const pctSign = p.pnl_pct >= 0 ? '+' : '';
+
+    const wClass = p.wallet.replace(/\s+/g, '-');
+    const flags  = [
+      p.redeemable ? '<span class="flag flag-redeem">REDEEM</span>' : '',
+      p.mergeable  ? '<span class="flag flag-merge">MERGE</span>'  : '',
+    ].join('');
+
+    const priceColor = p.cur_price >= 0.95 ? 'green'
+                     : p.cur_price <= 0.05  ? 'red'
+                     : p.cur_price >= 0.5   ? 'yellow' : '';
+
+    return `<tr class="status-${p.status}">
+      <td><span class="wallet-pill w-${wClass}">${p.wallet}</span></td>
+      <td class="asset" title="${p.asset}">${p.asset}</td>
+      <td class="muted">${p.outcome}</td>
+      <td>${p.size.toFixed(2)}</td>
+      <td class="muted">$${p.cost.toFixed(3)}</td>
+      <td class="${priceColor}">${p.cur_price > 0 ? p.cur_price.toFixed(4) : '—'}</td>
+      <td class="${pnlCls}">${pnlSign}$${Math.abs(p.pnl).toFixed(3)}</td>
+      <td class="${pnlCls}">${pctSign}${p.pnl_pct.toFixed(1)}%</td>
+      <td><span class="status-pill pill-${p.status}">${p.status}</span></td>
+      <td>${flags || '<span class="muted">—</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Countdown ──────────────────────────────────────────────────
+function tick() {
+  _countdown--;
+  document.getElementById('countdown').textContent = Math.max(0, _countdown);
+  if (_countdown <= 0) {
+    _countdown = 8;
+    fetchPositions();
+  }
+}
+
+// ── Clock ──────────────────────────────────────────────────────
+function clock() {
+  document.getElementById('clock').textContent =
+    new Date().toUTCString().slice(17, 25) + ' UTC';
+}
+
+// ── Init ───────────────────────────────────────────────────────
+setInterval(tick, 1000);
+setInterval(clock, 1000);
+clock();
+fetchPositions();
+</script>
+</body>
+</html>

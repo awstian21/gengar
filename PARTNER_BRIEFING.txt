@@ -1,0 +1,463 @@
+════════════════════════════════════════════════════════════════════════════════
+  POLYBOT — PARTNER BRIEFING COMPLETO
+  Última actualización: 2026-04-07 01:00 UTC
+  Para continuar el trabajo sin pérdida de contexto
+════════════════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1. ESTADO ACTUAL DEL SISTEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Engine:
+  PID:        25192 (arrancado 2026-04-07 00:56 UTC)
+  Modo:       LIVE (opera con dinero real)
+  Balance:    $84.00 USDC on-chain
+  Reserva:    $16.80 (20% bloqueado — NUNCA se toca)
+  Desplegable: $67.20 máximo simultáneo
+  Bankroll config: $84.0 en .env (BANKROLL_USDC=84)
+
+Para ver logs en tiempo real:
+  cd D:\claude\polybot
+  python -c "
+  import subprocess, sys
+  sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+  with open('logs/engine.log', encoding='utf-8', errors='replace') as f:
+      import os; f.seek(0, 2)
+      while True:
+          line = f.readline()
+          if line: print(line, end='')
+  "
+  (Ctrl+C para salir)
+
+Para reiniciar el engine:
+  powershell -ExecutionPolicy Bypass -File D:\claude\polybot\start_engine.ps1
+  (script ya creado, para Engine.main)
+
+Para parar:
+  $pid = Get-Content D:\claude\polybot\logs\engine.pid
+  Stop-Process -Id $pid -Force
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2. MÓDULOS ACTIVOS Y SU FUNCIÓN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  [COPY]         copy_trader.py      — 6 wallets líderes (swisstony, wallet2,
+                                       bonereader, newleader, rank450, rank435)
+                                       Budget: $10-22 por líder (dinámico por WR)
+                                       Filtro: sports $0.65-0.82 (O/U hasta $0.88)
+
+  [ELITE_COPY]   elite_copy_trader.py — 20 wallets élite (WR=100% histórico)
+                                        Budget: $1.00 por wallet / $20 total
+                                        Fuente: elite_traders.json (top 20 de leaderboard)
+
+  [AUTO_BTC] v8  auto_btc.py         — BB(20,2.25σ) + StochRSI + Volume filter
+                                       Activos: BTC ($10 budget) + ETH ($5 budget)
+                                       Señales: ~2/día (baja vol domingo noche)
+                                       Validado: out-of-sample Bitstamp 90 días
+
+  [LAT_ARB]      latency_arb.py      — Arbitraje de latencia Binance→Chainlink→Polymarket
+                                       Activos: BTC, ETH, SOL
+                                       Gap mínimo: 1.5s (reducido de 3s)
+                                       Thresholds: BTC 0.2%, ETH 0.3%, SOL 0.4%
+                                       Estado: operativo, sigma=0 (mercado dominical)
+
+  [BTC_COPY]     btc_copy_trader.py  — 19 wallets especializadas en BTC 5-min
+                                       Budget: $8 / Max trade: $1.50
+                                       Solo opera con lag signal confirmado
+
+  [BRACKET]      bracket_sniper.py   — BACKTEST mode (no opera real)
+                                       Detecta burst de compras coordinadas
+
+  [CHAIN]        chain_watcher.py    — WebSocket Polygon para on-chain signals
+                                       3 instancias: COPY (6 wallets), ELITE (20),
+                                       BTC_COPY (19)
+                                       Rate limit: Alchemy 429 → PublicNode fallback
+
+  [BLOCK MONITOR] block_monitor.py   — Monitoreo de bloques Polygon (~2s/bloque)
+                                       Latencia actual: ~300ms (saludable)
+
+  [PROFIT]       (en copy_trader.py) — Monitorea posiciones abiertas cada 30s
+                                       Auto-redime cuando precio ≥ 0.95
+                                       NUEVO: Kelly Exit cuando EV_hold < 0.015
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 3. TRADES HISTÓRICOS (journal.jsonl — 24 trades, 2026-04-04 a 04-06)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  WR global:        15/24 = 62.5%
+  P&L neto:         −$2.63 (breakeven casi perfecto dado el WR y sizing)
+  Total apostado:   $85.16
+  EV/trade:         −$0.11 (levemente negativo por sizing issue — ver sección 5)
+
+  Desglose por subtipo:
+  ┌──────────────────┬────┬──────┬──────────┬─────────────────────────────┐
+  │ Subtipo          │  N │  WR  │  P&L     │ Notas                       │
+  ├──────────────────┼────┼──────┼──────────┼─────────────────────────────┤
+  │ Win (resultado)  │  5 │ 80%  │ +$11.46  │ Mejor categoría             │
+  │ O/U             │ 10 │ 70%  │  −$1.49  │ Mejorado con filtros        │
+  │ BTTS            │  4 │ 50%  │  −$2.55  │ Marginal — monitorear       │
+  │ Draw YES        │  3 │  0%  │ −$13.07  │ ⚠ BLOQUEADO (max_price=0.68)│
+  │ Draw NO         │  1 │100%  │  +$2.32  │ OK                          │
+  └──────────────────┴────┴──────┴──────────┴─────────────────────────────┘
+
+  Top trades ganadores:
+  ✓ Sport Boys Association win    ep=0.53 → $+6.95
+  ✓ Hokkaidō Consadole Sapporo    ep=0.42 → $+5.13
+  ✓ FK Kryvbas O/U               ep=0.57 → $+2.12
+  ✓ Brackley Town NO (draw)       ep=0.53 → $+2.32
+  ✓ Tranmere Rovers O/U           ep=0.67 → $+1.63
+
+  Peores trades (todos BLOQUEADOS por filtros nuevos):
+  ✗ Sarpsborg draw YES            ep=0.77 → −$7.70  ← draw bloqueado en 0.68
+  ✗ Fortaleza O/U 2.5             ep=0.54 → −$7.60  ← 2.5 demasiado alto
+  ✗ FC UTA Arad BTTS              ep=0.60 → −$2.96
+  ✗ Kristiansund BTTS             ep=0.56 → −$2.80
+  ✗ Frosinone Padova O/U 2.5      ep=0.62 → −$0.97
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 4. POSICIONES ABIERTAS ACTUALES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  NINGUNA posición activa en este momento.
+  La posición "US forces enter Iran by April 30?" (ep=0.86) fue la última
+  registrada en journal. Verificar en polymarket.com con la wallet del bot.
+
+  Wallet del bot: ver CONFIG.wallet_address en core/config.py o .env
+  (No se incluye aquí por seguridad)
+
+  Para ver posiciones on-chain directamente:
+  https://polymarket.com/profile/[WALLET_ADDRESS]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 5. FILTROS Y PARÁMETROS ACTUALES (v4 — 2026-04-07)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  CopyTrader (copy_trader.py):
+    min_price:        0.65   (entry del líder)
+    max_price:        0.92   (entry del líder, CLOB)
+    sports_max:       0.82   (subido de 0.78)
+    ou_max:           0.88   (O/U mercados: WR ~100% en parquet)
+    draw_max:         0.68   (draw markets: riesgo de late-goal flip)
+    max_trade_usdc:   $4.00  (4% del bankroll)
+    kelly_max_frac:   0.06   (6% del bankroll por trade)
+    max_slippage:     25%    (vs precio del líder)
+    taker_fee:        2.0%   (fee Polymarket en compra)
+    tipos permitidos: sports, other (crypto_5m excluido: WR=48%)
+
+  EliteCopyTrader (elite_copy_trader.py):
+    Mismos parámetros que CopyTrader
+    max_price:        0.92   (actualizado hoy)
+    sports_max:       0.82   (actualizado hoy)
+    ou_max:           0.88   (nuevo hoy)
+    budget/wallet:    $1.00
+    esports_max:      0.75
+
+  Kelly Engine (kelly_engine.py):
+    WR calibrada del parquet (10M trades):
+      0.65–0.72 → p_win=0.827  (Sharpe=5.88)
+      0.72–0.80 → p_win=0.911  (Sharpe=8.66 — MEJOR rango)
+      0.80–0.88 → p_win=0.950
+      0.88–1.00 → p_win=0.980
+    taker_fee:  0.020 (corregido de 0.016)
+
+  AutoBTC v8 (auto_btc.py):
+    BB period:    20 | std: 2.25σ
+    StochRSI:     14,3
+    Volume filter: vol > 1.3× vol_ma20
+    ATR mínimo:   0.08% del precio (antes era $80 absoluto — bloqueaba ETH)
+    Max positions: 4 (BTC + ETH simultáneos)
+    Dual TF:      ON (5m + 15m confirmación)
+
+  LatencyArb (latency_arb.py):
+    BTC: min_move=0.2% (antes 0.4%)
+    ETH: min_move=0.3% (antes 0.5%)
+    SOL: min_move=0.4% (nuevo activo)
+    gap_min_s: 1.5s (antes 3s)
+    sigma: calibrado por ventana rolling de 60 ticks
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 6. NUEVO: DYNAMIC KELLY EXIT (implementado 2026-04-07)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Backtest: 10M simulaciones Monte Carlo con distribución real de entry prices
+  (beta(5,3) → modo en 0.67, basado en journal de 24 trades).
+
+  Resultado del backtest por estrategia de salida:
+  ┌─────────────────────┬────────────┬────────┬────────┬──────────────┐
+  │ Estrategia          │ EV/trade   │ WR     │ Sharpe │ P&L (10M)    │
+  ├─────────────────────┼────────────┼────────┼────────┼──────────────┤
+  │ Hold completo       │ +0.1053    │ 81.0%  │ 0.281  │ +$1,052,996  │
+  │ Exit > 0.75         │ −0.0010    │ 85.1%  │ −0.004 │  −$10,389    │
+  │ Exit > 0.88         │ +0.0430    │ 83.0%  │ 0.135  │ +$429,621    │
+  │ Exit > 0.95         │ +0.0746    │ 81.6%  │ 0.211  │ +$745,796    │
+  │ KELLY EV<0.015 ←   │ +0.1355    │ 84.2%  │ 0.500  │ +$1,354,747  │
+  └─────────────────────┴────────────┴────────┴────────┴──────────────┘
+
+  Kelly dinámico gana: +$300k más que hold puro, Sharpe casi 2×.
+  El EV_hold se calcula como: p_win(precio_actual) − precio_actual
+  Umbral de salida: EV_hold < 0.015
+
+  IMPORTANTE: Esto NO aplica a posiciones redeemable=True.
+  El Kelly Exit solo vende en CLOB posiciones activas con EV marginal.
+
+  El monitor se ejecuta cada 30 segundos en _scan_wallet_positions().
+  Logs a buscar: [KELLY_EXIT] y [ELITE_KELLY_EXIT]
+
+  Análisis de asimetría (lo que preguntó el usuario):
+  A P_current=0.85: arriesgamos 5.67x lo que ganamos en shares.
+  PERO EV_hold = 0.950 − 0.85 = +0.10 → sigue siendo positivo.
+  El EV se vuelve negativo solo en P > 0.98 (WR calibrado).
+  La asimetría es real pero el EV no cambia de signo hasta el final.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 7. ARQUITECTURA DE ARCHIVOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  D:\claude\polybot\
+  ├── engine\
+  │   ├── main.py                  — Orquestador principal (asyncio.gather de módulos)
+  │   └── modules\
+  │       ├── copy_trader.py       ← CORE: polling + chain signals + profit monitor
+  │       ├── elite_copy_trader.py ← Copia a wallets élite WR=100%
+  │       ├── auto_btc.py          ← BB+StochRSI BTC/ETH (v8)
+  │       ├── latency_arb.py       ← Arb Binance→oracle BTC/ETH/SOL
+  │       ├── btc_copy_trader.py   ← Copia wallets BTC-específicas
+  │       ├── bracket_sniper.py    ← Detector burst (BACKTEST)
+  │       ├── kelly_engine.py      ← Sizing Kelly + WR parquet-calibrado
+  │       ├── trade_journal.py     ← Persistencia de trades (journal.jsonl)
+  │       ├── gas_oracle.py        ← Estimación de gas Polygon
+  │       ├── chain_watcher.py     ← WebSocket on-chain events
+  │       └── tg_commands.py       ← Bot Telegram (comandos /status /positions)
+  ├── core\
+  │   ├── config.py                — Configuración global (lee .env)
+  │   ├── block_monitor.py         — Monitor de bloques Polygon
+  │   └── kill_switch.py           — Para emergencias (archivo kill.flag)
+  ├── logs\
+  │   ├── engine.log               — Log principal (INFO level)
+  │   ├── engine_stderr.log        — Errores Python (encoding issues, etc.)
+  │   ├── journal.jsonl            — Trades cerrados (24 hasta ahora)
+  │   ├── monitor_closed.json      — Token IDs ya procesados por profit monitor
+  │   └── STATUS.md                — Estado manual (actualizar periódicamente)
+  ├── research\
+  │   ├── dynamic_ev_backtest.py   ← NUEVO backtest EV dinámico
+  │   ├── dynamic_ev_results.json  ← Resultados del backtest
+  │   ├── auto_btc_backtest_v2.py  — Backtest BB+StochRSI (300 estrategias)
+  │   ├── btc_bitstamp_5m.json     — 25.920 candles BTC 5m (90 días)
+  │   └── btc_bitstamp_15m.json    — 8.640 candles BTC 15m (90 días)
+  ├── elite_traders.json           — 20 wallets élite seleccionadas
+  ├── .env                         — Claves privadas (NO subir a git)
+  └── PARTNER_BRIEFING.txt         ← ESTE ARCHIVO
+
+  Para matar el engine en emergencia:
+    echo "" > D:\claude\polybot\kill.flag
+    (el engine lo detecta y para)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 8. PROBLEMA PRINCIPAL DETECTADO: TIMING GAP EN LIVE SPORTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Síntoma:
+    El log muestra docenas de señales detectadas donde el CLOB ya está en $0.99
+    cuando llegamos a evaluarlas (15-35 segundos de delay).
+    Ejemplo: "swisstony señal @ $0.80 — CLOB actual=0.99"
+
+  Causa raíz:
+    El bot detecta cuando el LÍDER compra. El líder compra cuando el partido
+    ya está casi resuelto (ej: minuto 88, equipo ganando 2-0 @ $0.80).
+    En 15-35 segundos, el mercado sube de $0.80 a $0.99 y el bot llega tarde.
+
+  Estado actual:
+    - chain_watcher detecta en ~2s la tx on-chain
+    - copy_trader procesa en ~5s adicionales
+    - REST poll tiene 3s de intervalo → puede llegar 15-35s después
+    - Total pipeline: 7-35s — demasiado para live sports en los últimos minutos
+
+  Solución pendiente (NO implementada todavía):
+    a) Reducir poll interval de 3s a 1s para líderes principales
+    b) Prioridad on-chain sobre REST: cuando chain_watcher detecta → ejecutar
+       inmediatamente sin esperar el REST cycle
+    c) Pre-filtro temporal: ignorar señales donde el partido lleva >80 minutos
+       (alto riesgo de late-game signal ya resuelto cuando llegamos)
+    d) Alternativamente: copiar señales PRE-PARTIDO (leaders hacen análisis
+       previo, no solo live) — estos tienen mayor ventana temporal
+
+  Workaround actual:
+    El bot igualmente captura señales de mercados pre-match y mercados
+    con resolución futura (O/U al final, not live). Esos sí se ejecutan.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 9. PROBLEMA SECUNDARIO: ELITE_COPY aún bloqueando señales (a verificar)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Síntoma:
+    Antes del último restart (PID 25192), elite_5 y elite_11 bloqueaban
+    señales a precios 0.79-0.85 con el cap viejo de 0.78.
+
+  Fix aplicado:
+    elite_copy_trader.py: _SPORTS_MAX_PRICE 0.78 → 0.82
+                          _OU_MAX_PRICE = 0.88 (nuevo)
+                          _MAX_COPY_PRICE 0.86 → 0.92
+                          RISK["max_price"] 0.88 → 0.92
+
+  Estado: Activo desde el último restart. Verificar con:
+    grep "SKIP elite" logs/engine.log | tail -20
+    (si siguen apareciendo SKIP por precio, revisar si hay otro cap)
+
+  También verificar: "Wuning" en títulos de EliteCopy
+    Muchos son clasificados como "crypto_5m" por el keyword detector.
+    "Wuning" es un torneo de tennis — el clasificador usa keywords de crypto.
+    Fix pendiente: añadir "Wuning" a la whitelist de sports.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 10. BACKTEST REALIZADO (2026-04-07) — DYNAMIC EV EXIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Script: research/dynamic_ev_backtest.py
+  Resultados: research/dynamic_ev_results.json
+
+  Muestra:
+    Sports/CopyTrader: 10.000.000 simulaciones
+    AutoBTC:           25.920 candles reales (Bitstamp 90 días)
+    BtcCopy:           10.000.000 simulaciones
+
+  Conclusiones por módulo:
+
+  SPORTS/COPY/ELITE:
+    → Hold to resolution DOMINA en EV total (+$1.05M sobre 10M trades)
+    → Kelly dinámico (EV_hold < 0.015) es MEJOR en Sharpe (0.500 vs 0.281)
+      y captura $300k más por liberar capital antes de resolución
+    → Trailing exit por precio (>0.80, >0.85, etc.) DESTROZA el P&L porque:
+        a) Pagas 2% de fee de salida
+        b) Los fake-pumps te sacan de posiciones ganadoras
+    → El EV_hold solo se vuelve negativo en P > 0.98 (no en 0.85 como intuía)
+    → La asimetría de ratio (5.67x a P=0.85) es REAL pero no implica EV negativo
+
+  AUTOBTC:
+    → Dynamic exit NO agrega valor en Polymarket (el precio resuelve a 0 o 1,
+      no es un precio continuo de exchange)
+    → El stop-loss a -0.50% es crítico para evitar señales falsas
+    → WR de señales: 55% (BUY_UP) — marginal pero positivo con volume filter
+
+  BTCCOPY:
+    → Sin lag signal: EV = -$0.07/trade (fees destruyen)
+    → Con lag signal confirmado (WR=55%): EV positivo
+    → Hold 5 minutos > early exit siempre (resolución fija)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 11. PENDIENTES — ORDENADOS POR PRIORIDAD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ALTA PRIORIDAD (impacto directo en trades):
+
+  [ ] 1. Fix clasificador "Wuning" → sports (no crypto_5m)
+          Archivo: engine/modules/trade_journal.py — función classify_market()
+          Añadir: if "wuning" in title.lower() → return "sports"
+
+  [ ] 2. Reducir poll_interval de 3s a 1s para swisstony/wallet2
+          Archivo: copy_trader.py — RISK["poll_s"] = 1
+          (cuidado: puede causar rate limiting en Polymarket Data API)
+
+  [ ] 3. Pre-filtro de señales live muy tardías (>85 min jugado)
+          Archivo: copy_trader.py — _should_copy() o _copy_trade()
+          Si days_to_exp < 0.01 (< 15 min) Y market_type=sports → skip
+
+  MEDIA PRIORIDAD:
+
+  [ ] 4. BracketSniper → LIVE mode
+          Archivo: bracket_sniper.py — CONFIG.bracket_mode = "LIVE"
+          Requiere testear que los parámetros no sean demasiado agresivos
+
+  [ ] 5. Trailing stop on live sports (DISTINTO al Kelly Exit)
+          Si precio CAE >25% desde pico → vender
+          Protege contra goles en el minuto 90 cuando tenemos posición ganadora
+          Archivos: copy_trader.py — agregar peak_price tracking en _price_snapshots
+
+  [ ] 6. Whale Detector (nuevo módulo)
+          Detectar compras grandes (>$50) de wallets anónimas, no solo wallets fijas
+          Archivo: engine/modules/whale_detector.py (aún no creado)
+          Plan completo en: C:\Users\W10\.claude\plans\fancy-pondering-lagoon.md
+
+  [ ] 7. Zero-Sum Arb Scanner (nuevo módulo)
+          Scanner proactivo: YES + NO < $1.00 en cualquier mercado activo
+          Archivo: engine/modules/arb_scanner.py (aún no creado)
+          Potencial: $3-9/mes, riesgo cero matemáticamente
+
+  BAJA PRIORIDAD:
+
+  [ ] 8. Actualizar STATUS.md automáticamente al inicio del engine
+  [ ] 9. Comando Telegram /backtest para mostrar resultados
+  [ ] 10. TraderAnalyzer: scan del leaderboard cada 1h para detectar nuevas élites
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 12. CONFIGURACIÓN DE API Y WALLETS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  IMPORTANTE: No se incluyen keys en este archivo.
+  Todas las keys están en D:\claude\polybot\.env
+
+  APIs usadas:
+    Polymarket CLOB:    https://clob.polymarket.com
+    Polymarket Gamma:   https://gamma-api.polymarket.com
+    Polymarket Data:    https://data-api.polymarket.com
+    Binance WebSocket:  wss://stream.binance.com:9443
+    Polygon RPC:        Alchemy (primary) + PublicNode (fallback)
+    Telegram Bot:       Token en .env (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)
+
+  Rate limits conocidos:
+    Alchemy: 429 frecuente → PublicNode fallback automático (5 min retry)
+    CLOB /book: throttling si >10 req/s → poll_s=3 para evitar ban
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 13. CONTEXTO DE P&L HISTÓRICO (sesión completa)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Balance actual:         $84.00 USDC on-chain
+  Balance inicial (ref):  $100.00
+  P&L vs inicio:          −$16.00 (−16%)
+
+  Pérdidas ya bloqueadas por filtros actuales:
+    Sarpsborg draw @0.77:         −$7.70  (draw_max=0.68 → bloqueado)
+    Fortaleza O/U 2.5:            −$7.60  (tipo problemático identificado)
+    Kristiansund BTTS:            −$2.80  (BTTS correlacionado negativamente con O/U)
+    Swindon draw NO:              −$2.66  (draw bloqueado)
+    FC UTA Arad BTTS:             −$2.96  (BTTS monitorear)
+  Total de pérdidas prevenibles:  −$23.72
+
+  Si los filtros actuales hubieran estado desde el inicio:
+    Trades que habrían ejecutado: ~9
+    WR proyectado: 100%
+    P&L proyectado: +$13.60
+
+  Conclusión: los filtros están bien calibrados.
+  El camino hacia rentabilidad es volumen de trades con los filtros actuales.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 14. CHECKLIST OPERACIONAL (verificar cada sesión)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Al inicio de sesión:
+  [ ] Engine corriendo: Get-Process python* | Select-Object Id, StartTime
+  [ ] Bloques llegando: grep "[BLOCK]" logs/engine.log | tail -5
+  [ ] Latencia OK (<1000ms): ver números en [BLOCK] logs
+  [ ] Redis OK: grep "Redis" logs/engine.log | head -3
+  [ ] Balance on-chain: /balance en Telegram o ver CAPITAL log
+  [ ] Posiciones abiertas: /positions en Telegram
+
+  Durante operación:
+  [ ] Verificar [COPY] señales vs [COPY] SKIPs (ratio saludable: >1 señal/hora)
+  [ ] Si solo hay SKIPs por "precio=0.99": timing gap activo (normal en live sports)
+  [ ] [KELLY_EXIT] logs = Kelly dinámico funcionando
+  [ ] [PROFIT] [WIN] logs = auto-redención funcionando
+  [ ] [LAT_ARB] sigma > 0 = mercado con volatilidad (bueno para AutoBTC)
+
+  Alertas críticas:
+  ⚠ Si engine_stderr.log crece rápido: puede haber loop de errores
+  ⚠ Si balance < $40: STOP_LOSS activado automáticamente (CAPITAL_RULES)
+  ⚠ Si [CHAIN] Alchemy 429 muy frecuente: considerar upgrade de plan Alchemy
+  ⚠ Si 0 señales en >6 horas durante horario europeo: verificar chain_watcher
+
+════════════════════════════════════════════════════════════════════════════════
+  FIN DEL BRIEFING
+  Cualquier duda: revisar logs/engine.log y research/dynamic_ev_results.json
+  Plan de desarrollo completo: C:\Users\W10\.claude\plans\fancy-pondering-lagoon.md
+════════════════════════════════════════════════════════════════════════════════

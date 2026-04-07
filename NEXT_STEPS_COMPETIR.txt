@@ -1,0 +1,324 @@
+════════════════════════════════════════════════════════════════════════════════
+  POLYBOT — POR QUÉ NO HAY TRADES Y NEXT STEPS PARA COMPETIR CON LOS MEJORES
+  2026-04-07
+════════════════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ DIAGNÓSTICO: POR QUÉ 138 SEÑALES Y 0 TRADES EJECUTADOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ Se detectaron 138 señales. Ninguna ejecutó. Razones por frecuencia:
+
+ 54% — Sports cap 0.82 bloqueando señales a 0.83-0.92
+        Los líderes entran en tenis y baloncesto a 0.83-0.87.
+        Parquet 10M trades: WR=95% en ese rango. Estábamos rechazando
+        trades casi seguros por un cap demasiado conservador.
+        → FIX APLICADO: 0.82 → 0.87 (sports), 0.88 → 0.90 (O/U)
+
+ 31% — "Ethan Cook" clasificado como crypto_5m
+        El keyword "eth" matcheaba como substring dentro de "Ethan".
+        Afectaba todos los partidos de tenis con jugadores como Ethan,
+        Bethany, Matthew, Nathan, etc.
+        → FIX APLICADO: word-boundary regex para btc/eth/sol/ada
+
+ 10% — _seen_tokens seed bloqueaba mercados activos (BUG CRÍTICO)
+        Al arrancar, el engine semillaba _seen_tokens con los últimos
+        50 trades de cada líder. Si Iran, Seoul temperatura, Alphabet,
+        Fed rates fueron comprados por el líder hace 3 días y aún están
+        activos, el token quedaba en _seen_tokens → bloqueo silencioso
+        para siempre. Sin ningún log. Sin SKIP. Desaparecía.
+        → FIX APLICADO: seed solo incluye txs de nuestra wallet propia,
+          no assets de líderes. Los tokens de líderes ahora son libres.
+
+ 4%  — CLOB ya resuelto ($0.99)
+        Live sports en los últimos minutos. Timing gap estructural.
+        Pipeline detecta en 15-35s, mercado ya se movió a $0.99.
+        → Parcialmente mitigado. Solución completa en Next Steps.
+
+ 1%  — book=None
+        Tokens sin libro CLOB activo. No se puede hacer nada.
+
+ STATUS ACTUAL (post-fix, PID 30940, arrancado 01:29 UTC):
+   ✓ _seen_tokens ya no bloquea mercados de líderes
+   ✓ "Ethan" ya no clasifica como crypto
+   ✓ Sports cap 0.87 permite señales de tenis/baloncesto
+   ✓ Kelly Exit dinámico activo (EV_hold < 0.015 → vender)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ NEXT STEPS — ORDENADOS POR IMPACTO ESPERADO EN P&L
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+════════════════════════════════════
+ NIVEL 1 — ARREGLOS INMEDIATOS
+ (esta semana, impacto directo en trades)
+════════════════════════════════════
+
+ [ ] 1. TIMING GAP — el problema más importante que queda
+         Síntoma: señales detectadas cuando CLOB ya está en $0.99
+         Causa: pipeline tiene 15-35s de latencia para live sports
+         Solución A (fácil, esta semana):
+           - Reducir poll interval de 3s → 1s solo para líderes top
+           - Archivo: copy_trader.py → RISK["poll_s"] = 1 (para swisstony/wallet2)
+           - Priorizar on-chain signal sobre REST (ya está, pero mejorar)
+         Solución B (mejor, 2 semanas):
+           - Detectar si el mercado es LIVE (partido en curso) vs PRE-MATCH
+           - Para live con <30 min restantes: skip si age > 10s
+           - Para pre-match o futuros: tolerar age hasta 120s
+           - Esto filtra los $0.99 sin perder señales de mercados no-live
+
+ [ ] 2. AutoBTC — no dispara señales
+         Causa: son las 01:30 UTC. El algoritmo BB+StochRSI necesita
+         volatilidad. Lunes madrugada = sin movimiento.
+         Contexto histórico: 1665 señales en 90 días = ~18/día, pero
+         concentradas en horario de alta volatilidad (08:00-18:00 UTC).
+         Solución: esperar. Con los mercados de EE.UU. abriendo a las
+         13:30 UTC el lunes habrá señales.
+         Verificar en logs: [AUTO_BTC] señal BB_LOW o BB_HIGH
+
+ [ ] 3. LatencyArb — sigma=0.000
+         Causa: mercado de madrugada, BTC y ETH con volatilidad mínima.
+         El LatencyArb requiere que BTC se mueva >0.2% en una ventana de
+         1.5-10s para detectar el lag oracle.
+         Solución: misma que AutoBTC — esperar horario de mercado.
+         A partir de 13:00 UTC empezará a detectar oportunidades.
+
+ [ ] 4. Añadir más líderes de calidad al LEADERS list
+         Problema: 6 líderes con budgets de $10-22 es poco volumen.
+         Si swisstony no opera un día, el bot casi no hace nada.
+         Solución:
+           a) Ejecutar trader_analyzer.py manualmente para obtener
+              los top 50 wallets por WR en los últimos 30 días
+           b) Añadir los 5 mejores a LEADERS con budget $5-8
+           c) Especialmente buscar wallets con edge en política/otros
+              (iron leadership, temperatura, Fed rates — mercados que
+              los líderes actuales SÍ compran)
+         Archivo: engine/main.py → LEADERS dict
+                  Ejecutar: python -m research.trader_analyzer
+
+════════════════════════════════════
+ NIVEL 2 — MEJORAS DE ARQUITECTURA
+ (2-4 semanas, +30-50% de señales)
+════════════════════════════════════
+
+ [ ] 5. Whale Detector — detectar compras grandes de cualquier wallet
+         El copy trading actual monitorea 6+20 wallets fijas.
+         Una ballena anónima que entra $500 en un mercado también
+         es señal válida — y más fresca que copiar wallets que
+         el mundo entero ya está monitoreando.
+         Implementación:
+           - Suscribirse a TODOS los OrderFilled del CTF Exchange
+           - Filtro: tamaño > $50 USDC, precio $0.55-0.88
+           - Responder en <2s (antes que otros detectores)
+           - Budget separado: $15
+         Archivo nuevo: engine/modules/whale_detector.py (~150 líneas)
+         Impacto estimado: +3-8 trades/día adicionales
+
+ [ ] 6. Zero-Sum Arb Scanner — profit garantizado
+         YES + NO < $1.00 = profit matemáticamente garantizado.
+         Ocurre 1-3 veces/día en promedio en mercados activos.
+         El bot actualmente solo detecta arb cuando ya está evaluando
+         un trade. Necesita scan proactivo independiente.
+         Implementación:
+           - Fetch todos los mercados activos cada 90s (Gamma API)
+           - Para cada par YES/NO: gross_edge = 1 - yes_ask - no_ask
+           - Ejecutar si net_edge > 0.01 (después de 2×2% fee)
+           - No requiere predicción — es matemáticamente sin riesgo
+         Archivo nuevo: engine/modules/arb_scanner.py (~100 líneas)
+         Impacto estimado: +$0.10-0.30/día, riesgo cero
+
+ [ ] 7. Pre-match signal detection
+         El timing gap solo afecta live sports en últimos minutos.
+         Los líderes también apuestan PRE-PARTIDO (horas antes).
+         Estos tienen ventana de 30-120 minutos → sin timing gap.
+         Implementación:
+           - Detectar si market end_date > ahora + 30min
+           - Si sí → tolerar age hasta 120s y ejecutar
+           - Si no → aplicar filtro de age estricto (<8s)
+         Impacto: +40-60% de señales ejecutadas vs las que llegan tarde
+
+ [ ] 8. Mejora del clasificador de mercados
+         Problema actual: "Iran leadership" y "Fed rates" se clasifican
+         como "other". Deberían ser "politics".
+         Problema mayor: los mercados "other" tienen WR prior de 0.52
+         en el Kelly — muy conservador. Si son mercados donde los
+         líderes tienen edge demostrado, deberían tener WR prior mayor.
+         Solución:
+           a) Expandir _POLITICS_KW con keywords de geopolítica:
+              "iran","israel","ukraine","war","military","attack","ground"
+              "missile","ceasefire","negotiations"
+           b) Para "politics" con líderes WR>70% observado: usar ese WR
+              como prior en vez del genérico 0.52
+           c) Añadir categoría "macro" para Fed/BCE/tasas/inflación
+
+════════════════════════════════════
+ NIVEL 3 — COMPETIR CON LOS MEJORES
+ (1-3 meses, nivel institucional)
+════════════════════════════════════
+
+ [ ] 9. Nodos propios de Polygon
+         Problema actual: Alchemy da 429 constantemente.
+         Usar PublicNode (fallback) añade 100-500ms de latencia extra.
+         Los mejores bots en on-chain tienen su propio nodo completo.
+         Opciones:
+           a) Quicknode Premium: ~$50/mes, latencia <50ms garantizada
+           b) Nodo propio: ~$200/mes VPS + sync time de 2 semanas
+           c) Alchemy Growth plan: $49/mes, sin rate limiting
+         Impacto: reducir timing gap de 15-35s → 2-5s en chain signals
+         Prioridad: ALTA si el bot genera >$100/mes
+
+ [ ] 10. Co-location con Polymarket CLOB
+          Los market makers de Polymarket tienen acceso a WebSocket
+          directo del CLOB con feed de menor latencia.
+          El bot actualmente usa la API pública REST + WebSocket.
+          Mejora: suscribirse al CLOB WebSocket para price updates
+          en tiempo real (ya parcialmente implementado en latency_arb.py).
+          Expandir a copy_trader para recibir price moves instantáneamente
+          en vez de polling REST cada 3s.
+          Impacto: detectar el momento exacto en que el mercado se mueve
+          después de la señal del líder.
+
+ [ ] 11. Modelo de predicción propio (ML)
+          Actualmente: WR calibrada de parquet (tabla estática).
+          Mejora: modelo que considera features adicionales:
+            - Hora del día (¿importa en sports?)
+            - Liga / competición (J-League vs Serie B vs NBA)
+            - Días hasta resolución
+            - Volumen de trading del mercado
+            - Correlación con mercados similares simultáneos
+            - Historial de este tipo de mercado en esta temporada
+          Stack: sklearn o lightgbm, entrenado con los 10M trades
+          Impacto: reemplazar la tabla WR estática por predicción dinámica
+          Reducir falsas señales en ~15-20%
+
+ [ ] 12. Portfolio optimization multi-señal
+          Problema: el bot toma cada señal independientemente.
+          Si hay 3 señales simultáneas del mismo líder en el mismo
+          partido, solo debería tomar la de mayor EV.
+          Si hay señales correlacionadas (O/U + win del mismo partido),
+          el sizing debería reducirse por correlación.
+          Implementación:
+            - Tracker de correlación entre tokens en posición
+            - Reducer de Kelly cuando hay correlación alta (>0.6)
+            - Priorización de señales por EV neto cuando hay competencia
+            - Máximo 1 señal por evento deportivo (partido/juego)
+
+ [ ] 13. Sistema de alertas y dashboard
+          Actualmente: ver logs en terminal. No hay vista de estado.
+          Mejora:
+            a) Dashboard web simple (FastAPI + HTML básico)
+               Muestra: balance, posiciones abiertas, P&L sesión,
+               últimos trades, módulos activos
+            b) Alertas Telegram ya existen pero limitadas.
+               Añadir: resumen diario automático a las 23:59 UTC
+               con P&L del día, número de trades, WR del día,
+               posiciones abiertas y budget disponible mañana
+
+ [ ] 14. Backtesting continuo automático
+          Cada semana, correr auto_btc_backtest_v2.py con nuevos datos.
+          Si WR de una estrategia cae >5pp vs baseline → alerta.
+          Si nueva combinación supera baseline → actualizar parámetros.
+          Esto convierte el bot en un sistema que aprende solo.
+
+ [ ] 15. Capital deployment optimizado
+          Con $84 actual el EV/trade es de $0.15-$0.40.
+          Los costos fijos (gas, desarrollo, tiempo) son mayores.
+          El sistema es matemáticamente rentable a partir de ~$500.
+          A $2,000: el latency arb solo genera ~$200-400/mes.
+          A $10,000: el sistema completo podría generar $1,000-3,000/mes.
+          No se trata de sobreexponer el capital actual.
+          Se trata de escalar el capital cuando el sistema demuestre
+          consistencia en 200+ trades (90-120 días de operación real).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ RESUMEN EJECUTIVO — QUÉ HACE FALTA PARA COMPETIR CON LOS MEJORES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ Los bots más rentables en Polymarket comparten estas características:
+
+ 1. LATENCIA SUB-SEGUNDO
+    No 15-35 segundos. No 2-3 segundos. Sub-segundo.
+    Requiere: nodo Polygon propio + WebSocket CLOB directo +
+    código en un VPS en la misma región que los servidores de Polymarket.
+    Costo: ~$200-400/mes. Prerequisito para competir en live sports.
+
+ 2. MÚLTIPLES FUENTES DE SEÑAL SIMULTÁNEAS
+    No copiar 6 wallets. Detectar señales en:
+    - 200+ wallets top del leaderboard
+    - Whale detector (cualquier compra >$50)
+    - Correlaciones entre mercados relacionados
+    - Señales de oracle lag (ya implementado)
+    - Sentiment de noticias (advanced)
+
+ 3. MODELOS PROPIOS DE PREDICCIÓN
+    No solo calibrar WR del pasado.
+    Predecir qué mercados van a moverse hoy basado en:
+    - Calendario de eventos (partidos, decisiones Fed, datos macro)
+    - Historial de la liga/competición
+    - Actividad on-chain de wallets smart reciente
+
+ 4. CAPITAL ADECUADO
+    El bot está correctamente construido para $5,000-$50,000.
+    Con $84 se puede probar que funciona pero no se puede escalar.
+    El siguiente milestone: demostrar 200 trades con WR >75% y
+    P&L positivo, luego buscar capital externo o reinvertir ganancias.
+
+ 5. OPERACIÓN 24/7 EN SERVIDOR
+    Actualmente corre en Windows local. Si el PC se apaga → sin bot.
+    Migrar a VPS Linux ($5-20/mes en DigitalOcean/Hetzner).
+    Estabilidad: 99.9% uptime vs ~80% en local.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ PRIORIDADES ESTA SEMANA (impacto máximo con mínimo tiempo)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ DÍA 1 (HOY, ya hecho):
+   ✓ Fix _seen_tokens seed — desbloqueó 10% de señales perdidas
+   ✓ Fix eth/Ethan classifier — desbloqueó 31% de señales perdidas
+   ✓ Sports cap 0.82 → 0.87 — desbloqueó 54% de señales perdidas
+   ✓ Kelly Exit dinámico implementado
+
+ DÍA 2-3:
+   → Verificar que trades ejecutan con el engine corriendo
+   → Si no: revisar qué otros filtros internos bloquean (EV, Kelly)
+   → Añadir 3-5 líderes nuevos de trader_analyzer.py
+
+ DÍA 4-5:
+   → Implementar pre-match vs live detection (fix timing gap)
+   → Implementar whale_detector.py básico
+
+ FIN DE SEMANA:
+   → Analizar resultados de la semana
+   → Ajustar WR priors si los primeros trades muestran desviación
+   → Evaluar si escalar capital o esperar más datos
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ LOG DE BUGS CORREGIDOS HOY (2026-04-07)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ BUG 1 — _seen_tokens seed demasiado agresivo (CRÍTICO)
+   Archivo: copy_trader.py + elite_copy_trader.py → _seed_existing_positions()
+   Antes: assets de actividad de líderes → _seen_tokens
+   Después: solo tx hashes → _seen_trades (tokens libres para re-entrada)
+   Impacto: desbloquea mercados "Iran", "Seoul temp", "Alphabet", "Fed rates",
+   "Israel", "temperature London" y todos los que líderes re-entran.
+
+ BUG 2 — "eth" como substring de "Ethan" (CRÍTICO)
+   Archivo: trade_journal.py → classify_market() → _CRYPTO_KW
+   Antes: any(k in t for k in _CRYPTO_KW) → "eth" in "ethan" = True → crypto_5m
+   Después: word-boundary regex \beth\b → solo match de "eth" como token solo
+   Afectaba: cualquier título con nombres Ethan, Matthew, Beth, etc.
+
+ BUG 3 — Sports cap 0.82 bloqueando tenis y baloncesto
+   Archivo: copy_trader.py + elite_copy_trader.py → _SPORTS_MAX_PRICE
+   Antes: 0.82 (muy conservador para live sports a 15-20 min del final)
+   Después: 0.87 (parquet WR=95% en rango 0.80-0.88)
+   Afectaba: señales de tenis ATP/WTA, NBA, baloncesto europeo en últimos sets
+
+ BUG 4 — EliteCopyTrader sports cap no actualizado
+   Archivo: elite_copy_trader.py
+   Mismo fix que bug 3, aplicado consistentemente.
+
+════════════════════════════════════════════════════════════════════════════════
+  Engine activo: PID 30940 | Arrancado 2026-04-07 01:29 UTC
+  Balance: $84.00 | Desplegable: $67.20 | Mercados europeos abren: ~07:00 UTC
+════════════════════════════════════════════════════════════════════════════════

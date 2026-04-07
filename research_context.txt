@@ -1,0 +1,192 @@
+# POLYBOT — Contexto para Research Agent
+# Generado: 2026-04-04 18:43 UTC
+
+## Resumen
+
+- Bankroll: $64 USDC
+- Modo: SIMULACION
+- Wallet: 0x76622FF6E56d831337c781305772004440980B03
+- Engine: asyncio.gather(copy_trader, haunter, latency_arb, whale_detector, arb_scanner, trader_analyzer, memory_agent)
+
+---
+
+## 1. Estado Financiero
+
+- **Bankroll configurado:** $64 USDC
+- **Modo:**               SIMULACION
+- **Haunter budget:**     $4.0 USDC
+- **Wallet:**             0x76622FF6E56d831337c781305772004440980B03
+
+- **Balance on-chain (API):** $? USDC
+
+## 2. Journal Stats (trades cerrados)
+
+Total trades registrados: **2**
+
+### Por líder
+
+Líder               Trades     WR%    PnL $   EV/trade               Último
+---------------------------------------------------------------------------
+unknown                  2  100.0%    +6.18    +3.090      2026-04-04 18:39
+
+### Por tipo de mercado
+
+Tipo            Trades     WR%    PnL $   EV/trade
+--------------------------------------------------
+sports               2  100.0%    +6.18    +3.090
+
+### Últimos 5 trades
+
+[WIN] unknown      | sports     | Will Tochigi SC win on 2026-04-04? | +1.05 USDC  [04-04 18:39]
+[WIN] unknown      | sports     | Will Hokkaidō Consadole Sapporo win on 2 | +5.13 USDC  [04-04 18:39]
+
+## 3. Bugs conocidos
+
+- [✓ RESUELTO] **P1**: kelly_engine.py: _TAKER_FEE = 0.016 → corregido a 0.020
+- [✓ RESUELTO] **P2**: latency_arb.py: sigma_per_min = 0.005 → corregido a 0.003
+- [✓ RESUELTO] **P3**: profit_monitor solo redimía crypto ('Up or Down') — ahora redime todos los tipos
+- [✓ RESUELTO] **P4**: BANKROLL_USDC = 38 era incorrecto — corregido a 64 (saldo real)
+- [✓ RESUELTO] **P5**: swisstony averaging down en Blaublitz (3 entradas) — bloqueado via _leader_tokens
+- [✓ RESUELTO] **P6**: presupuestos estáticos independientes de performance → dinámicos via TradeJournal
+- [✓ RESUELTO] **P7**: MIN_COPY_PRICE = 0.12 copiaba entradas deep OTM (WR 0.6%) → subido a 0.40
+- [✓ RESUELTO] **P8**: wallet3 era market-maker BTC (0 trades ejecutados) → reemplazada por newleader
+- [⚠ PENDIENTE] **P9**: BlockMonitor 429 en WebSocket — usa polygon-rpc.com como fallback (Alchemy a veces falla)
+- [⚠ PENDIENTE] **P10**: TraderAnalyzer puede retornar 404 en algunos endpoints del leaderboard de Polymarket
+
+## 4. Performance de la sesión (últimas 24h en logs)
+
+- Fills exitosos:     0
+- Fills fallidos (FOK rechazado): 0
+- Señales skipped:    31
+- Trades cerrados WIN:  0
+- Trades cerrados LOSS: 0
+- Errores 429 (rate limit): 43
+- Errores timeout:    0
+- Errores conexión:   0
+
+**Último estado de capital:**
+```
+2026-04-04 13:43:41,481 INFO     [CAPITAL] Balance=$70.18 | Reserva=$14.04 (20%) | Desplegable=$56.14 | P&L +$6.18 | Hitos=0 | Siguiente=$100 | bonereader=$15.00 | wallet2=$15.00 | newleader=$10.00 | swisstony=$15.00
+```
+
+**Últimas señales RSI/StochRSI:**
+      [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+      [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+      [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+
+## 5. Configuración Activa
+
+### .env
+- BANKROLL_USDC:       64
+- KELLY_FRACTION:      0.25
+- MAX_DAILY_LOSS_USDC: 10
+- DRY_RUN:             true
+- HAUNTER_BUDGET_USDC: 4.0
+
+### Líderes activos (copy_trader.py)
+
+Nombre                                               Wallet   Budget   MaxAge   Slip
+-------------------------------------------------------------------------------------
+bonereader       0xd84c2b6d65dc596f49c7b6aadd6d74ca91e407b9 $   15.0      45s  0.35
+wallet2          0xfe787d2da716d60e8acff57fb87eb13cd4d10319 $   15.0     480s  0.20
+newleader        0x594edb9112f526fa6a80b8f858a6379c8a2c1c11 $   10.0     480s  0.25
+swisstony        0x204f72f35326db932158cba6adff0b9a1da95e14 $   15.0     600s  0.20
+
+### Parámetros de riesgo (copy_trader.py)
+- max_trade_usdc: 1.92
+- min_price: 0.40
+- max_price: 0.88
+- _MIN_COPY_PRICE: 0.35
+- _MAX_COPY_PRICE: 0.88
+- kelly_max_fraction: 0.04
+- stop_loss_fraction: 0.50
+
+### Capital Rules (copy_trader.py)
+- hard_reserve_pct: 0.20
+- per_trade_max_pct: 0.04
+- stop_loss_balance: 40.0
+- max_open_positions: 5
+- max_per_type: 1
+- drawdown_pause: 0.15
+
+### LatencyArb (latency_arb.py)
+- gap_min_s: 3
+- gap_max_s: 10
+- taker_fee: 0.020
+- min_edge_net: 0.02
+- sigma_per_min: 0.003
+
+## 6. Errores y Warnings Recientes (últimas 50 líneas del log)
+
+```
+2026-04-04 13:43:23,958 WARNING  [CHAIN] Reconectando en 30s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:24,019 WARNING  [BLOCK MONITOR] Reconectando en 215679573337205118357336120696157045389097155380324579848828881993728s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:29,442 WARNING  [CHAIN] Reconectando en 30s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:29,619 WARNING  [WHALE] Reconectando en 30s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:29,711 WARNING  [BLOCK MONITOR] Reconectando en 8192s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:37,240 WARNING  [CHAIN] Reconectando en 30s � server rejected WebSocket connection: HTTP 429
+2026-04-04 13:43:37,317 WARNING  [BLOCK MONITOR] Reconectando en 107839786668602559178668060348078522694548577690162289924414440996864s � server rejected WebSocket connection: HTTP 429
+```
+
+**Últimas 10 líneas INFO:**
+```
+2026-04-04 13:43:30,220 INFO     [TIMING] Signal: NONE rsi=10.6 stoch_k=59.8 stoch_d=64.4 vol_ratio=4.43 price=67265.1
+2026-04-04 13:43:30,223 INFO     [TIMING] Signal: NONE rsi=10.6 stoch_k=59.8 stoch_d=64.4 vol_ratio=4.43 price=67265.1
+2026-04-04 13:43:36,321 INFO     [TIMING] Signal: NONE rsi=12.2 stoch_k=38.8 stoch_d=57.1 vol_ratio=0.08 price=67265.2
+2026-04-04 13:43:36,325 INFO     [TIMING] Signal: NONE rsi=12.2 stoch_k=38.8 stoch_d=57.1 vol_ratio=0.08 price=67265.2
+2026-04-04 13:43:36,326 INFO     [TIMING] Signal: NONE rsi=12.2 stoch_k=38.8 stoch_d=57.1 vol_ratio=0.08 price=67265.2
+2026-04-04 13:43:39,529 INFO     [CAPITAL] Balance=$38.00 | Reserva=$0.00 (0%) | Desplegable=$38.00 | P&L +$0.00 | Hitos=0 | Siguiente=$100 | bonereader=$20.00 | wallet2=$20.00 | newleader=$10.00 | sw
+2026-04-04 13:43:41,481 INFO     [CAPITAL] Balance=$70.18 | Reserva=$14.04 (20%) | Desplegable=$56.14 | P&L +$6.18 | Hitos=0 | Siguiente=$100 | bonereader=$15.00 | wallet2=$15.00 | newleader=$10.00 | 
+2026-04-04 13:43:41,956 INFO     [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+2026-04-04 13:43:41,960 INFO     [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+2026-04-04 13:43:41,961 INFO     [TIMING] Signal: NONE rsi=10.8 stoch_k=10.4 stoch_d=36.5 vol_ratio=0.65 price=67264.5
+```
+
+## 7. Posiciones Abiertas y Redimibles
+
+### Posiciones abiertas activas (1)
+
+  US forces enter Iran by April 30?
+    precio=0.825  size=$5.00  cost=$4.30  PnL no-real=+$0.70
+
+### Posiciones REDIMIBLES (11) ← ACCIÓN REQUERIDA
+
+**Total recuperable estimado: $13.84 USDC**
+
+  [MERGE] Flyers vs. Islanders
+    precio=0.000  size=$15.61  conditionId=0x244afba7938f3bceca...
+  [MERGE] XRP Up or Down - April 3, 7:40PM-7:45PM ET
+    precio=0.000  size=$15.19  conditionId=0x1c015e9e14075a1316...
+  [MERGE] Will Blaublitz Akita win on 2026-04-04?
+    precio=0.000  size=$15.00  conditionId=0xb2943060ed140f9eb9...
+  [MERGE] Timberwolves vs. 76ers
+    precio=0.000  size=$13.16  conditionId=0x2b5d41cb0e9d749108...
+  [MERGE] Júbilo Iwata vs. Ventforet Kōfu: Both Teams to Sco
+    precio=0.000  size=$11.79  conditionId=0x45053783e6214bbaf5...
+  [MERGE] Solana Up or Down - April 3, 7:35PM-7:40PM ET
+    precio=0.000  size=$11.46  conditionId=0x26c59027db202dc6dc...
+  [WIN] Will Hokkaidō Consadole Sapporo win on 2026-04-04?
+    precio=1.000  size=$8.84  conditionId=0x45c1ee90f5ae8dd211...
+  [MERGE] Bitcoin Up or Down - April 3, 7:35PM-7:40PM ET
+    precio=0.000  size=$7.94  conditionId=0xb46d6effb99e0bc5dd...
+  [MERGE] Yokohama FC vs. Blaublitz Akita: Both Teams to Sco
+    precio=0.000  size=$5.51  conditionId=0xbb554591363fe03449...
+  [MERGE] Will Fukushima United FC win on 2026-04-04?
+    precio=0.000  size=$5.00  conditionId=0x71da932b079c1f1398...
+  [WIN] Will Tochigi SC win on 2026-04-04?
+    precio=1.000  size=$5.00  conditionId=0xc8855725402b60528e...
+
+---
+
+## Preguntas de Research Abiertas
+
+1. ¿Cuáles líderes tienen WR > 60% en los últimos 20 trades?
+2. ¿El filtro MIN_COPY_PRICE=0.40 está bloqueando señales válidas de swisstony?
+3. ¿LatencyArbEngine está generando fills o solo detectando sin ejecutar?
+4. ¿WhaleDetector ha detectado alguna compra >= $50?
+5. ¿ArbScanner encontró alguna oportunidad YES+NO < $1?
+6. ¿Qué porcentaje de señales de Haunter tienen vol_ratio >= 1.3?
+7. ¿Hay correlación entre horario (hora UTC) y WR de los líderes?
+
+---
+*Generado automáticamente por gen_context.py — 2026-04-04 18:43 UTC*

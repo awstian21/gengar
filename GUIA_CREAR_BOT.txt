@@ -1,0 +1,883 @@
+========================================================================
+GUIA COMPLETA: COMO CREAR UN BOT DE TRADING PARA MERCADOS DE PREDICCION
+Polymarket / Polygon Blockchain
+Version 1.0 — Abril 2026
+========================================================================
+
+Esta guia esta dirigida a alguien con conocimientos basicos de Python
+que quiere construir un bot automatizado de trading para Polymarket.
+Cubrimos desde conceptos fundamentales hasta errores criticos reales.
+
+========================================================================
+INDICE
+========================================================================
+
+  1.  Conceptos fundamentales
+  2.  Infraestructura y prerequisitos
+  3.  Fuentes de datos
+  4.  Estrategia: Copy Trading
+  5.  Estrategia: Senales tecnicas propias (AutoBTC)
+  6.  Gestion de capital: Kelly Criterion
+  7.  Ejecucion de ordenes on-chain
+  8.  Gestion de riesgo y filtros
+  9.  Backtesting con datos historicos
+  10. Monitoreo y logging
+  11. Errores comunes y como evitarlos
+  12. Glosario
+  13. Fuentes y recursos
+
+========================================================================
+1. CONCEPTOS FUNDAMENTALES
+========================================================================
+
+-- Que es Polymarket --
+
+Polymarket es una plataforma de mercados de prediccion que corre sobre
+la blockchain Polygon (una L2 de Ethereum). Los usuarios apuestan sobre
+el resultado de eventos del mundo real: elecciones, precios de activos,
+eventos deportivos, etc.
+
+A diferencia de un exchange de criptomonedas, aqui no compras BTC
+esperando que suba. Compras la probabilidad de que algo ocurra. Eso
+cambia completamente como hay que pensar el edge y el riesgo.
+
+-- Como funciona el CLOB --
+
+Polymarket usa un CLOB (Central Limit Order Book), igual que un exchange
+tradicional. Hay un libro de ordenes con compradores y vendedores. Las
+ordenes se cruzan cuando hay match de precio.
+
+El CLOB de Polymarket opera con dos tipos de tokens por mercado:
+  - Token YES: vale $1 si el evento ocurre
+  - Token NO:  vale $1 si el evento NO ocurre
+
+El precio del token YES en el mercado = probabilidad implicita del evento.
+Si YES cotiza a $0.72, el mercado estima 72% de probabilidad.
+
+-- Mercados binarios vs negRisk --
+
+Mercado binario simple: YES + NO. Suma siempre $1.
+  Ejemplo: "BTC > $70k el 31/12/2025?" -> YES o NO
+
+negRisk: mercados donde multiples outcomes compiten (ej: quien ganara
+las elecciones con 5 candidatos). Mas complejo de tradear con bots
+porque la correlacion entre outcomes afecta el sizing.
+
+Para empezar: quedarse con mercados binarios simples.
+
+-- Precio = Probabilidad implicita --
+
+Cuando compras YES a 0.72:
+  - Si el mercado resuelve YES: recibes $1.00 por token. Ganancia = +$0.28
+  - Si el mercado resuelve NO:  recibes $0.00. Perdida = -$0.72
+
+Por eso el precio de entrada ES tu probabilidad de breakeven: si entras
+a 0.72, necesitas ganar al menos el 72% de esas apuestas para no perder
+dinero (antes de fees).
+
+Con el fee del 2% del CLOB, la formula exacta de breakeven es:
+
+  WR_min = entry_price / (1 + entry_price * 0.02)
+
+Para entry=0.72: WR_min = 0.72 / (1 + 0.72*0.02) = 0.72 / 1.0144 = 71.0%
+
+-- Como se resuelven los mercados --
+
+Los mercados se resuelven por oraculos externos, principalmente:
+  - Chainlink: para precios de activos (BTC, ETH, etc.)
+  - UMA: para eventos del mundo real (elecciones, deportes)
+
+El CTF Exchange (contrato en Polygon) distribuye los $1 a los ganadores
+automaticamente cuando el oraculo confirma el resultado.
+
+-- Por que la gestion de capital importa mas que la senal --
+
+Supongamos que tienes una senal con 65% de win rate. Con Kelly mal
+calibrado puedes ir a la quiebra incluso con edge positivo. Con Kelly
+bien calibrado, la misma senal produce crecimiento geometrico sostenido.
+
+La senial es el acelerador. La gestion de capital es el volante.
+Sin volante, el acelerador te mata.
+
+========================================================================
+2. INFRAESTRUCTURA Y PREREQUISITOS
+========================================================================
+
+-- Requisitos de sistema --
+
+  - Python 3.10 o superior (se usa asyncio extensivamente)
+  - Cuenta en Polymarket con CLOB API key
+  - Nodo RPC de Polygon: Alchemy o Infura (plan gratuito alcanza)
+  - Bot de Telegram (para alertas en tiempo real)
+
+-- Variables de entorno (.env) --
+
+Nunca pongas claves en el codigo. Usa un archivo .env:
+
+  CLOB_API_KEY=tu_clave_polymarket
+  CLOB_SECRET=tu_secret_polymarket
+  CLOB_PASSPHRASE=tu_passphrase
+  POLYGON_RPC_URL=https://polygon-mainnet.g.alchemy.com/v2/TU_KEY
+  TELEGRAM_BOT_TOKEN=123456:ABC-DEF
+  TELEGRAM_CHAT_ID=-100123456789
+  WALLET_PRIVATE_KEY=0x...  # Solo si ejecutas transacciones on-chain
+
+El .env debe estar en .gitignore. Nunca lo subas a GitHub.
+
+-- Librerias necesarias --
+
+  pip install py-clob-client aiohttp web3 eth-account python-dotenv
+  pip install pandas pyarrow numpy requests websockets
+
+-- Estructura de directorios recomendada --
+
+  polybot/
+  |-- bot.py              # Loop principal
+  |-- config.py           # Parametros (Kelly fraction, limites, etc.)
+  |-- strategies/
+  |   |-- copy_trader.py  # Logica de copy trading
+  |   |-- auto_btc.py     # Senales tecnicas BTC
+  |-- execution/
+  |   |-- clob_client.py  # Wrapper del CLOB
+  |   |-- order_sizer.py  # Kelly Criterion
+  |-- data/
+  |   |-- fetchers.py     # APIs externas
+  |   |-- parquets/       # Datos historicos
+  |-- monitoring/
+  |   |-- logger.py       # Logging estructurado
+  |   |-- telegram.py     # Alertas
+  |-- logs/
+  |-- .env
+
+========================================================================
+3. FUENTES DE DATOS
+========================================================================
+
+-- Gamma API (mercados y precios) --
+
+Endpoint principal para buscar mercados activos:
+
+  GET https://gamma-api.polymarket.com/markets
+       ?closed=false&limit=100&offset=0
+
+Devuelve JSON con cada mercado: condition_id, tokens (YES/NO con
+sus token_id), precio actual, volumen, fecha de resolucion.
+
+Para paginar: incrementa offset en bloques de 100 hasta que la
+respuesta tenga menos de 100 items.
+
+  # Ejemplo de paginacion correcta
+  offset = 0
+  while True:
+      resp = requests.get(GAMMA_URL, params={"limit": 100, "offset": offset})
+      markets = resp.json()
+      if not markets:
+          break
+      process(markets)
+      offset += 100
+      time.sleep(0.5)  # Rate limiting: no saturar el endpoint
+
+-- CLOB API (orderbook en tiempo real) --
+
+  GET https://clob.polymarket.com/book?token_id=XXX
+
+Devuelve bids y asks del libro de ordenes. Util para ver la liquidez
+antes de ejecutar una orden.
+
+-- Polygon RPC (transacciones on-chain) --
+
+Para copy trading rapido, escuchas los eventos del contrato CTF Exchange.
+El evento clave es OrderFilled, que se emite cada vez que una orden
+se ejecuta en el CLOB.
+
+  # Conectar via WebSocket para eventos en tiempo real
+  from web3 import Web3
+
+  w3 = Web3(Web3.WebsocketProvider(POLYGON_WS_URL))
+
+  # Topic del evento OrderFilled
+  # keccak256("OrderFilled(bytes32,address,address,uint256,uint256,uint256,uint256,uint256)")
+  ORDER_FILLED_TOPIC = "0x..."
+
+  def handle_event(event):
+      # Aqui decodificas quien compro, que token, a que precio
+      pass
+
+  w3.eth.subscribe('logs', {'address': CTF_EXCHANGE_ADDRESS,
+                             'topics': [ORDER_FILLED_TOPIC]}, handle_event)
+
+La latencia via WebSocket on-chain es 1-2 segundos. Via polling REST es
+15-35 segundos. Para copy trading, el WebSocket es esencial.
+
+-- Binance API (datos de precio para senales tecnicas) --
+
+  GET https://api.binance.com/api/v3/klines
+       ?symbol=BTCUSDT&interval=5m&limit=200
+
+Devuelve velas OHLCV. El campo interval acepta: 1m, 5m, 15m, 1h, 4h.
+Limit maximo: 1000 velas por llamada.
+
+-- Bitstamp API (alternativa para datos historicos) --
+
+  GET https://www.bitstamp.net/api/v2/ohlc/btcusd/
+       ?step=300&limit=1000
+
+step en segundos: 60=1m, 300=5m, 900=15m.
+
+-- Rate Limiting --
+
+  +------------------+------------------+------------------+
+  | API              | Limite           | Solucion         |
+  +------------------+------------------+------------------+
+  | Gamma API        | ~100 req/min     | sleep(0.5) entre |
+  | CLOB API         | ~60 req/min      | sleep(1) entre   |
+  | Binance          | 1200 req/min     | Holgado          |
+  | Bitstamp         | ~600 req/min     | Holgado          |
+  | Polygon RPC      | 25 CU/seg (free) | WebSocket > REST |
+  +------------------+------------------+------------------+
+
+========================================================================
+4. ESTRATEGIA: COPY TRADING
+========================================================================
+
+-- Concepto --
+
+La idea es sencilla: identificar wallets de Polymarket con alto win rate
+historico y replicar sus trades en tiempo real. Si un trader gana el 75%
+de sus apuestas, nosotros tambien deberamos ganar cerca de ese porcentaje
+(con algo de slippage por la latencia).
+
+-- Identificar buenos lideres --
+
+Criterios minimos para que una wallet sea tu "lider":
+  - Win Rate >= 60% en los ultimos 90 dias
+  - Minimo 30 trades historicos (muestra estadisticamente significativa)
+  - No mezclar categorias: un lider bueno en deportes puede ser malo en politica
+
+Puedes construir esta base de datos desde los parquets historicos de
+Polymarket, agrupando trades por wallet y calculando WR por categoria.
+
+-- Metodo 1: Polling REST API --
+
+Cada N segundos, consultas la API de Gamma o Data buscando actividad
+reciente de las wallets lideres:
+
+  import aiohttp
+  import asyncio
+
+  async def poll_leader_activity(wallet_address, session):
+      url = f"https://data-api.polymarket.com/activity?user={wallet_address}&limit=10"
+      async with session.get(url) as resp:
+          trades = await resp.json()
+          return trades
+
+  # Loop principal: revisar cada 30 segundos
+  async def monitor_leaders(leaders):
+      async with aiohttp.ClientSession() as session:
+          while True:
+              for wallet in leaders:
+                  trades = await poll_leader_activity(wallet, session)
+                  for trade in trades:
+                      if is_new_trade(trade):
+                          await copy_trade(trade)
+              await asyncio.sleep(30)
+
+Desventaja: latencia de 15-35 segundos desde que el lider opera hasta
+que nosotros lo detectamos.
+
+-- Metodo 2: WebSocket on-chain (recomendado) --
+
+Subscribimos a los logs del CTF Exchange. Cuando detectamos que una
+wallet lider ejecuto una orden, copiamos inmediatamente.
+
+  async def listen_onchain(leaders_set):
+      async with websockets.connect(POLYGON_WS_URL) as ws:
+          # Subscribir a eventos del CTF Exchange
+          sub_msg = {"jsonrpc":"2.0","id":1,"method":"eth_subscribe",
+                     "params":["logs",{"address":CTF_EXCHANGE,"topics":[TOPIC]}]}
+          await ws.send(json.dumps(sub_msg))
+
+          async for msg in ws:
+              event = json.loads(msg)
+              maker_address = decode_maker(event)
+              if maker_address in leaders_set:
+                  trade_info = decode_trade(event)
+                  await copy_trade(trade_info)
+
+-- Filtros criticos antes de copiar --
+
+ADVERTENCIA: Sin estos filtros, el bot pierde dinero incluso copiando
+a traders con buen win rate.
+
+  +------------------------+----------------------------------+
+  | Filtro                 | Motivo                           |
+  +------------------------+----------------------------------+
+  | Precio entre 0.65-0.78 | WR=91% en datos historicos       |
+  | NO copiar precio<0.20  | WR=0.6% (destruye el P&L)        |
+  | NO averaging down      | Ver seccion 8 de riesgo          |
+  | Mercado activo >24h    | Evita markets a punto de cerrar  |
+  +------------------------+----------------------------------+
+
+El hallazgo mas critico: en los parquets historicos con 100M+ de trades,
+las entradas con precio < 0.20 (tokens muy baratos, "out of the money")
+tienen un win rate de solo 0.6%. Copiar esas entradas aunque el lider
+sea bueno destruye el P&L sistematicamente.
+
+-- El problema del timing gap --
+
+Detecto la senal 15-35 segundos tarde (metodo REST) o 1-2 segundos
+tarde (metodo WebSocket). En ese tiempo, el precio puede haber subido.
+
+Solucion para mercados de sports O/U donde el lider entra a 0.78:
+elevar el precio maximo de copia a 0.82. Los datos muestran que en
+esos mercados especificos, una vez que cruzan 0.80, el win rate historico
+es cercano al 100% (el mercado tiene momentum claro hacia YES).
+
+========================================================================
+5. ESTRATEGIA: SENALES TECNICAS PROPIAS (AutoBTC)
+========================================================================
+
+-- Concepto --
+
+Polymarket tiene mercados tipo "BTC > $X a las 17:00 UTC?". Estos
+mercados se resuelven por el oracle de Chainlink con el precio real de
+BTC en ese momento.
+
+La idea: usar indicadores tecnicos sobre el precio de BTC (de Binance)
+para predecir hacia donde va el precio en los proximos 15-60 minutos,
+y comprar el token YES o NO correspondiente en Polymarket.
+
+-- Senal base: BB + StochRSI --
+
+Bollinger Bands (20 periodos, 2.25 desviaciones estandar) combinado
+con StochRSI(14,14,3):
+
+  def get_signal(candles):
+      # Usar la penultima vela (la ultima esta incompleta)
+      closes = [c['close'] for c in candles[:-1]]
+
+      upper, mid, lower = calc_bb(closes, period=20, std_mult=2.25)
+      stochrsi_k = calc_stochrsi(closes, period=14, smooth_k=3)
+
+      last_close = closes[-1]
+
+      # Senal UP: precio toca banda inferior + StochRSI oversold
+      if last_close <= lower and stochrsi_k < 20:
+          return 'UP'
+
+      # Senal DOWN: precio toca banda superior + StochRSI overbought
+      if last_close >= upper and stochrsi_k > 80:
+          return 'DOWN'
+
+      return None  # Sin senal
+
+Win Rate de esta senal en 5m: ~71%
+
+-- Mejora con SMA5 --
+
+Anadir filtro de SMA5: la senal solo se ejecuta si el precio esta
+al menos 0.5% por debajo de la SMA5 (en UP) o por encima (en DOWN).
+
+Esto filtra senales falsas en mercados laterales de baja volatilidad.
+Resultado: WR sube a 76.2% con mayor frecuencia de senales validas.
+
+-- Dual Timeframe (maxima conviccion) --
+
+Confirmar la senal en AMBOS timeframes (15m y 5m) al mismo tiempo:
+
+  signal_15m = get_signal(candles_15m)
+  signal_5m  = get_signal(candles_5m)
+
+  if signal_15m == signal_5m and signal_15m is not None:
+      # Senal de alta conviccion
+      execute_trade(signal_15m, kelly_fraction=0.50)
+
+Win Rate de senal dual-TF: 88.9%
+Frecuencia: menos senales, pero cada una tiene mucho mas edge.
+
+-- Filtro ATR (volatilidad) --
+
+ATR (Average True Range) de 14 periodos en velas de 5 minutos.
+
+  if not (80 <= atr_value <= 300):
+      return  # No operar: mercado muy calmado o muy volatil
+
+Mercados muy calmados (ATR<80): el precio no se mueve suficiente
+para que la senal sea predictiva. Mercados muy volatiles (ATR>300):
+el riesgo de reversal es excesivo.
+
+-- VWAP diario como confirmacion --
+
+El VWAP (Volume Weighted Average Price) del dia sirve como filtro
+adicional de tendencia: en senal UP, preferir entrar cuando el precio
+esta por debajo del VWAP (mayor probabilidad de rebote al alza).
+
+========================================================================
+6. GESTION DE CAPITAL: KELLY CRITERION
+========================================================================
+
+-- Que es Kelly Criterion --
+
+Kelly Criterion es la formula matematica que calcula el tamano optimo
+de apuesta para maximizar el crecimiento geometrico del bankroll a
+largo plazo. Fue desarrollada por J.L. Kelly en 1956 para optimizar
+transmisiones de senal, pero aplica perfectamente al trading.
+
+Sin Kelly: apuestas montos arbitrarios y puedes arruinarte incluso
+con edge positivo. Con Kelly: el capital crece al ritmo matematicamente
+optimo dado tu edge real.
+
+-- Formula completa para mercados binarios --
+
+  f* = p_fill * (p_win * B - (1 - p_win) * L) / B
+
+  Donde:
+    f*     = fraccion del bankroll a apostar
+    p_fill = probabilidad de que nuestra orden se ejecute (~0.90 en FOK)
+    p_win  = probabilidad de que el mercado resuelva YES (de datos hist.)
+    B      = ganancia por dolar si gana = (1 - entry_price) / entry_price
+    L      = perdida por dolar si pierde = 1.0
+
+  Ejemplo: entry_price=0.72, p_win=0.827 (del parquet para ese rango)
+    B      = (1 - 0.72) / 0.72 = 0.389
+    f*     = 0.90 * (0.827 * 0.389 - 0.173 * 1.0) / 0.389
+    f*     = 0.90 * (0.3217 - 0.173) / 0.389
+    f*     = 0.90 * 0.1487 / 0.389 = 0.344 = 34.4% del bankroll
+
+ADVERTENCIA CRITICA: El error mas comun y devastador es confundir
+p_fill con p_win. Son cosas completamente distintas:
+
+  p_fill = "hay un 90% de chance de que el CLOB ejecute mi orden"
+  p_win  = "hay un 82% de chance de que el mercado resuelva YES"
+
+Si usas p_fill como p_win, la formula produce el mismo f* para todos
+los trades sin importar el edge real. Esto causo -$2.63 de PnL con
+62.5% de WR en pruebas reales.
+
+-- Calibracion de p_win con datos historicos --
+
+Usando los parquets de Polymarket (100M+ trades), agrupamos por rango
+de precio de entrada y calculamos el win rate historico:
+
+  +----------------------+------------------+-------------------+
+  | Rango de entry_price | p_win historico  | Calidad           |
+  +----------------------+------------------+-------------------+
+  | 0.20 - 0.50          | variable/bajo    | Evitar            |
+  | 0.50 - 0.65          | ~0.70            | Marginal          |
+  | 0.65 - 0.72          | 0.827            | Bueno             |
+  | 0.72 - 0.80          | 0.911            | Excelente         |  <-- mejor
+  | 0.80 - 0.88          | 0.950            | Alta conviccion   |
+  | 0.88 - 0.95          | variable         | Poco margen       |
+  +----------------------+------------------+-------------------+
+
+El rango 0.72-0.80 es el sweet spot: alto win rate Y buen ratio B/L.
+
+-- Kelly fraccionado --
+
+El Kelly completo es matematicamente optimo pero produce drawdowns muy
+grandes que la mayoria de personas no puede tolerar psicologicamente.
+La solucion es Kelly fraccionado:
+
+  f_real = f* * kelly_fraction
+
+  kelly_fraction = 0.25 a 0.50  (recomendado para empezar)
+
+Con fraction=0.25: crecimiento mas lento pero drawdowns manejables.
+Con fraction=0.50: equilibrio razonable para bots automatizados.
+
+Limite absoluto: nunca apostar mas del 6% del bankroll en un solo trade,
+independientemente de lo que diga Kelly.
+
+  size_usdc = min(bankroll * f_real, bankroll * 0.06)
+
+========================================================================
+7. EJECUCION DE ORDENES ON-CHAIN
+========================================================================
+
+-- FOK vs GTC --
+
+  FOK (Fill-Or-Kill): ejecuta completamente al precio pedido o no
+  ejecuta nada. Ideal para copy trading donde preferimos no entrar
+  a no entrar mal. p_fill ~90%.
+
+  GTC (Good-Till-Cancel): la orden queda en el libro esperando que
+  el precio llegue. Util para estrategias de market making o cuando
+  no hay urgencia. Puede ejecutarse horas despues.
+
+Para copy trading y senales tecnicas: usar FOK por defecto.
+
+-- py_clob_client --
+
+  from py_clob_client.client import ClobClient
+  from py_clob_client.clob_types import OrderArgs, OrderType
+
+  client = ClobClient(
+      host="https://clob.polymarket.com",
+      key=os.getenv("CLOB_API_KEY"),
+      chain_id=137  # Polygon mainnet
+  )
+
+  def execute_buy(token_id, entry_price, usdc_amount):
+      # Calcular size desde USDC
+      size = round(usdc_amount / entry_price, 2)
+
+      order = client.create_order(OrderArgs(
+          token_id=token_id,
+          price=entry_price,  # Debe ser multiplo de 0.01 (tick size)
+          size=size,
+          side="BUY"
+      ))
+
+      resp = client.post_order(order, OrderType.FOK)
+      return resp
+
+-- Consideraciones de precio y fees --
+
+  Tick size: 0.01 (el precio debe ser entero en centavos: 0.72, 0.73...)
+  Fee del CLOB: 2% sobre el volumen (taker fee, se descuenta del PnL)
+  Gas en Polygon: ~$0.001 por transaccion (practicamente gratis)
+
+  # Siempre incluir el fee en el calculo de EV:
+  ev_neto = p_win * (1 - entry_price) - (1 - p_win) * entry_price - 0.02 * entry_price
+
+========================================================================
+8. GESTION DE RIESGO Y FILTROS
+========================================================================
+
+-- Hard Reserve --
+
+Nunca deployar mas del 80% del bankroll total. El 20% restante es
+reserva de emergencia que jamas se toca.
+
+  max_deployable = bankroll * 0.80
+
+-- Stop Loss automatico del sistema --
+
+Si el balance cae por debajo de un umbral critico, el bot para todos
+los trades nuevos hasta revision manual:
+
+  if current_balance < bankroll_inicial * 0.70:
+      send_telegram("STOP: balance bajo umbral critico. Bot pausado.")
+      stop_all_trading()
+
+-- Trailing Stop --
+
+Dato critico de los parquets: de 658 tokens YES que cayeron mas de
+$0.30 desde su precio pico, 657 resolvieron NO (99.8%).
+
+Implementacion:
+
+  def check_trailing_stop(position):
+      peak_price = position['peak_price']
+      current_price = get_current_price(position['token_id'])
+
+      if peak_price - current_price > 0.25:
+          sell_position(position)
+          log("Trailing stop ejecutado: caida > 0.25 desde pico")
+
+-- Averaging Down vs Averaging Up --
+
+PROHIBIDO: averaging down. Si compraste YES a 0.75 y el precio cae a
+0.65 y el lider vuelve a entrar, NO copies esa segunda entrada. El
+lider esta promediando hacia abajo, lo cual tiene una correlacion
+Kelly-tamaño de -0.569 cuando se hace mal (señal de que el bot hubiera
+apostado MAS en un trade que se esta deteriorando).
+
+PERMITIDO: averaging up (piramidacion). Si compraste YES a 0.72 y el
+precio sube a 0.77, puedes anadir posicion. El mercado te esta dando
+la razon y aumentas exposure gradualmente.
+
+-- Bracket markets (negRisk) --
+
+Si por error compraste YES y NO en un bracket, cuando el perdedor
+cae a precio 0.20, el EV de venderlo es 6-24x mejor que mantener.
+Implementa esta regla como filtro automatico.
+
+========================================================================
+9. BACKTESTING CON DATOS HISTORICOS
+========================================================================
+
+-- Datos historicos de Polymarket --
+
+Los parquets historicos contienen todos los trades de Polymarket desde
+su inicio. URL base: https://data.polymarket.com/
+
+  import pandas as pd
+
+  df = pd.read_parquet('trades_2024_01.parquet')
+
+  # Columnas principales:
+  # condition_id, token_id, price, size, timestamp, outcome_price
+
+  # outcome_price = 1.0 si el mercado resolvio YES, 0.0 si NO
+
+-- Metricas clave --
+
+  Win Rate   = trades_ganados / total_trades
+  EV/trade   = mean(pnl_por_trade)
+  Sharpe     = mean(pnl) / std(pnl) * sqrt(252)  # anualizado
+  Kelly_corr = correlacion entre kelly_size y pnl_real  # debe ser > 0
+
+-- Out-of-sample validation --
+
+ADVERTENCIA: Nunca calibres p_win con los mismos datos que usas para
+backtest. Divide tus datos:
+
+  - 70% para calibracion (calcular p_win por rango de precio)
+  - 30% para validacion out-of-sample (probar la estrategia)
+
+Si el WR en calibracion es 85% pero en validacion es 60%, tienes
+overfitting. Necesitas mas datos o menos parametros.
+
+-- Lookahead Bias --
+
+El error mas sutil y peligroso en backtesting. Ocurre cuando usas
+datos futuros para calcular senales del pasado.
+
+Solucion: siempre usar .shift(1) en pandas para senales:
+
+  df['signal'] = df['close'].apply(calc_signal)
+  # MAL: df['pnl'] = df['signal'] * df['return']
+  # BIEN: usar la señal del periodo anterior en el periodo actual
+  df['pnl'] = df['signal'].shift(1) * df['return']
+
+Si no usas shift(1), tu backtest reportara WR fantastico y el bot
+real perdera dinero desde el primer dia.
+
+-- Bitstamp para datos BTC historicos --
+
+  import requests
+
+  resp = requests.get(
+      "https://www.bitstamp.net/api/v2/ohlc/btcusd/",
+      params={"step": 900, "limit": 1000}  # 15m, 1000 velas
+  )
+  candles = resp.json()['data']['ohlc']
+
+========================================================================
+10. MONITOREO Y LOGGING
+========================================================================
+
+-- Logging estructurado --
+
+  import logging
+  import json
+
+  logging.basicConfig(
+      filename='logs/bot.log',
+      format='%(asctime)s %(levelname)s %(message)s',
+      level=logging.INFO
+  )
+
+  def log_trade(action, token_id, price, size, kelly_size, pnl=None):
+      entry = {
+          "ts": datetime.utcnow().isoformat(),
+          "action": action,  # "OPEN" o "CLOSE"
+          "token_id": token_id,
+          "price": price,
+          "size": size,
+          "kelly_size": kelly_size,
+          "pnl": pnl
+      }
+      with open('logs/trades.jsonl', 'a') as f:
+          f.write(json.dumps(entry) + '\n')
+
+-- Journal JSONL --
+
+Cada trade abierto y cerrado queda registrado en formato JSONL
+(JSON Lines: un JSON por linea). Esto permite analisis posterior
+con pandas: pd.read_json('trades.jsonl', lines=True)
+
+-- Alertas Telegram --
+
+  import aiohttp
+
+  async def send_telegram(msg):
+      url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+      payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"}
+      async with aiohttp.ClientSession() as s:
+          await s.post(url, json=payload)
+
+Alertas criticas a enviar:
+  - Trade abierto (token, precio, size, estrategia)
+  - Trade cerrado (PnL, WR rolling)
+  - Trailing stop activado
+  - Balance bajo umbral (stop del sistema)
+  - Error de conexion o excepcion no manejada
+
+-- Metricas a monitorear --
+
+  +-------------------------+---------------------------+
+  | Metrica                 | Umbral de alerta          |
+  +-------------------------+---------------------------+
+  | WR rolling (20 trades)  | < 55% -> revisar          |
+  | PnL acumulado           | < -15% bankroll -> parar  |
+  | Kelly-size correlation  | < 0.0 -> bug en sizer     |
+  | Trades por hora         | > 20 -> posible bug       |
+  | Latencia de copia       | > 60s -> revisar WebSocket|
+  +-------------------------+---------------------------+
+
+========================================================================
+11. ERRORES COMUNES Y COMO EVITARLOS
+========================================================================
+
+ERROR 1: Confundir p_fill con p_win en Kelly
+  Sintoma: el bot apuesta igual en todos los trades. Con 62.5% WR
+           el PnL fue -$2.63 (debia ser positivo).
+  Solucion: p_win se calibra con datos historicos por rango de precio.
+            p_fill es la tasa de ejecucion de FOK (~0.90).
+
+ERROR 2: Copiar trades OTM del lider (precio < 0.20)
+  Sintoma: P&L muy negativo aunque el lider sea excelente.
+  Datos: WR=0.6% historico en entries < 0.20.
+  Solucion: filtro duro, nunca copiar si precio < 0.65 (conservador)
+            o < 0.20 (minimo absoluto).
+
+ERROR 3: Averaging down siguiendo al lider
+  Sintoma: el lider vuelve a entrar en el mismo token que ya tenemos
+           y copiamos esa segunda entrada mientras el precio cae.
+  Solucion: si ya tienes posicion en un token y el precio bajo desde
+            tu entrada, NO copies entradas adicionales del lider en ese token.
+
+ERROR 4: No incluir el fee 2% en el calculo de EV
+  Sintoma: el backtest muestra EV positivo pero el bot real pierde.
+  Solucion: siempre restar 2% de fee en todos los calculos de EV y Kelly.
+
+ERROR 5: Lookahead bias en backtesting
+  Sintoma: WR del backtest es 90%+ pero el bot real tiene 55%.
+  Solucion: usar .shift(1) en todas las senales. Validar out-of-sample.
+
+ERROR 6: No actualizar el bankroll en config
+  Sintoma: el bot calcula sizes basados en un bankroll desactualizado.
+  Solucion: leer el balance real del CLOB al inicio de cada sesion.
+            Nunca usar un valor hardcodeado en el config.
+
+ERROR 7: Correlacion de mercados en el mismo partido
+  Sintoma: perdidas correlacionadas en mercados del mismo evento deportivo.
+  Solucion: limitar a 1-2 trades activos por evento/partido simultaneamente.
+
+========================================================================
+12. GLOSARIO
+========================================================================
+
+ATR        Average True Range. Medida de volatilidad basada en el rango
+           real de las velas. Util para filtrar mercados muy calmos o volatiles.
+
+Averaging  Comprar mas tokens del mismo activo cuando el precio baja
+Down       (promediar hacia abajo). Muy peligroso en mercados de prediccion.
+
+Averaging  Comprar mas tokens del mismo activo cuando el precio SUBE
+Up         (piramidacion). Aceptable si el mercado confirma tu posicion.
+
+BB         Bollinger Bands. Bandas de desviacion estandar sobre una media
+           movil. Identifica extremos de precio.
+
+CLOB       Central Limit Order Book. Libro de ordenes centralizado con
+           bids y asks que se cruzan por precio.
+
+CTF        Conditional Token Framework. Contrato de Polymarket en Polygon
+Exchange   que gestiona la emision y resolucion de tokens YES/NO.
+
+EV         Expected Value. Valor esperado de un trade = p_win * ganancia
+           - (1-p_win) * perdida. Debe ser positivo para entrar.
+
+FOK        Fill-Or-Kill. Tipo de orden que se ejecuta completa al precio
+           pedido o no se ejecuta nada.
+
+GTC        Good-Till-Cancel. Orden que queda en el libro hasta ejecutarse
+           o cancelarse manualmente.
+
+HMA        Hull Moving Average. Media movil mas reactiva que EMA/SMA.
+
+Kelly      Fraccion del bankroll que Kelly recomienda apostar.
+Criterion  Maximiza el crecimiento geometrico del capital a largo plazo.
+
+negRisk    Mecanismo de Polymarket para mercados con multiples outcomes
+           excluyentes (ej: elecciones con varios candidatos).
+
+Oracle     Sistema externo que resuelve los mercados de prediccion.
+           Polymarket usa Chainlink (precios de activos) y UMA (otros).
+
+p_fill     Probabilidad de que una orden FOK se ejecute. ~0.90 en CLOB.
+
+p_win      Probabilidad de que el mercado resuelva en el sentido de tu
+           apuesta. Se calibra con datos historicos por rango de precio.
+
+Pyramiding Ver "Averaging Up".
+
+SMA        Simple Moving Average. Media movil simple.
+
+StochRSI   Stochastic RSI. Oscilador que mide si el RSI esta en extremos
+           de sobrecompra (>80) o sobreventa (<20).
+
+Trailing   Stop loss dinamico que se activa cuando el precio cae un
+Stop       umbral desde su valor pico.
+
+VWAP       Volume Weighted Average Price. Precio promedio ponderado por
+           volumen del dia. Referencia de tendencia intradiaria.
+
+WR         Win Rate. Porcentaje de trades que resultan ganadores.
+
+========================================================================
+13. FUENTES Y RECURSOS
+========================================================================
+
+Polymarket:
+  - py_clob_client (cliente oficial Python):
+    https://github.com/Polymarket/py-clob-client
+  - py_clob_client en PyPI:
+    https://pypi.org/project/py-clob-client/
+  - Documentacion oficial de Polymarket:
+    https://docs.polymarket.com/
+  - Gamma API (mercados y precios):
+    https://gamma-api.polymarket.com/markets
+  - Gamma API docs:
+    https://gamma-api.polymarket.com/docs
+
+Datos de precio (cripto):
+  - Binance klines API:
+    https://api.binance.com/api/v3/klines
+  - Bitstamp OHLC API:
+    https://www.bitstamp.net/api/v2/ohlc/btcusd/
+
+Blockchain:
+  - Alchemy (Polygon RPC):
+    https://www.alchemy.com/polygon
+  - Infura (alternativa):
+    https://www.infura.io/
+
+Fundamentos matematicos:
+  - Kelly Criterion original:
+    "A New Interpretation of Information Rate" — J.L. Kelly Jr. (1956)
+    Bell System Technical Journal, Vol. 35, No. 4
+  - Kelly Criterion aplicado a trading:
+    "Fortune's Formula" — William Poundstone (2005)
+
+Nota sobre el contrato CTF Exchange en Polygon:
+  La direccion del contrato CTF Exchange de Polymarket debe verificarse
+  en la documentacion oficial antes de usarla en produccion. No uses
+  ninguna direccion de contrato que no hayas verificado tu mismo en
+  https://docs.polymarket.com/ o en el repositorio oficial de GitHub
+  de Polymarket. Una direccion incorrecta puede resultar en perdida
+  de fondos.
+
+========================================================================
+ADVERTENCIA FINAL
+========================================================================
+
+El trading automatizado conlleva riesgo de perdida total del capital.
+Esta guia es puramente educativa. Los datos historicos de win rate no
+garantizan resultados futuros.
+
+Antes de operar con dinero real:
+  1. Implementa y testea TODO en testnet o con cantidades minimas
+  2. Valida tu backtest out-of-sample
+  3. Verifica que Kelly-size correlation > 0 en tus primeros trades
+  4. Ten un plan de parada si el balance cae > 15%
+
+El mejor bot mal gestionado pierde dinero. El bot mediocre bien
+gestionado puede ser rentable. La gestion de capital es lo primero.
+
+========================================================================
+FIN DE LA GUIA — Version 1.0 — Abril 2026
+========================================================================

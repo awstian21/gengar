@@ -1,0 +1,87 @@
+import asyncio
+import logging
+import time
+from core.models import KillSwitchState
+from core.config import CONFIG
+
+class KillSwitch:
+    def __init__(self):
+        self.state       = KillSwitchState()
+        self._daily_loss = 0.0
+        self._lock       = asyncio.Lock()
+
+    async def check(self, poly_spread: float, gap_pct: float) -> bool:
+        async with self._lock:
+            if self.state.triggered:
+                return True
+
+            # Latencia obtenida del block_monitor (WebSocket real-time)
+            from core.block_monitor import block_monitor
+            polygon_latency_ms = block_monitor.latency_ms
+
+            # Regla 1: nodo Polygon no saludable
+            if not block_monitor.is_healthy:
+                await self._trigger("Polygon nodo no saludable — sin bloques recientes")
+                return True
+
+            # Regla 2: latencia de bloque alta
+            if polygon_latency_ms > 2000:
+                await self._trigger(f"Polygon latency {polygon_latency_ms:.0f}ms > 2000ms")
+                return True
+
+            # Regla 3: spread >= gap (no hay edge real)
+            if gap_pct > 0 and poly_spread >= gap_pct:
+                await self._trigger(f"Spread {poly_spread:.4f} >= Gap {gap_pct:.4f}")
+                return True
+
+            # Regla 4: pérdida diaria excedida
+            if self._daily_loss >= CONFIG.max_daily_loss_usdc:
+                await self._trigger(f"Daily loss ${self._daily_loss:.2f} >= limite ${CONFIG.max_daily_loss_usdc}")
+                return True
+
+            return False
+
+    async def _trigger(self, reason: str):
+        self.state = KillSwitchState(
+            triggered=True, reason=reason, triggered_at=time.time()
+        )
+        logging.critical(f"[KILL SWITCH] {reason}")
+        # publicar al bus de eventos
+        try:
+            from core.event_bus import bus
+            await bus.publish("KILL_SWITCH", {"reason": reason})
+        except Exception:
+            pass
+
+    async def record_loss(self, loss_usdc: float):
+        async with self._lock:
+            if loss_usdc > 0:
+                self._daily_loss += loss_usdc
+
+    def reset_daily(self):
+        self._daily_loss = 0.0
+        if "Daily loss" in self.state.reason:
+            self.state = KillSwitchState()
+
+
+class RiskManager:
+    @staticmethod
+    def kelly_size(p: float, m: float, bankroll: float,
+                   kelly_fraction: float = None,
+                   max_pct: float = 0.04) -> float:
+        kf = kelly_fraction or CONFIG.kelly_fraction
+        if p <= m:
+            return 0.0
+        f_full = (p - m) / (1 - m)
+        f_frac = f_full * kf
+        return min(f_frac * bankroll, bankroll * max_pct)
+
+    @staticmethod
+    def validate(edge: float, liquidity: float,
+                 position_sz: float, p_true: float) -> bool:
+        return all([
+            edge > 0.02,
+            liquidity > 500,
+            position_sz >= 0.50,
+            p_true < 0.98,
+        ])

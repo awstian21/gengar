@@ -1,0 +1,402 @@
+================================================================================
+GENGAR OS — GAMIFICATION SYSTEM: INTEGRATION GUIDE FOR CLAUDE CODE
+================================================================================
+Versión 1.0 | Abril 2026
+Depende de: GENGAR_OS_Engineering_Brief.txt (el sistema base de telemetría)
+================================================================================
+
+RESUMEN DE ARCHIVOS GENERADOS
+------------------------------
+lib/useGamification.tsx          → Context + Hook + WebSocket bridge
+components/KillstreakToast.tsx   → Toasts Framer Motion + PersonaSelector
+components/TrophyRoom.tsx        → Achievement Bento Grid + Modal + Stats
+components/ShareEngine.tsx       → OG share button + Provider wrapper
+app/api/og/route.tsx             → Vercel OG image generation (Edge Runtime)
+
+================================================================================
+PASO 1 — INSTALAR DEPENDENCIAS NUEVAS
+================================================================================
+
+npm install @vercel/og
+
+# @vercel/og ya viene incluido en Vercel deployments
+# Para desarrollo local necesitas la versión standalone
+
+================================================================================
+PASO 2 — WRAPPEAR EL ROOT LAYOUT
+================================================================================
+
+// app/layout.tsx  — REEMPLAZAR el body con:
+
+import { GENGARGamificationProvider } from '@/components/ShareEngine';
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" className="dark">
+      <body className="bg-[#0D0D12] text-[#E2E8F0] h-screen overflow-hidden">
+        <GENGARGamificationProvider>
+          {children}
+        </GENGARGamificationProvider>
+      </body>
+    </html>
+  );
+}
+
+// GENGARGamificationProvider internamente:
+// 1. Inicializa GamificationProvider (Context + localStorage)
+// 2. Arranca useGamificationBridge() (WebSocket → gamification events)
+// 3. Monta KillstreakToastContainer (toasts Framer Motion)
+// 4. Monta AchievementWatcher (toast cuando se desbloquea achievement)
+
+================================================================================
+PASO 3 — AÑADIR EL TROPHY ROOM AL LAYOUT
+================================================================================
+
+// Opción A: Panel dedicado en el Radar Grid (recomendado)
+// En components/RadarGrid.tsx, añadir una sección:
+
+import { TrophyRoom } from '@/components/TrophyRoom';
+import { useState } from 'react';
+
+export function RadarGrid() {
+  const [showTrophies, setShowTrophies] = useState(false);
+  
+  return (
+    <div className="w-72 flex flex-col gap-2 p-2 border-l border-[#1E1E2E]">
+      {/* Toggle button */}
+      <button
+        onClick={() => setShowTrophies(!showTrophies)}
+        className="text-[10px] font-mono text-[#6B7280] hover:text-[#7852FF] transition-colors px-2"
+      >
+        {showTrophies ? '← Back to Radar' : '🏆 Trophy Room'}
+      </button>
+      
+      {showTrophies ? (
+        <TrophyRoom />
+      ) : (
+        <>
+          {/* ... existing radar components ... */}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Opción B: Ruta dedicada /trophies
+// Crear app/trophies/page.tsx con:
+import { TrophyRoom } from '@/components/TrophyRoom';
+export default function TrophiesPage() {
+  return <div className="h-screen p-4"><TrophyRoom /></div>;
+}
+
+================================================================================
+PASO 4 — AÑADIR PERSONA SELECTOR AL SIDEBAR
+================================================================================
+
+// En components/LeftSidebar.tsx:
+
+import { PersonaSelector } from '@/components/KillstreakToast';
+import { StreakWidget } from '@/components/ShareEngine';
+
+export function LeftSidebar() {
+  return (
+    <div className="w-48 flex flex-col gap-4 p-3 border-r border-[#1E1E2E]">
+      {/* Streak widget */}
+      <StreakWidget />
+      
+      {/* Existing module status items... */}
+      
+      {/* Persona selector at bottom */}
+      <div className="mt-auto">
+        <PersonaSelector />
+      </div>
+    </div>
+  );
+}
+
+================================================================================
+PASO 5 — AÑADIR SHARE BUTTON EN EL TERMINAL LOG
+================================================================================
+
+// En components/TerminalLog.tsx, modificar el log entry para [WIN]:
+
+import { TradeShareButton } from '@/components/ShareEngine';
+
+// Dentro del map de logs:
+{log.action_type === '[WIN]' && log.pnl_usdc && (
+  <TradeShareButton
+    marketName={log.market_name ?? log.market_id ?? 'Unknown'}
+    profitUsdc={log.pnl_usdc}
+    evValue={log.ev_value ?? 0}
+    kellyFraction={log.kelly_fraction ?? 0}
+    compact={true}
+  />
+)}
+
+================================================================================
+PASO 6 — INTEGRATION CON EL PYTHON ENGINE
+================================================================================
+
+# El Python engine debe enriquecer los payloads [WIN] y [LOSS] con campos extra.
+# Actualizar el schema ExecutionLog en telemetry_schemas.py:
+
+class ExecutionLog(BaseModel):
+    type: Literal["execution_log"] = "execution_log"
+    timestamp: float
+    action_type: str  # [WIN] [LOSS] [KELLY_BET] etc.
+    message: str
+    pnl_usdc: float | None = None
+    market_id: str | None = None
+    severity: Literal["info", "success", "warning", "error"] = "info"
+    
+    # ── NUEVOS CAMPOS para gamification ──
+    market_name: str | None = None           # descripción legible del mercado
+    yes_price_at_peak: float | None = None   # precio máximo alcanzado durante vida de la posición
+    position_min_price: float | None = None  # precio mínimo (para Diamond Hands)
+    is_negrisk: bool = False                 # fue una operación de negRisk arb
+    is_oracle_sniper: bool = False           # fue un oracle timing trade
+    was_manual: bool = False                 # hubo intervención manual
+    bet_size_usdc: float | None = None       # tamaño de la apuesta (para Volume Lord)
+    ev_value: float | None = None            # EV calculado en el momento
+    kelly_fraction: float | None = None      # Kelly fraction usado
+
+# En el engine Python, al ejecutar un trade:
+async def on_win(redis, market, result):
+    await broadcast_telemetry(redis, "execution_log", {
+        "action_type": "[WIN]",
+        "message": f"✓ {market.description[:60]}: +${result.pnl:.2f}",
+        "pnl_usdc": result.pnl,
+        "market_id": market.id,
+        "market_name": market.description,
+        "severity": "success",
+        
+        # Gamification fields:
+        "yes_price_at_peak": market.price_history.max(),
+        "position_min_price": market.price_history.min(),
+        "is_negrisk": market.is_negrisk,
+        "is_oracle_sniper": result.was_oracle_sniper,
+        "was_manual": False,
+        "bet_size_usdc": result.bet_size,
+        "ev_value": result.ev_at_entry,
+        "kelly_fraction": result.kelly_fraction,
+    })
+
+================================================================================
+PASO 7 — VARIABLES DE ENTORNO
+================================================================================
+
+# .env.local (frontend)
+NEXT_PUBLIC_GENGAR_WS_URL=ws://localhost:8000/ws/stream
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+
+# Para producción:
+NEXT_PUBLIC_APP_URL=https://gengar-os.your-domain.com
+
+# La URL base es necesaria para generar los OG image URLs absolutos.
+# En ShareEngine.tsx, window.location.origin lo maneja automáticamente.
+
+================================================================================
+PASO 8 — TEST MANUAL DE CADA FEATURE
+================================================================================
+
+# Test 1: Killstreak Toast
+# En la consola del browser (DevTools):
+
+// Simular una serie de wins:
+const { onWin } = window.__GENGAR_STORE__;  // si lo expones en desarrollo
+// O mejor: crear un componente DevPanel en modo development
+
+// Forma más fácil — componente de test (solo en desarrollo):
+// components/GamificationDevPanel.tsx
+
+'use client';
+import { useGamification } from '@/lib/useGamification';
+
+export function GamificationDevPanel() {
+  if (process.env.NODE_ENV !== 'development') return null;
+  const { onWin, onLoss, onVolume } = useGamification();
+  
+  return (
+    <div className="fixed bottom-4 left-4 z-50 flex flex-col gap-1">
+      <button onClick={() => onWin({ pnl: 2.50, marketId: 'test-market', marketName: 'Will BTC be above $70K this week?', yesPriceAtPeak: 0.85 })}
+        className="px-3 py-1 bg-[#00FF41] text-black text-xs font-mono rounded">
+        Sim WIN (+$2.50)
+      </button>
+      <button onClick={() => onWin({ pnl: 5.00, marketId: 'test2', marketName: 'BTC above $75K by month end?', yesPriceAtPeak: 0.92 })}
+        className="px-3 py-1 bg-[#00FF41] text-black text-xs font-mono rounded">
+        Sim WIN (streak)
+      </button>
+      <button onClick={() => onLoss({ pnl: -1.20, marketId: 'test3' })}
+        className="px-3 py-1 bg-[#FF2A55] text-white text-xs font-mono rounded">
+        Sim LOSS
+      </button>
+      <button onClick={() => onVolume(250)}
+        className="px-3 py-1 bg-[#7852FF] text-white text-xs font-mono rounded">
+        Sim Volume +$250
+      </button>
+    </div>
+  );
+}
+
+# Test 2: OG Image
+# Abrir en el browser:
+# http://localhost:3000/api/og?type=trade&market=Will%20BTC%20be%20above%20%2470K%3F&profit=15.50&ev=0.08&kelly=0.10&streak=DOUBLE%20KILL&ts=1744000000000
+
+# Debería renderizar una imagen 1200x630px con el trade receipt.
+
+# Test 3: Achievement OG Image
+# http://localhost:3000/api/og?type=achievement&title=Diamond%20Hands&description=Hold%20to%20resolution%20despite%20drop%20below%200.30&icon=💎&rarity=rare&ts=1744000000000
+
+================================================================================
+ARQUITECTURA DE DATOS — LOCALSTORAGE
+================================================================================
+
+KEYS usadas (no colisionar con otros sistemas):
+  gengar_achievements_v1  → JSON array de Achievement[]
+  gengar_streak_v1        → (reservado para futura persistencia)
+  gengar_persona_v1       → PersonaId ('esports' | 'wallstreet' | 'stoic')
+  gengar_stats_v1         → PersistentStats object
+
+ESTRUCTURA PersistentStats:
+  {
+    totalVolume: number,       // acumulado de bet_size_usdc de todos los trades
+    totalWins: number,         // contador de [WIN]
+    totalLosses: number,       // contador de [LOSS]
+    currentWinStreak: number,  // racha actual (se resetea con [LOSS])
+    currentLossStreak: number, // racha de pérdidas (para Kelly Survivor)
+    bestWinStreak: number,     // histórico máximo
+  }
+
+MANEJO DE VERSIONES:
+  El sufijo _v1 en los keys permite migraciones seguras.
+  Si se cambia el schema, incrementar a _v2 y migrar en el useEffect de mounting.
+
+================================================================================
+RARITY SYSTEM — CRITERIOS DE DISEÑO
+================================================================================
+
+common    → Logros de "primer uso" (First Print). El 90% de los usuarios los consigue.
+rare      → Requiere consistencia o conocimiento del sistema (Diamond Hands, negRisk Hunter).
+epic      → Requiere skill cuantitativo real (Kelly Survivor, The 96% Edge).
+legendary → Rarísimos, de alto rendimiento sostenido (Volume Lord, Godlike, Oracle Sniper).
+
+Los colores en la UI refuerzan la rareza:
+  common    → gris neutro (#374151)
+  rare      → azul institucional (#2563EB)  
+  epic      → Gengar Purple (#7852FF)
+  legendary → Matrix Amber (#FFB800) — deliberadamente diferente al Matrix Green
+
+================================================================================
+OG IMAGE API — PARÁMETROS COMPLETOS
+================================================================================
+
+TRADE RECEIPT (/api/og):
+  type=trade          (default, opcional)
+  market=<string>     URL encoded, nombre del mercado
+  profit=<float>      P&L en USDC (positivo o negativo)
+  ev=<float>          EV por dólar (0.08 = 8 cents por dolar)
+  kelly=<float>       Kelly fraction usado (0.10 = 10%)
+  streak=<string>     URL encoded, label de la racha (ej: "DOUBLE KILL")
+  ts=<int>            Unix timestamp en ms
+
+ACHIEVEMENT (/api/og?type=achievement):
+  type=achievement    (obligatorio)
+  title=<string>      URL encoded
+  description=<string> URL encoded
+  icon=<string>       Emoji (ej: 💎)
+  rarity=<string>     common | rare | epic | legendary
+  ts=<int>            Unix timestamp en ms
+
+TAMAÑOS DE OUTPUT:
+  Trade Receipt:  1200×630px (Twitter/X standard OG)
+  Achievement:    800×418px  (más cuadrado, buen aspect ratio para card)
+
+CACHE:
+  Trade receipts: 1 hora (cambian según el trade)
+  Achievements:   24 horas (son estáticos una vez generados)
+
+================================================================================
+PERSONAS — EXPANSIÓN FUTURA (PLACEHOLDER)
+================================================================================
+
+Persona B (wallstreet) y C (stoic) están implementadas en el código.
+Para activarlas como opciones visibles en el PersonaSelector,
+simplemente ya están disponibles — solo cambiar el estado inicial en:
+
+// lib/useGamification.tsx, línea: useState<PersonaId>('esports')
+// Cambiar a 'wallstreet' o 'stoic' para testing.
+
+Para añadir más personas en el futuro:
+1. Añadir el ID al tipo PersonaId
+2. Añadir la tabla de anuncios NEWPERSONA_ANNOUNCEMENTS
+3. Añadir el estilo en PERSONA_STYLES (KillstreakToast.tsx)
+4. Añadir la opción en PersonaSelector options array
+
+================================================================================
+CHECKLIST DE IMPLEMENTACIÓN
+================================================================================
+
+FASE 1 — Setup:
+  [ ] npm install @vercel/og
+  [ ] Crear lib/useGamification.tsx (copiado del código generado)
+  [ ] Crear app/api/og/route.tsx (copiado del código generado)
+
+FASE 2 — Componentes:
+  [ ] Crear components/KillstreakToast.tsx
+  [ ] Crear components/TrophyRoom.tsx
+  [ ] Crear components/ShareEngine.tsx
+
+FASE 3 — Integración:
+  [ ] Wrappear root layout con GENGARGamificationProvider
+  [ ] Añadir PersonaSelector al LeftSidebar
+  [ ] Añadir TrophyRoom al RadarGrid (o ruta dedicada)
+  [ ] Añadir TradeShareButton en TerminalLog para entries [WIN]
+  [ ] Añadir StreakWidget en TopBar o LeftSidebar
+
+FASE 4 — Backend:
+  [ ] Actualizar ExecutionLog schema en telemetry_schemas.py
+  [ ] Enriquecer payloads [WIN]/[LOSS] con campos de gamification
+  [ ] Añadir yes_price_at_peak tracking en posiciones abiertas
+  [ ] Añadir position_min_price tracking (Diamond Hands)
+  [ ] Flag is_oracle_sniper en oracle timing trades (cuando |chainlink_lag| > 50)
+
+FASE 5 — Test:
+  [ ] Añadir GamificationDevPanel en desarrollo
+  [ ] Test toast con simulación de wins
+  [ ] Test achievement unlock (First Print, Diamond Hands)
+  [ ] Test OG image en /api/og con parámetros de ejemplo
+  [ ] Test share button → abre Twitter con imagen correcta
+  [ ] Verificar localStorage persiste entre reloads
+  [ ] Verificar que el WebSocket bridge conecta correctamente
+
+================================================================================
+NOTAS PARA CLAUDE CODE
+================================================================================
+
+1. El GENGARGamificationProvider REEMPLAZA al simple GENGARProvider anterior.
+   No usar ambos — GENGARGamificationProvider ya incluye el WebSocket bridge.
+
+2. Los toasts de killstreak aparecen en top-right (z-index 9999).
+   Los toasts de achievement aparecen en top-center.
+   No hay conflicto porque usan posicionamientos diferentes.
+
+3. El PersonaSelector usa localStorage para persistir la selección.
+   El usuario puede cambiar el persona en cualquier momento sin perder estado.
+
+4. La animación "god tier" (6+ streak) requiere un Framer Motion animate loop.
+   No afecta el rendimiento porque solo existe cuando hay un toast activo.
+
+5. El OG route usa Edge Runtime — no puede usar Node.js APIs (no fs, no path).
+   La fuente se carga via fetch desde Google Fonts en cada request (se cachea en Vercel).
+
+6. Para testing local de OG images sin Vercel: la ruta funciona en desarrollo normal,
+   pero algunas fuentes pueden no cargar si Google Fonts está bloqueado.
+   En ese caso, el fallback es la imagen púrpura con "👻 GENGAR OS".
+
+7. El campo position_min_price debe ser trackeado en el Python engine:
+   Durante la vida de una posición, guardar el precio mínimo del Yes token.
+   Esto es necesario para el achievement Diamond Hands.
+
+================================================================================
+FIN DEL DOCUMENTO
+================================================================================

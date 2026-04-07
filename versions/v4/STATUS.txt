@@ -1,0 +1,56 @@
+================================================================================
+POLYBOT — VERSION 4 (v4)
+Fecha snapshot: 2026-04-05
+Estado: APLICADA A PRODUCCION
+================================================================================
+
+## CAMBIOS RESPECTO A v3
+
+### 1. elite_copy_trader.py — Alinear _MAX_OPEN_PER_TYPE
+  Antes:  _MAX_OPEN_PER_TYPE = 1  (bloqueaba elite tras 1 posicion sports)
+  Despues: _MAX_OPEN_PER_TYPE = 3  (alineado con copy_trader CAPITAL_RULES)
+  Impacto: TG_STATE compartido funciona coherentemente entre ambos modulos.
+           Elite ya no se auto-bloquea prematuramente.
+
+### 2. copy_trader.py — PNR Criterio C (liquidez)
+  Activacion: price < 0.25 Y residual_usdc >= $0.50 Y bid_size_usd < $50
+  Logica: si el mejor bid del CLOB tiene < $50 de profundidad en zona distress
+          (<$0.25), no hay compradores reales. Recovery = ~0%. Vender captura
+          20-25% del capital antes de ir a cero.
+  Implementacion: inline en _scan_wallet_positions() tras _check_pnr().
+                  Fetch async del order book solo cuando price < 0.25.
+  Jerarquia PNR completa:
+    Criterio B (price < 0.15)          → venta inmediata
+    Criterio A (velocity Δ3min < -0.22) → caida rapida detectada
+    Criterio C (bid_size < $50)         → mercado sin compradores (nuevo v4)
+
+### 3. copy_trader.py — ROCE/hora take-profit
+  Activacion: price >= 0.98 Y NOT redeemable Y horas_restantes >= 18
+  Logica (analisis quant v3):
+    ROCE/hora cierre @ $0.98 con 18h restantes = +13.73%/h
+    ROCE/hora hold-to-expiry con 18h restantes = +2.29%/h
+    Cerrar anticipado libera capital para ~2.7 trades adicionales.
+    Excepcion: si redeemable=True, el mercado ya resolvio -> dejar fluir normal.
+  Implementacion: dentro de `if not CONFIG.dry_run:` (bloque price>=0.95),
+                  antes de condiciones de redencion. Usa _sell_position_clob()
+                  y _fetch_market_info() (cacheado 5 min).
+
+## ARCHIVOS MODIFICADOS EN v4
+  - engine/modules/copy_trader.py       : PNR Criterio C + ROCE take-profit
+  - engine/modules/elite_copy_trader.py : _MAX_OPEN_PER_TYPE 1→3
+
+## ARCHIVOS SIN CAMBIOS (copiados de v3)
+  - main.py, trade_journal.py, chain_watcher.py, gas_oracle.py
+  - kelly_engine.py, tg_commands.py, block_monitor.py, config.py
+
+## METRICAS v3 AL MOMENTO DE SNAPSHOT v4
+  - Trades unicos: 13
+  - Win Rate: 66.7% (8W / 4L) — posicion abierta AC Sparta Praha en curso
+  - P&L neto: ~+$6.40
+  - Balance: ~$84 USDC
+
+## PROXIMAS MEJORAS PARA v5
+  - Bracket rebalanceo: A > 0.80 y B < 0.30 → cerrar B
+  - BracketSniper Fase 2: cuando ≥20 bursts validados
+  - LatencyArb: reactivar cuando sigma BTC > 0.003
+================================================================================

@@ -1,0 +1,1542 @@
+"""
+Copy Trader — monitorea wallets líderes y replica sus trades BTC Up/Down.
+
+Mejoras cuantitativas v2:
+  - Sizing por Criterio de Kelly con Capital Lock-up Penalty (k dinámico)
+  - p_fill estimado desde profundidad del order book + latencia RPC
+  - Validación de edge neto tras deducir gas de Polygon
+  - Detección de arbitraje de suma-cero (YES + NO < $1.00)
+  - Fetch de fecha de expiración del mercado para penalizar lock-up
+
+Fórmula de sizing:
+    f* = (p_fill · B - (1 - p_fill) · L) / B
+    size_usdc = f* · k(days_to_expiry) · bankroll
+
+Gestión de riesgo:
+  - MAX_TRADE_USDC como hard cap sobre Kelly
+  - MAX_OPEN_USDC como límite de exposición simultánea
+  - Gas check: si gas > edge neto → abort
+  - Nunca copiar trades que ya resolvieron (price >= 0.95)
+"""
+
+import asyncio
+import json
+import logging
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from engine.modules.trade_journal import TradeJournal, JournalEntry, classify_market
+
+import aiohttp
+from eth_account import Account
+from web3 import Web3
+from py_clob_client.client import ClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType
+
+from core.config import CONFIG
+from core.event_bus import bus
+
+# ── Telegram directo (sin Redis) ──────────────────────────────────────────────
+async def _tg(msg: str) -> None:
+    """Envía notificación a Telegram directo vía HTTP. Fire-and-forget."""
+    if not CONFIG.telegram_token or not CONFIG.telegram_chat_id:
+        return
+    url = f"https://api.telegram.org/bot{CONFIG.telegram_token}/sendMessage"
+    try:
+        async with aiohttp.ClientSession() as s:
+            await s.post(
+                url,
+                json={"chat_id": CONFIG.telegram_chat_id, "text": msg},
+                timeout=aiohttp.ClientTimeout(total=5),
+            )
+    except Exception:
+        pass
+from engine.modules.risk_manager import KillSwitch
+from engine.modules.kelly_engine import (
+    KellyParams, compute_kelly, estimate_p_fill, evaluate_arb,
+    get_bayesian_p_win,  # QUANT_UPGRADE v1
+)
+from engine.modules.gas_oracle import GasOracle
+from engine.modules.chain_watcher import ChainWatcher
+from engine.modules.tg_commands import TG_STATE, record_win, record_loss
+
+# ── Contratos Polymarket en Polygon ───────────────────────────────────────────
+_CTF_ADDR        = Web3.to_checksum_address("0x4D97DCd97eC945f40cF65F87097ACe5EA0476045")
+_COLLATERAL      = Web3.to_checksum_address("0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174")
+_NEG_RISK_ADDR   = Web3.to_checksum_address("0xd91E80cF2E7be2e162c6513ceD06f1dD0dA35296")
+_NEG_RISK_ABI    = [
+    {
+        "name": "redeemPositions", "type": "function",
+        "inputs": [
+            {"name": "_conditionId", "type": "bytes32"},
+            {"name": "_amounts",     "type": "uint256[]"},
+        ],
+        "outputs": [], "stateMutability": "nonpayable",
+    },
+    {
+        "name": "balanceOf", "type": "function",
+        "inputs": [
+            {"name": "_owner", "type": "address"},
+            {"name": "_id",    "type": "uint256"},
+        ],
+        "outputs": [{"name": "", "type": "uint256"}],
+        "stateMutability": "view",
+    },
+]
+_CTF_ABI    = [
+    {
+        "name": "redeemPositions", "type": "function",
+        "inputs": [
+            {"name": "collateralToken",    "type": "address"},
+            {"name": "parentCollectionId", "type": "bytes32"},
+            {"name": "conditionId",        "type": "bytes32"},
+            {"name": "indexSets",          "type": "uint256[]"},
+        ],
+        "outputs": [], "stateMutability": "nonpayable",
+    },
+    {
+        "name": "mergePositions", "type": "function",
+        "inputs": [
+            {"name": "collateralToken",    "type": "address"},
+            {"name": "parentCollectionId", "type": "bytes32"},
+            {"name": "conditionId",        "type": "bytes32"},
+            {"name": "partition",          "type": "uint256[]"},
+            {"name": "amount",             "type": "uint256"},
+        ],
+        "outputs": [], "stateMutability": "nonpayable",
+    },
+    {
+        "name": "payoutDenominator", "type": "function",
+        "inputs": [{"name": "conditionId", "type": "bytes32"}],
+        "outputs": [{"type": "uint256"}], "stateMutability": "view",
+    },
+    {
+        "name": "isApprovedForAll", "type": "function",
+        "inputs": [{"name": "account", "type": "address"}, {"name": "operator", "type": "address"}],
+        "outputs": [{"type": "bool"}], "stateMutability": "view",
+    },
+    {
+        "name": "setApprovalForAll", "type": "function",
+        "inputs": [{"name": "operator", "type": "address"}, {"name": "approved", "type": "bool"}],
+        "outputs": [], "stateMutability": "nonpayable",
+    },
+]
+
+WALLET = Account.from_key(CONFIG.poly_private_key).address
+
+# ── Wallets líderes ───────────────────────────────────────────────────────────
+LEADERS = [
+    {
+        "name":        "bonereader",
+        "wallet":      "0xd84c2b6d65dc596f49c7b6aadd6d74ca91e407b9",
+        "only_asset":  None,        # todos: BTC, ETH, SOL, DOGE, XRP, etc.
+        "max_age_s":   45,          # mercados 5-min: solo trades < 45s de antiguedad
+        "max_slippage": 0.35,       # 35% — precio se mueve rápido en cripto
+        "budget_override": 15.0,
+    },
+    {
+        "name":        "wallet2",
+        "wallet":      "0xfe787d2da716d60e8acff57fb87eb13cd4d10319",
+        "only_asset":  None,
+        "max_age_s":   480,
+        "max_slippage": 0.20,
+        "budget_override": 15.0,
+    },
+    {
+        "name":        "newleader",
+        "wallet":      "0x594edb9112f526fa6a80b8f858a6379c8a2c1c11",
+        "only_asset":  None,
+        "max_age_s":   480,
+        "max_slippage": 0.25,
+        "budget_override": 10.0,
+    },
+    {
+        "name":        "swisstony",   # 90% win rate | $5.7M PNL | entra 0.13-0.30
+        "wallet":      "0x204f72f35326db932158cba6adff0b9a1da95e14",
+        "only_asset":  None,
+        "max_age_s":   600,           # deportes/futures — hasta 10 min
+        "max_slippage": 0.20,
+        "budget_override": 15.0,
+    },
+    {
+        "name":        "rank450",     # WR=95.8% | $34K PNL | NBA/NHL/MLB O/U + spreads + esports
+        "wallet":      "0x50e9c0d387c3889eb457d0d0071fcd258e055efe",
+        "only_asset":  None,
+        "max_age_s":   3600,          # sports/esports — señales válidas hasta 1h después
+        "max_slippage": 0.15,
+        "budget_override": 12.0,
+    },
+    {
+        "name":        "rank435",     # WR=97.6% | $32K PNL | EU lower leagues (Ligue2, SerieB, Eredivisie, Scottish) + spreads
+        "wallet":      "0xe6a3e2f9af2bc666692a6da98009659ad8aa04be",
+        "only_asset":  None,
+        "max_age_s":   3600,          # sports — señales válidas hasta 1h
+        "max_slippage": 0.15,
+        "budget_override": 15.0,
+    },
+]
+
+# ── Plan de capital ────────────────────────────────────────────────────────────
+#
+#  Estructura:
+#   - $20 base por líder (ambos activos)
+#   - Resto ON HOLD hasta alcanzar cada hito
+#   - Cada hito desbloquea $20 extra al líder con mejor P&L
+#   - Reserva mínima: max(30% del balance, floor por hito)
+#
+CAPITAL_PLAN = {
+    "base_budget": 10,
+    "unlock_per_milestone":  10.0,
+    "milestones":            [100, 200, 300, 400, 500, 1000, 10000],
+    "reserve_pct":           0.20,    # 20% hard reserve — nunca se deploya
+    "reserve_floors":        [],      # floors activos solo al alcanzar hitos
+}
+
+# ── Reglas de protección de capital ───────────────────────────────────────────
+CAPITAL_RULES = {
+    "hard_reserve_pct":   0.20,   # 20% del bankroll bloqueado siempre
+    "max_deployed_pct":   0.80,   # max 80% en juego simultáneamente
+    "per_trade_max_pct":  0.04,   # max 4% por trade individual (~$2.57 sobre $64)
+    "stop_loss_balance":  40.0,   # detener todo si balance < $40 (preservar capital)
+    "max_open_positions": 5,      # máximo 3 posiciones simultáneas (concentrado)
+    "max_per_type":       1,      # max 1 posición del mismo tipo de mercado
+    "drawdown_pause":     0.15,   # pausa si P&L sesión < -15% del balance
+}
+
+# ── Parámetros de riesgo ──────────────────────────────────────────────────────
+RISK = {
+    "max_trade_usdc":      1.92,      # 4% de $64 — hard cap sobre Kelly por trade
+    "min_price":           0.40,      # backtest: <0.40 tiene WR 0.6% (destruye P&L)
+    "max_price":           0.88,
+    "max_slippage":        0.25,
+    "min_size":            5.0,
+    "poll_s":              3,
+    "data_api":            "https://data-api.polymarket.com",
+    "gamma_api":           "https://gamma-api.polymarket.com",
+    "monitor_interval_s":  30,
+    # Kelly
+    "kelly_max_fraction":  0.04,      # alineado con per_trade_max_pct
+    "stop_loss_fraction":  0.50,
+}
+
+# ── Fee-aware EV filter ────────────────────────────────────────────────────────
+# Polymarket taker fee: 2% on all CLOB buy trades
+# Formula: EV = size * (p_win / price - (1 + TAKER_FEE_RATE)) - gas
+# Break-even WR at price=0.50: ~53%  |  at price=0.65: ~68%
+TAKER_FEE_RATE = 0.02   # Polymarket charges 2% on fills
+MIN_EV_USDC    = 0.15   # reject trade if net EV after fees+gas < $0.15
+
+
+class CopyTrader:
+    name = "copy_trader"
+
+    def __init__(self, client: ClobClient, bankroll: float, kill_switch: KillSwitch):
+        self.client   = client
+        self.bankroll = bankroll
+        self.ks       = kill_switch
+
+        # Gas Oracle (lazy)
+        self._w3: Optional[Web3] = None
+        self._gas_oracle: Optional[GasOracle] = None
+
+        # Capital tracking
+        self._spent:          dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
+        self._pnl_by_leader:  dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
+        self._trade_leader:   dict[str, str]   = {}   # token_id → leader name
+        self._milestones_hit: int              = 0
+        self._open_usdc:      float            = 0.0
+        self._pnl_session:    float            = 0.0
+
+        self._session:        Optional[aiohttp.ClientSession] = None
+        self._seen_trades:    set[str] = set()
+        self._seen_tokens:    set[str] = set()
+        self._monitor_closed: set[str] = self._load_monitor_closed()
+        # Tokens ya comprados por leader — evita entrar al mismo mercado 2 veces
+        self._leader_tokens:  dict[str, set[str]] = {L["name"]: set() for L in LEADERS}
+
+        # Caché de info de mercados
+        self._market_cache:    dict[str, dict] = {}
+        self._market_cache_ts: float           = 0.0
+
+        # Journal de aprendizaje
+        self._journal = TradeJournal()
+
+    # ── Capital management ────────────────────────────────────────────────────
+
+    def _total_balance(self) -> float:
+        return self.bankroll + self._pnl_session
+
+    def _reserve_floor(self, balance: float) -> float:
+        for threshold, floor in CAPITAL_PLAN["reserve_floors"]:
+            if balance >= threshold:
+                return floor
+        return 0.0
+
+    def _reserve(self, balance: float) -> float:
+        return max(balance * CAPITAL_PLAN["reserve_pct"],
+                   self._reserve_floor(balance))
+
+    def _deployable(self) -> float:
+        bal = self._total_balance()
+        return max(0.0, bal - self._reserve(bal))
+
+    def _best_leader(self) -> Optional[str]:
+        if not any(v != 0 for v in self._pnl_by_leader.values()):
+            return None
+        return max(self._pnl_by_leader, key=lambda k: self._pnl_by_leader[k])
+
+    def _effective_budget(self, leader: dict) -> float:
+        """Budget total ajustado por win rate rolling del journal."""
+        if "budget_override" in leader:
+            base = leader["budget_override"]
+        else:
+            base  = CAPITAL_PLAN["base_budget"]
+            bonus = 0.0
+            if self._milestones_hit > 0 and leader["name"] == self._best_leader():
+                bonus = self._milestones_hit * CAPITAL_PLAN["unlock_per_milestone"]
+            base = base + bonus
+
+        # Multiplicador dinámico basado en win rate (backtest: WR 65.7% mid-range)
+        mult = self._journal.budget_multiplier(leader["name"])
+        if mult != 1.0:
+            logging.debug(
+                f"[JOURNAL] {leader['name']} budget x{mult:.1f} "
+                f"(WR={self._journal.win_rate(leader['name']):.0%})"
+            )
+        raw = base * mult
+        return min(raw, self._deployable())
+
+    def _check_milestones(self):
+        bal = self._total_balance()
+        new_hits = sum(1 for m in CAPITAL_PLAN["milestones"] if bal >= m)
+        if new_hits > self._milestones_hit:
+            best = self._best_leader()
+            for m in CAPITAL_PLAN["milestones"][self._milestones_hit:new_hits]:
+                logging.info(
+                    f"[CAPITAL] Hito ${m} alcanzado! "
+                    f"Desbloqueando +${CAPITAL_PLAN['unlock_per_milestone']:.0f} "
+                    f"para '{best or 'mejor lider'}'"
+                )
+            self._milestones_hit = new_hits
+
+    # ── Filtros estadísticos (backtest-driven) ────────────────────────────────
+
+    # Backtest resultado: deep OTM (<0.40) WR=0.6%, mid-range (0.40-0.88) WR=65.7%
+    _MIN_COPY_PRICE = 0.35
+    _MAX_COPY_PRICE = 0.88
+    _MAX_OPEN_POSITIONS = CAPITAL_RULES["max_open_positions"]   # 3
+    _MAX_OPEN_PER_TYPE  = CAPITAL_RULES["max_per_type"]         # 1
+    _DRAWDOWN_PAUSE_PCT = CAPITAL_RULES["drawdown_pause"]       # 0.15
+
+    # Copy Trading v2 — solo categorias con EV positivo demostrado
+    # Matematica: breakeven_WR = precio_entrada (numericamente)
+    # Sports WR = 0.42 + 0.52*price → positivo en todo rango [0.35, 0.86]
+    # Politics WR = 0.58 → positivo solo hasta price < 0.57
+    # Crypto_5m WR = 0.48 → negativo en price > 0.47 → SIEMPRE EXCLUIDO
+    # Other WR = 0.52 → negativo en price > 0.50 → EXCLUIDO
+    _ALLOWED_TYPES     = {"sports", "politics"}
+    _POLITICS_MAX_PRICE = 0.55   # politics WR=58% pierde ventaja sobre price>0.55
+    _SPORTS_MAX_PRICE   = 0.86   # sports WR=0.42+0.52*p = breakeven en ~0.87
+
+    def _should_copy(self, leader: dict, title: str, price: float) -> tuple[bool, str]:
+        """
+        Copy Trading v2 — filtro EV-positivo.
+
+        Solo ejecuta si:
+          1. Tipo de mercado en {sports, politics}  (crypto/other excluidos)
+          2. Precio dentro del rango rentable por tipo
+          3. WR del lider en este tipo >= breakeven (si hay >= 5 trades)
+        """
+        # Filtro de precio global
+        if not (self._MIN_COPY_PRICE <= price <= self._MAX_COPY_PRICE):
+            return False, f"precio {price:.2f} fuera de rango global"
+
+        mtype = classify_market(title)
+
+        # Solo tipos con EV positivo demostrado
+        if mtype not in self._ALLOWED_TYPES:
+            return False, f"tipo '{mtype}' excluido (solo sports/politics tienen EV>0)"
+
+        # Caps por tipo: politics pierde ventaja a precios altos
+        if mtype == "politics" and price > self._POLITICS_MAX_PRICE:
+            return False, f"politics precio {price:.2f} > {self._POLITICS_MAX_PRICE} (WR=58% < breakeven)"
+
+        if mtype == "sports" and price > self._SPORTS_MAX_PRICE:
+            return False, f"sports precio {price:.2f} > {self._SPORTS_MAX_PRICE} (limite rentabilidad)"
+
+        # Filtro estadistico: si tenemos >= 5 trades del lider en este tipo,
+        # el WR observado debe superar el breakeven (= precio de entrada)
+        n  = self._journal.count(leader=leader["name"], market_type=mtype)
+        wr = self._journal.win_rate(leader=leader["name"], market_type=mtype, last_n=15)
+        if n >= 5 and wr < price:
+            return False, f"WR={wr:.0%} < breakeven {price:.0%} para {leader['name']} en {mtype} (n={n})"
+
+        return True, mtype
+
+    def _portfolio_ok(self, market_type: str) -> tuple[bool, str]:
+        """Límites de cartera: stop-loss balance, máx posiciones, drawdown."""
+        # Hard stop si balance total cae bajo el floor de protección
+        if self._total_balance() < CAPITAL_RULES["stop_loss_balance"]:
+            return False, f"balance ${self._total_balance():.2f} bajo stop ${CAPITAL_RULES['stop_loss_balance']}"
+
+        n_open = len(TG_STATE["open_positions"])
+        if n_open >= self._MAX_OPEN_POSITIONS:
+            return False, f"max posiciones abiertas ({n_open})"
+
+        open_of_type = sum(
+            1 for p in TG_STATE["open_positions"].values()
+            if p.get("market_type") == market_type
+        )
+        if open_of_type >= self._MAX_OPEN_PER_TYPE:
+            return False, f"max {market_type} ({open_of_type}/{self._MAX_OPEN_PER_TYPE})"
+
+        if self._pnl_session < -(self.bankroll * self._DRAWDOWN_PAUSE_PCT):
+            return False, f"drawdown ${self._pnl_session:.2f} — pausado"
+
+        return True, "ok"
+
+    def _same_event_position_exists(self, title: str) -> bool:
+        """Retorna True si ya tenemos posición en el mismo partido/evento.
+        Extrae el 'evento base' quitando el tipo de apuesta (O/U, BTTS, WIN, etc.)
+        y compara los primeros 15 caracteres del nombre de los equipos.
+        """
+        import re
+        base = re.split(
+            r"[:\|]|(O/U)|(BTTS)|(Both Teams)|(over/under)",
+            title, flags=re.I
+        )[0].strip().lower()
+        if len(base) < 5:
+            return False
+        for pos in TG_STATE.get("open_positions", {}).values():
+            existing_title = pos.get("title", "").lower()
+            existing_base = re.split(
+                r"[:\|]|(O/U)|(BTTS)|(Both Teams)|(over/under)",
+                existing_title, flags=re.I
+            )[0].strip().lower()
+            if len(base) >= 10 and len(existing_base) >= 10:
+                if base[:15] in existing_base or existing_base[:15] in base:
+                    return True
+        return False
+
+    # Prior bayesiano por tipo — WR histórico base (backtest 10M+ trades)
+    # Sports: precio-dependiente WR=0.42+0.52*price (calibrado, ver portfolio_backtest.py)
+    # Politics: flat 58% (no correlacion con precio observada)
+    # crypto_5m/other: excluidos via _ALLOWED_TYPES, pero mantenidos por si se reactivan
+    _WR_PRIOR = {
+        "sports":    None,    # precio-dependiente: ver _sports_wr_prior()
+        "politics":  0.580,
+        "crypto_5m": 0.480,
+        "other":     0.520,
+    }
+
+    @staticmethod
+    def _sports_wr_prior(price: float) -> float:
+        """WR prior para sports: calibrado empiricamente = 0.42 + 0.52 * price."""
+        return min(0.92, max(0.50, 0.42 + 0.52 * price))
+
+    def _estimate_p_win(self, leader: dict, market_type: str, price: float,
+                        side: str = "YES") -> float:
+        """
+        Bayesian Beta posterior — shrinks toward calibrated prior as n grows.
+        # QUANT_UPGRADE v1 (Beta posterior replaces frequentist blending)
+        # QUANT_UPGRADE v3 (YES-side bias: NO tokens systematically underpriced +3%)
+        """
+        if market_type == "sports":
+            base = self._sports_wr_prior(price)
+        else:
+            base = self._WR_PRIOR.get(market_type, 0.540)
+
+        # Prior pseudo-counts: 4 virtual observations at prior rate
+        PRIOR_STRENGTH = 4.0
+        prior_alpha = base * PRIOR_STRENGTH
+        prior_beta  = (1.0 - base) * PRIOR_STRENGTH
+
+        wins, losses = self._journal.beta_params(leader["name"], market_type)
+        p_bayes = get_bayesian_p_win(wins, losses, prior_alpha, prior_beta)
+
+        # Blend posterior with price signal (price = market's probability estimate)
+        # More data -> trust posterior more; less data -> trust price more
+        n = wins + losses
+        w_price = max(0.10, 0.40 * (1.0 - min(n, 20) / 20.0))   # 40% -> 10%
+        p_est   = (1.0 - w_price) * p_bayes + w_price * price
+
+        # QUANT_UPGRADE v3 — YES-side bias: market participants systematically
+        # overprice YES tokens; NO tokens resolve 3% more often than priced
+        if side == "NO":
+            p_est *= 1.03
+
+        return max(0.15, min(0.95, p_est))
+
+
+    def _log_capital_status(self):
+        bal        = self._total_balance()
+        reserve    = self._reserve(bal)
+        deployable = self._deployable()
+        next_m     = next((m for m in CAPITAL_PLAN["milestones"] if m > bal), None)
+        budgets    = {L["name"]: self._effective_budget(L) for L in LEADERS}
+        pnl_sign   = "+" if self._pnl_session >= 0 else ""
+        logging.info(
+            f"[CAPITAL] Balance=${bal:.2f} | "
+            f"Reserva=${reserve:.2f} ({reserve/bal*100:.0f}%) | "
+            f"Desplegable=${deployable:.2f} | "
+            f"P&L {pnl_sign}${self._pnl_session:.2f} | "
+            f"Hitos={self._milestones_hit} | "
+            f"Siguiente=${next_m or 'MAX'} | "
+            + " | ".join(f"{n}=${b:.2f}" for n, b in budgets.items())
+        )
+
+    # ── Inicialización ────────────────────────────────────────────────────────
+
+    _CLOSED_FILE = Path("logs/monitor_closed.json")
+
+    @classmethod
+    def _load_monitor_closed(cls) -> set:
+        try:
+            if cls._CLOSED_FILE.exists():
+                data = json.loads(cls._CLOSED_FILE.read_text())
+                logging.info(f"[PROFIT] {len(data)} posiciones ya redimidas (cargado de disco)")
+                return set(data)
+        except Exception:
+            pass
+        return set()
+
+    def _save_monitor_closed(self):
+        try:
+            cls = type(self)
+            cls._CLOSED_FILE.parent.mkdir(exist_ok=True)
+            cls._CLOSED_FILE.write_text(json.dumps(list(self._monitor_closed)))
+        except Exception as e:
+            logging.debug(f"[PROFIT] No se pudo guardar monitor_closed: {e}")
+
+    def _get_w3(self) -> Web3:
+        if self._w3 is None:
+            self._w3 = Web3(Web3.HTTPProvider(
+                CONFIG.polygon_rpc_url, request_kwargs={"timeout": 30}
+            ))
+        return self._w3
+
+    def _get_gas_oracle(self) -> GasOracle:
+        if self._gas_oracle is None:
+            self._gas_oracle = GasOracle(self._get_w3())
+        return self._gas_oracle
+
+    # ── Entry point ───────────────────────────────────────────────────────────
+
+    async def run(self):
+        logging.info(
+            f"[COPY] Iniciado v2 | Balance: ${self.bankroll:.2f} | "
+            f"Hitos: {CAPITAL_PLAN['milestones']}"
+        )
+        for L in LEADERS:
+            logging.info(
+                f"[COPY] {L['name']}: {L['wallet'][:12]}... "
+                f"budget_base=${CAPITAL_PLAN['base_budget']:.2f} "
+                f"filter={L.get('only_asset') or 'ALL'}"
+            )
+        self._last_period = self._current_period()
+        watcher = ChainWatcher(
+            leaders=LEADERS,
+            on_signal=self._on_chain_signal,
+        )
+        async with aiohttp.ClientSession() as session:
+            self._session = session
+            # Pre-seed _seen_tokens with ALL existing leader positions at startup.
+            # Prevents re-firing stale signals for positions already held before bot started.
+            await self._seed_existing_positions(session)
+            # Expose redeem trigger to Telegram commands
+            async def _tg_redeem():
+                await self._scan_wallet_positions(session)
+                self._log_capital_status()
+            TG_STATE["redeem_fn"] = _tg_redeem
+
+            await asyncio.gather(
+                watcher.run(),                  # on-chain WebSocket (rápido)
+                self._copy_loop(session),       # REST backup cada 8s
+                self._profit_monitor(session),
+            )
+
+    # ── Callback on-chain (ChainWatcher) ─────────────────────────────────────
+
+    async def _on_chain_signal(self, token_id: str, price: float,
+                               leader_name: str, leader: dict):
+        """Llamado por ChainWatcher cuando detecta un BUY on-chain de un líder."""
+        if self.ks.state.triggered:
+            return
+        if token_id in self._seen_tokens:
+            logging.debug(f"[CHAIN] {leader_name} token ya procesado: {token_id[:12]}")
+            return
+        self._seen_tokens.add(token_id)
+
+        budget    = self._effective_budget(leader)
+        remaining = budget - self._spent[leader["name"]]
+        if remaining < RISK["min_size"] * RISK["min_price"]:
+            logging.debug(f"[CHAIN] {leader_name} sin budget restante")
+            return
+
+        title = f"[CHAIN] {leader_name} signal"
+        logging.info(
+            f"[CHAIN] Señal on-chain {leader_name}: "
+            f"token={token_id[:12]}... @ ${price:.4f}"
+        )
+        try:
+            await self._copy_trade(self._session, token_id, price, title, leader)
+        except Exception as e:
+            logging.error(f"[CHAIN] _copy_trade error: {e}")
+
+    # ── Startup: pre-seed seen_tokens with existing leader positions ──────────
+
+    async def _seed_existing_positions(self, session: aiohttp.ClientSession):
+        """
+        Al arrancar, pre-llena _seen_tokens y _seen_trades con toda la actividad
+        existente de los líderes. Evita replicar trades viejos (precio $0.99) en restart.
+        Solo actúa sobre señales genuinamente NUEVAS que aparezcan tras el arranque.
+        """
+        pos_count = tx_count = 0
+        for leader in LEADERS:
+            try:
+                # 1. Posiciones actuales → _seen_tokens
+                async with session.get(
+                    "https://data-api.polymarket.com/positions",
+                    params={"user": leader["wallet"], "sizeThreshold": "0.01", "limit": "100"},
+                    timeout=aiohttp.ClientTimeout(total=8)
+                ) as r:
+                    positions = await r.json()
+                if isinstance(positions, list):
+                    for p in positions:
+                        tid = str(p.get("asset", "") or "")
+                        if tid:
+                            self._seen_tokens.add(tid)
+                            pos_count += 1
+            except Exception as e:
+                logging.warning(f"[COPY] seed positions {leader['name']}: {e}")
+
+            try:
+                # 2. Actividad reciente → _seen_trades (bloquear re-procesamiento)
+                async with session.get(
+                    f"https://data-api.polymarket.com/activity",
+                    params={"user": leader["wallet"], "limit": "50"},
+                    timeout=aiohttp.ClientTimeout(total=8)
+                ) as r:
+                    activity = await r.json()
+                if isinstance(activity, list):
+                    for t in activity:
+                        tx = t.get("transactionHash", "")
+                        asset = str(t.get("asset", "") or "")
+                        if tx:
+                            self._seen_trades.add(tx)
+                            tx_count += 1
+                        if asset:
+                            self._seen_tokens.add(asset)
+            except Exception as e:
+                logging.warning(f"[COPY] seed activity {leader['name']}: {e}")
+
+        logging.info(
+            f"[COPY] Startup seed: {pos_count} posiciones + {tx_count} txs pre-vistos"
+            f" — solo actuaremos en trades NUEVOS"
+        )
+
+    # ── Loop de copia (REST backup) ───────────────────────────────────────────
+
+    async def _copy_loop(self, session: aiohttp.ClientSession):
+        while True:
+            if self.ks.state.triggered:
+                await asyncio.sleep(10)
+                continue
+            current = self._current_period()
+            if current != self._last_period:
+                self._last_period = current
+                self._seen_tokens.clear()
+                logging.info(f"[COPY] Nuevo periodo {current}")
+            for leader in LEADERS:
+                try:
+                    await self._poll_leader(session, leader)
+                except Exception as e:
+                    logging.error(f"[COPY] {leader['name']} poll error: {e}")
+            await asyncio.sleep(RISK["poll_s"])
+
+    async def _poll_leader(self, session: aiohttp.ClientSession, leader: dict):
+        budget    = self._effective_budget(leader)
+        remaining = budget - self._spent[leader["name"]]
+        if remaining < RISK["min_size"] * RISK["min_price"]:
+            return
+
+        url = f"{RISK['data_api']}/activity?user={leader['wallet']}&limit=20"
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
+            if r.status != 200:
+                return
+            trades = await r.json()
+
+        now = time.time()
+        for t in trades:
+            tx = t.get("transactionHash", "")
+            if not tx or tx in self._seen_trades:
+                continue
+            self._seen_trades.add(tx)
+
+            if t.get("side", "").upper() != "BUY":
+                continue
+            if t.get("type", "") not in ("BUY", "TRADE"):
+                continue
+
+            # Filtro de edad — evita copiar trades cuyos precios ya se movieron
+            ts = t.get("timestamp") or 0
+            if isinstance(ts, (int, float)) and ts > 1e9:
+                trade_age = now - (ts / 1000 if ts > 1e12 else ts)
+                max_age   = leader.get("max_age_s", 300)
+                if trade_age > max_age:
+                    logging.debug(
+                        f"[COPY] {leader['name']} trade muy viejo "
+                        f"({trade_age:.0f}s > {max_age}s) {t.get('title','?')[:30]}"
+                    )
+                    continue
+
+            title = (t.get("title", "") or "").lower()
+            asset = t.get("asset", "")
+            price = float(t.get("price", 0) or 0)
+
+            only = leader.get("only_asset")
+            if only and not any(kw in title for kw in (only, only.replace(" ", ""))):
+                continue
+            if not asset or price <= 0:
+                continue
+            if asset in self._seen_tokens:
+                continue
+            # Un líder no puede entrar al mismo mercado dos veces en la misma sesión
+            if asset in self._leader_tokens[leader["name"]]:
+                logging.debug(
+                    f"[COPY] {leader['name']} ya tiene posicion en este token — skip"
+                )
+                continue
+
+            if not (RISK["min_price"] <= price <= RISK["max_price"]):
+                logging.debug(f"[COPY] Precio fuera de rango {price:.3f} {title[:30]}")
+                continue
+            if self._open_usdc >= self._deployable():
+                logging.warning(
+                    f"[COPY] Capital desplegable agotado "
+                    f"${self._open_usdc:.1f}/${self._deployable():.1f}"
+                )
+                continue
+
+            # ── Filtros estadísticos (backtest-driven) ──────────────────────
+            ok, reason = self._should_copy(leader, title, price)
+            if not ok:
+                logging.info(f"[COPY] SKIP {leader['name']} — {reason}")
+                continue
+
+            mtype = reason  # _should_copy retorna mtype en reason cuando ok=True
+            ok2, reason2 = self._portfolio_ok(mtype)
+            if not ok2:
+                logging.info(f"[COPY] PORTFOLIO SKIP — {reason2}")
+                continue
+
+            # Evitar copiar múltiples apuestas del mismo partido
+            if self._same_event_position_exists(t.get("title", "")):
+                logging.info(
+                    f"[COPY] SKIP {leader['name']} — ya tenemos posición "
+                    f"en el mismo evento: {t.get('title','?')[:40]}"
+                )
+                continue
+            # ────────────────────────────────────────────────────────────────
+
+            logging.info(
+                f"[COPY] {leader['name']} señal: {t.get('title','?')[:40]} "
+                f"@ ${price:.3f} age={trade_age if ts else '?'}s"
+            )
+            await self._copy_trade(session, asset, price,
+                                   t.get("title", "?"), leader, market_type=mtype)
+
+    # ── Evaluación y ejecución de un trade ────────────────────────────────────
+
+    async def _copy_trade(self, session: aiohttp.ClientSession,
+                          token_id: str, leader_price: float,
+                          title: str, leader: dict, market_type: str = "other"):
+        # ── 1. Precio actual y slippage ───────────────────────────────────────
+        book_data = await self._get_book(token_id)
+        if book_data is None:
+            logging.info(f"[COPY] SKIP book=None {title[:35]}")
+            return
+
+        current_price = book_data["ask"]
+        slippage = (current_price - leader_price) / max(leader_price, 0.01)
+
+        # Precio actual fuera de rango → mercado casi resuelto, no entrar
+        if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
+            logging.info(
+                f"[COPY] SKIP precio fuera de rango actual=${current_price:.3f} {title[:30]}"
+            )
+            return
+
+        max_slip = leader.get("max_slippage", RISK["max_slippage"])
+        if slippage > max_slip:
+            logging.info(
+                f"[COPY] Rechazado slippage {slippage:.1%} > {max_slip:.0%} "
+                f"(lider=${leader_price:.3f} actual=${current_price:.3f}) {title[:30]}"
+            )
+            return
+
+        # ── 2. Info de mercado: token opuesto + días a vencimiento + side ───────
+        market_info = await self._fetch_market_info(session, token_id)
+        days_to_exp = market_info.get("days_to_expiry", 0.35)  # ~8h si unknown
+        opp_token   = market_info.get("opp_token_id", "")
+        side        = market_info.get("side", "YES")  # QUANT_UPGRADE v3
+
+        # ── 3. Detectar arbitraje suma-cero (YES + NO < 1.00) ─────────────────
+        if opp_token:
+            opp_book = await self._get_book(opp_token)
+            if opp_book:
+                gas_cost = await self._get_gas_oracle().estimate_usdc("buy_order")
+                arb = evaluate_arb(
+                    yes_ask=current_price,
+                    no_ask=opp_book["ask"],
+                    gas_cost_usdc=gas_cost * 2,   # dos legs
+                    position_usdc=RISK["max_trade_usdc"],
+                )
+                if arb.viable:
+                    logging.info(
+                        f"[ARB] Suma-cero detectada! YES={arb.yes_ask:.3f} "
+                        f"NO={arb.no_ask:.3f} edge_neto={arb.net_edge:.4f}"
+                    )
+                    await self._execute_arb(
+                        token_id, opp_token, arb,
+                        title, leader, days_to_exp,
+                    )
+                    return  # arb tiene prioridad sobre copy direccional
+
+        # ── 4. Kelly sizing para trade direccional ────────────────────────────
+        available   = await self._available_balance()
+        latency_ms  = self._current_latency_ms()
+        book_depth  = book_data.get("depth_usdc", 50.0)
+
+        p_fill = estimate_p_fill(
+            book_depth_usdc=book_depth,
+            order_size_usdc=RISK["max_trade_usdc"],
+            latency_ms=latency_ms,
+            slippage_pct=max(0.0, slippage),
+            max_slippage=RISK["max_slippage"],
+        )
+
+        # B = profit si gana (1.0 - precio de compra, por share)
+        # L = stop loss fracción del capital arriesgado
+        B = 1.0 - current_price
+        L = current_price * RISK["stop_loss_fraction"]
+
+        kelly_result = compute_kelly(
+            KellyParams(
+                p_fill=p_fill, gross_profit=B, max_loss=L,
+                days_to_expiry=days_to_exp, bankroll=self.bankroll,
+            ),
+            max_fraction=RISK["kelly_max_fraction"],
+        )
+
+        if not kelly_result.viable:
+            logging.info(
+                f"[COPY] Rechazado Kelly (f*={kelly_result.f_star:.4f} "
+                f"k={kelly_result.k_lockup:.3f} p_fill={p_fill:.3f} "
+                f"B={B:.3f} L={L:.3f}) {title[:30]}"
+            )
+            return
+
+        # Hard caps sobre Kelly
+        remaining_budget = self._effective_budget(leader) - self._spent[leader["name"]]
+        usdc_to_use = min(
+            kelly_result.size_usdc,
+            RISK["max_trade_usdc"],
+            remaining_budget,
+            available,
+            self._deployable() - self._open_usdc,
+        )
+        if usdc_to_use <= 0:
+            logging.info(
+                f"[COPY] SKIP budget agotado "
+                f"kelly=${kelly_result.size_usdc:.2f} remaining=${remaining_budget:.2f} "
+                f"deployable=${self._deployable()-self._open_usdc:.2f} {title[:25]}"
+            )
+            return
+
+        # ── 5. Validar EV neto (fees + gas) ──────────────────────────────────────
+        # Formula: EV = size * (p_win / price - (1 + TAKER_FEE_RATE)) - gas
+        # Ensures each trade earns more than it costs in Polymarket fees + Polygon gas
+        gas_cost = await self._get_gas_oracle().estimate_usdc("buy_order")
+        p_win    = self._estimate_p_win(leader, market_type, current_price, side=side)  # QUANT_UPGRADE v1,v3
+        ev_net   = usdc_to_use * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
+
+        if ev_net < MIN_EV_USDC:
+            logging.info(
+                f"[COPY] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
+                f"(p_win={p_win:.3f} price={current_price:.3f} "
+                f"fee={TAKER_FEE_RATE:.0%} gas=${gas_cost:.4f}) {title[:30]}"
+            )
+            return
+
+        size        = max(round(usdc_to_use / current_price, 2), RISK["min_size"])
+        actual_usdc = round(size * current_price, 2)
+        net_edge    = (p_fill * B - (1 - p_fill) * L) * actual_usdc  # Kelly edge (for logging)
+
+        # Optimistic lock — prevents race condition between ChainWatcher + REST loop
+        # placing the same order before _seen_tokens is updated (asyncio cooperative)
+        if token_id in self._seen_tokens:
+            return
+        self._seen_tokens.add(token_id)
+
+        logging.info(
+            f"[COPY] [{leader['name']}] {title[:40]}\n"
+            f"       leader={leader_price:.3f} actual={current_price:.3f} "
+            f"slippage={slippage:.1%} side={side}\n"
+            f"       p_fill={p_fill:.3f} p_win={p_win:.3f} f*={kelly_result.f_star:.4f} "
+            f"k={kelly_result.k_lockup:.3f} kelly=${kelly_result.size_usdc:.2f}\n"
+            f"       size={size}sh ${actual_usdc:.2f} "
+            f"EV_net=${ev_net:.3f} gas=${gas_cost:.5f} "
+            f"days={days_to_exp:.1f}"
+        )
+
+        await self._place_order(
+            token_id, current_price, size, actual_usdc, title, leader,
+            p_fill=p_fill, ev_net=net_edge, strategy=f"COPY_{leader['name'].upper()}",
+            market_url=market_info.get("market_url", ""),
+            market_type=market_type, p_win=p_win,  # QUANT_UPGRADE v2, v3
+        )
+
+    # ── Ejecución de arbitraje suma-cero ──────────────────────────────────────
+
+    async def _execute_arb(self, yes_token: str, no_token: str, arb,
+                           title: str, leader: dict, days_to_exp: float):
+        """
+        Coloca ambas patas del arb (YES + NO) lo más cerca posible del mismo bloque.
+        Sin soporte de smart contract FOK real → GTC con ventana de 5s.
+        """
+        available = await self._available_balance()
+        # Capital para cada pata: dividimos equitativamente
+        per_leg_usdc = min(
+            RISK["max_trade_usdc"] / 2,
+            available / 2,
+        )
+        if per_leg_usdc < 1.0:
+            return
+
+        size_yes = max(round(per_leg_usdc / arb.yes_ask, 2), RISK["min_size"])
+        size_no  = max(round(per_leg_usdc / arb.no_ask,  2), RISK["min_size"])
+
+        logging.info(
+            f"[ARB] Ejecutando YES+NO | "
+            f"YES={arb.yes_ask:.3f}×{size_yes}sh "
+            f"NO={arb.no_ask:.3f}×{size_no}sh | "
+            f"edge_neto={arb.net_edge:.4f}"
+        )
+
+        if CONFIG.dry_run:
+            cost = round(size_yes * arb.yes_ask + size_no * arb.no_ask, 2)
+            self._open_usdc += cost
+            return
+
+        # Pata YES
+        yes_ok = await self._place_order(
+            yes_token, arb.yes_ask, size_yes,
+            round(size_yes * arb.yes_ask, 2),
+            f"{title} [ARB-YES]", leader,
+            p_fill=0.9, ev_net=arb.net_edge, strategy="ARB_ZERO_SUM",
+        )
+
+        if not yes_ok:
+            logging.warning("[ARB] Pata YES fallida — abortando NO para no quedar expuesto")
+            return
+
+        # Pata NO (leg risk: si falla, tenemos exposición direccional YES)
+        no_ok = await self._place_order(
+            no_token, arb.no_ask, size_no,
+            round(size_no * arb.no_ask, 2),
+            f"{title} [ARB-NO]", leader,
+            p_fill=0.9, ev_net=arb.net_edge, strategy="ARB_ZERO_SUM",
+        )
+
+        if not no_ok:
+            logging.error(
+                "[ARB] Pata NO fallida con YES ejecutada — "
+                "posición YES abierta sin hedge. Revisar manualmente."
+            )
+
+    # ── Colocación de orden individual ────────────────────────────────────────
+
+    async def _place_order(
+        self,
+        token_id:    str,
+        price:       float,
+        size:        float,
+        actual_usdc: float,
+        title:       str,
+        leader:      dict,
+        p_fill:      float = 0.0,
+        ev_net:      float = 0.0,
+        strategy:    str   = "COPY_TRADE",
+        market_url:  str   = "",
+        market_type: str   = "other",
+        p_win:       float = 0.0,   # QUANT_UPGRADE v2
+    ) -> bool:
+        """Coloca una orden GTC. Retorna True si fue aceptada."""
+        if CONFIG.dry_run:
+            self._open_usdc                 += actual_usdc
+            self._spent[leader["name"]]     += actual_usdc
+            self._leader_tokens[leader["name"]].add(token_id)
+            return True
+
+        try:
+            bid    = round(price + 0.001, 3)
+            order  = OrderArgs(token_id=token_id, price=bid, size=size, side="BUY")
+            signed = self.client.create_order(order)
+            resp   = self.client.post_order(signed, OrderType.GTC)
+
+            if resp.get("success"):
+                self._open_usdc             += actual_usdc
+                self._spent[leader["name"]] += actual_usdc
+                self._trade_leader[token_id] = leader["name"]
+                self._seen_tokens.add(token_id)        # bloquear mismo token este periodo
+                self._leader_tokens[leader["name"]].add(token_id)  # bloquear para este lider toda la sesion
+                oid = resp.get("orderID", "?")[:10]
+                logging.info(
+                    f"[COPY] OK {title[:30]} oid={oid} "
+                    f"gastado=${self._spent[leader['name']]:.2f}"
+                    f"/${self._effective_budget(leader):.2f}"
+                )
+                # Actualizar estado compartido para comandos Telegram
+                TG_STATE["open_positions"][token_id] = {
+                    "asset":           title,
+                    "size_usdc":       actual_usdc,
+                    "entry_price":     price,
+                    "live_price":      price,
+                    "strategy":        strategy,
+                    "market_url":      market_url,
+                    "market_type":     market_type,
+                    "p_win_estimated": p_win,   # QUANT_UPGRADE v2
+                    "_open_ts":        time.time(),
+                }
+                TG_STATE["leaders"].setdefault(leader["name"], {"spent": 0.0, "budget": 0.0})
+                TG_STATE["leaders"][leader["name"]]["spent"]  = self._spent[leader["name"]]
+                TG_STATE["leaders"][leader["name"]]["budget"] = self._effective_budget(leader)
+                TG_STATE["balance"] = await self._available_balance()
+
+                mode = " [SIM]" if CONFIG.dry_run else ""
+                url_line = f"\n{market_url}" if market_url else ""
+                asyncio.create_task(_tg(
+                    f"TRADE ABIERTO{mode}\n"
+                    f"{title[:40]}\n"
+                    f"Lider:   {leader['name']}\n"
+                    f"Monto:   ${actual_usdc:.2f} USDC\n"
+                    f"Precio:  {price:.3f}\n"
+                    f"EV net:  +{ev_net:.4f}\n"
+                    f"Estrat:  {strategy}"
+                    f"{url_line}"
+                ))
+                await bus.publish("TRADE_OPENED", {
+                    "token_id":    token_id,
+                    "asset":       title,
+                    "direction":   "BUY",
+                    "size_usdc":   actual_usdc,
+                    "entry_price": price,
+                    "ev_net":      ev_net,
+                    "strategy":    strategy,
+                })
+                return True
+            else:
+                logging.warning(f"[COPY] Rechazada: {resp.get('errorMsg','?')}")
+                return False
+        except Exception as e:
+            logging.error(f"[COPY] Error placing order: {e}")
+            return False
+
+    # ── Monitor de profit / resolución ────────────────────────────────────────
+
+    async def _profit_monitor(self, session: aiohttp.ClientSession):
+        await asyncio.sleep(20)
+        while True:
+            try:
+                await self._scan_wallet_positions(session)
+                self._check_milestones()
+                self._log_capital_status()
+            except Exception as e:
+                logging.error(f"[PROFIT] {e}")
+            await asyncio.sleep(RISK["monitor_interval_s"])
+
+    async def _scan_wallet_positions(self, session: aiohttp.ClientSession):
+        url = f"{RISK['data_api']}/positions?user={WALLET}&sizeThreshold=0"
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as r:
+            if r.status != 200:
+                return
+            positions = await r.json()
+
+        for p in (positions or []):
+            token_id = p.get("asset") or p.get("token_id") or ""
+            if not token_id or token_id in self._monitor_closed:
+                continue
+
+            title     = p.get("title", "") or ""
+            price     = float(p.get("curPrice") or 0)
+            size      = float(p.get("size") or 0)
+            cost      = float(p.get("initialValue") or 0)
+            if price >= 0.95:
+                pnl = round(size - cost, 2)
+                logging.info(f"[PROFIT] WIN {title[:40]} +${pnl:.2f}")
+                self._pnl_session += pnl
+                self._open_usdc    = max(0.0, self._open_usdc - cost)
+                if token_id in self._trade_leader:
+                    self._pnl_by_leader[self._trade_leader[token_id]] += pnl
+                TG_STATE["open_positions"].pop(token_id, None)
+                TG_STATE["wins"] += 1
+                TG_STATE["pnl_session"] = self._pnl_session
+                TG_STATE["closed"].append({"asset": title, "pnl_usdc": pnl, "exit_price": price})
+                if len(TG_STATE["closed"]) > 50:
+                    TG_STATE["closed"] = TG_STATE["closed"][-50:]
+                kill_msg = record_win(title, pnl)
+                asyncio.create_task(_tg(
+                    f"{kill_msg}\n"
+                    f"{title[:40]}\n"
+                    f"P&L sesion: +${self._pnl_session:.2f}"
+                ))
+                if not CONFIG.dry_run:
+                    neg_risk = p.get("negativeRisk", False)
+                    redeemable = p.get("redeemable", False)
+                    mergeable  = p.get("mergeable", False)
+                    cid_hex    = p.get("conditionId", "")
+                    o_idx      = p.get("outcomeIndex", 0)
+                    opp_size   = float(p.get("oppositeSize") or 0)
+                    if neg_risk and price >= 0.999 and redeemable and cid_hex:
+                        # negativeRisk fully resolved → NegRiskAdapter (CTF estándar da $0)
+                        await self._redeem_neg_risk(cid_hex, token_id, size, title)
+                    elif neg_risk and price < 1.0:
+                        # negativeRisk NO position still moving toward $1 → sell on CLOB
+                        asyncio.create_task(self._sell_position_clob(token_id, size, price, title))
+                    elif neg_risk and redeemable:
+                        # negativeRisk redeemable but no cid → try CLOB as fallback
+                        asyncio.create_task(self._sell_position_clob(token_id, size, price, title))
+                    elif cid_hex and (redeemable or mergeable):
+                        await self._redeem_position(
+                            cid_hex, o_idx, title,
+                            mergeable=mergeable,
+                            opposite_size=opp_size,
+                            own_size=size,
+                        )
+                self._monitor_closed.add(token_id)
+                self._save_monitor_closed()
+                await bus.publish("TRADE_CLOSED", {
+                    "token_id": token_id, "asset": title,
+                    "direction": "BUY", "exit_price": 1.0,
+                    "pnl_usdc": pnl, "duration_s": 300,
+                    "strategy": "COPY_TRADE",
+                })
+                leader_name = self._trade_leader.get(token_id, "unknown")
+                open_pos    = TG_STATE["open_positions"].get(token_id, {})
+                asyncio.create_task(self._journal.record(JournalEntry(
+                    ts=time.time(), leader=leader_name,
+                    market_type=open_pos.get("market_type", classify_market(title)),
+                    token_id=token_id, title=title,
+                    entry_price=open_pos.get("entry_price", cost / max(size, 1)),
+                    exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
+                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),  # QUANT_UPGRADE v2
+                )))
+
+            # ── Caso especial: redeemable con curPrice=0 (mercado expirado ganado)
+            # La API devuelve curPrice=0 para mercados ya resueltos aunque ganamos.
+            # Si redeemable=True y price=0 → el outcome que compramos ganó.
+            elif price == 0 and p.get("redeemable") and not CONFIG.dry_run:
+                # negativeRisk positions at price=0 are losses ($0 payout) — skip, don't waste gas
+                if p.get("negativeRisk"):
+                    self._monitor_closed.add(token_id)
+                    self._save_monitor_closed()
+                    continue
+                cid_hex   = p.get("conditionId", "")
+                o_idx     = p.get("outcomeIndex", 0)
+                mergeable = p.get("mergeable", False)
+                opp_size  = float(p.get("oppositeSize") or 0)
+                if cid_hex:
+                    logging.info(f"[PROFIT] REDIMIENDO {title[:40]} ({size:.2f}sh)")
+                    try:
+                        await self._redeem_position(
+                            cid_hex, o_idx, title,
+                            mergeable=mergeable,
+                            opposite_size=opp_size,
+                            own_size=size,
+                        )
+                        self._monitor_closed.add(token_id)
+                        self._save_monitor_closed()
+                    except Exception as redeem_err:
+                        logging.warning(f"[PROFIT] Reintentará {title[:30]}: {redeem_err}")
+                    await asyncio.sleep(10)  # espaciar redenciones para evitar 429
+
+            elif 0 < price <= 0.05:
+                pnl = round(-cost, 2)
+                logging.info(f"[PROFIT] LOSS {title[:40]} ${pnl:.2f}")
+                self._pnl_session += pnl
+                self._open_usdc    = max(0.0, self._open_usdc - cost)
+                if token_id in self._trade_leader:
+                    self._pnl_by_leader[self._trade_leader[token_id]] += pnl
+                TG_STATE["open_positions"].pop(token_id, None)
+                TG_STATE["losses"] += 1
+                TG_STATE["pnl_session"] = self._pnl_session
+                TG_STATE["closed"].append({"asset": title, "pnl_usdc": pnl, "exit_price": 0.0})
+                if len(TG_STATE["closed"]) > 50:
+                    TG_STATE["closed"] = TG_STATE["closed"][-50:]
+                death_msg = record_loss(title, pnl)
+                asyncio.create_task(_tg(
+                    f"{death_msg}\n"
+                    f"{title[:40]}\n"
+                    f"P&L sesion: ${self._pnl_session:.2f}"
+                ))
+                self._monitor_closed.add(token_id)
+                self._save_monitor_closed()
+                await bus.publish("TRADE_CLOSED", {
+                    "token_id": token_id, "asset": title,
+                    "direction": "BUY", "exit_price": 0.0,
+                    "pnl_usdc": pnl, "duration_s": 300,
+                    "strategy": "COPY_TRADE",
+                })
+                leader_name = self._trade_leader.get(token_id, "unknown")
+                open_pos    = TG_STATE["open_positions"].get(token_id, {})
+                asyncio.create_task(self._journal.record(JournalEntry(
+                    ts=time.time(), leader=leader_name,
+                    market_type=open_pos.get("market_type", classify_market(title)),
+                    token_id=token_id, title=title,
+                    entry_price=open_pos.get("entry_price", cost / max(size, 1)),
+                    exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
+                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),  # QUANT_UPGRADE v2
+                )))
+
+
+    # ── Sell on CLOB (negativeRisk positions) ────────────────────────────────
+
+    async def _sell_position_clob(self, token_id: str, size: float,
+                                  current_price: float, title: str):
+        """Vende posición en CLOB al precio de mercado (para negativeRisk NO positions)."""
+        try:
+            # Precio de venta: bid actual menos un tick de margen (0.001)
+            sell_price = round(min(current_price, 0.999) - 0.001, 3)
+            sell_size  = round(size, 2)
+            if sell_size < 1.0 or sell_price < 0.90:
+                logging.warning(f"[SELL] {title[:30]}: precio/size fuera de rango ({sell_price}/{sell_size})")
+                return
+            order  = OrderArgs(token_id=token_id, price=sell_price,
+                               size=sell_size, side="SELL")
+            loop   = asyncio.get_event_loop()
+            signed = await loop.run_in_executor(None, lambda: self.client.create_order(order))
+            resp   = await loop.run_in_executor(None, lambda: self.client.post_order(signed, OrderType.GTC))
+            if resp.get("success"):
+                logging.info(f"[SELL] {title[:40]} {sell_size:.2f}sh @ ${sell_price:.3f} "
+                             f"→ ${sell_size*sell_price:.2f} USDC order={resp.get('orderID','')[:8]}")
+            else:
+                logging.warning(f"[SELL] Rechazada: {resp.get('errorMsg','?')}")
+        except Exception as e:
+            logging.error(f"[SELL] {title[:30]}: {e}")
+
+    # ── Redeem / Merge on-chain ───────────────────────────────────────────────
+
+    async def _redeem_position(self, condition_id_hex: str, outcome_index: int,
+                               title: str, mergeable: bool = False,
+                               opposite_size: float = 0.0, own_size: float = 0.0):
+        try:
+            # Usar RPC público para redenciones — no consume cuota de Alchemy
+            w3   = Web3(Web3.HTTPProvider("https://polygon-bor-rpc.publicnode.com",
+                                          request_kwargs={"timeout": 30}))
+            acct = Account.from_key(CONFIG.poly_private_key)
+            ctf  = w3.eth.contract(address=_CTF_ADDR, abi=_CTF_ABI)
+            _hex = condition_id_hex[2:] if condition_id_hex.startswith(("0x","0X")) else condition_id_hex
+            cid  = bytes.fromhex(_hex.zfill(64))
+
+            loop      = asyncio.get_event_loop()
+            denom     = await loop.run_in_executor(
+                None, lambda: ctf.functions.payoutDenominator(cid).call()
+            )
+            resolved  = denom > 0
+            gas_price = int(w3.eth.gas_price * 1.3)
+            nonce     = w3.eth.get_transaction_count(acct.address)
+
+            if resolved:
+                index_set = 2 ** outcome_index
+                tx = ctf.functions.redeemPositions(
+                    _COLLATERAL, b"\x00" * 32, cid, [index_set]
+                ).build_transaction({
+                    "from": acct.address, "nonce": nonce,
+                    "gas": 200_000, "gasPrice": gas_price, "chainId": 137,
+                })
+                action = "REDEEM"
+
+            elif mergeable and opposite_size > 0 and own_size > 0:
+                merge_amount = min(own_size, opposite_size)
+                if merge_amount < own_size * 0.95:
+                    logging.info(f"[MERGE] {title[:30]} no conviene, esperando oracle")
+                    return
+                amount = int(merge_amount * 1e6)
+                if amount <= 0:
+                    return
+                tx = ctf.functions.mergePositions(
+                    _COLLATERAL, b"\x00" * 32, cid, [1, 2], amount
+                ).build_transaction({
+                    "from": acct.address, "nonce": nonce,
+                    "gas": 300_000, "gasPrice": gas_price, "chainId": 137,
+                })
+                action = "MERGE"
+                logging.info(f"[MERGE] {title[:30]} recuperando ${merge_amount:.2f}")
+            else:
+                logging.info(f"[REDEEM] {title[:30]} esperando oracle")
+                return
+
+            signed  = acct.sign_transaction(tx)
+            tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
+            logging.info(f"[{action}] {title[:30]} TX=0x{tx_hash.hex()[:12]}...")
+
+            for _ in range(15):
+                await asyncio.sleep(2)
+                receipt = await loop.run_in_executor(
+                    None, lambda: w3.eth.get_transaction_receipt(tx_hash)
+                )
+                if receipt:
+                    status = "OK" if receipt.status == 1 else "FAIL"
+                    logging.info(f"[{action}] {status} {title[:30]}")
+                    break
+        except Exception as e:
+            logging.error(f"[REDEEM] {title[:30]}: {e}")
+
+    # ── NegRisk redemption via NegRiskAdapter ─────────────────────────────────
+
+    async def _redeem_neg_risk(self, condition_id_hex: str, token_id: str,
+                               size: float, title: str):
+        """
+        Redime una posición NO de negativeRisk usando el NegRiskAdapter.
+        El CTF estándar devuelve $0; el NegRiskAdapter maneja el unwrap correcto.
+        Requiere que NegRiskAdapter sea operator del CTF (setApprovalForAll = True).
+        Simula primero con ambos orderings de amounts para encontrar el correcto.
+        """
+        try:
+            w3      = Web3(Web3.HTTPProvider("https://polygon-bor-rpc.publicnode.com",
+                                             request_kwargs={"timeout": 30}))
+            acct    = Account.from_key(CONFIG.poly_private_key)
+            adapter = w3.eth.contract(address=_NEG_RISK_ADDR, abi=_NEG_RISK_ABI)
+            ctf     = w3.eth.contract(address=_CTF_ADDR, abi=_CTF_ABI)
+
+            _hex    = condition_id_hex[2:] if condition_id_hex.startswith(("0x","0X")) else condition_id_hex
+            cid     = bytes.fromhex(_hex.zfill(64))
+            loop    = asyncio.get_event_loop()
+            pos_id  = int(token_id)
+
+            # Verificar que el CTF condition esté resuelto
+            denom = await loop.run_in_executor(
+                None, lambda: ctf.functions.payoutDenominator(cid).call()
+            )
+            if denom == 0:
+                logging.info(f"[NEG_REDEEM] {title[:30]} CTF aún no resuelto, esperando oracle")
+                return
+
+            # Verificar aprobación (y corregirla si hace falta)
+            approved = await loop.run_in_executor(
+                None, lambda: ctf.functions.isApprovedForAll(acct.address, _NEG_RISK_ADDR).call()
+            )
+            if not approved:
+                logging.info(f"[NEG_REDEEM] Aprobando NegRiskAdapter en CTF...")
+                gas_price0 = int(w3.eth.gas_price * 1.3)
+                nonce0 = w3.eth.get_transaction_count(acct.address)
+                atx = ctf.functions.setApprovalForAll(_NEG_RISK_ADDR, True).build_transaction({
+                    "from": acct.address, "nonce": nonce0,
+                    "gas": 60_000, "gasPrice": gas_price0, "chainId": 137,
+                })
+                asigned = acct.sign_transaction(atx)
+                await loop.run_in_executor(
+                    None, lambda: w3.eth.send_raw_transaction(asigned.raw_transaction)
+                )
+                await asyncio.sleep(8)   # esperar confirmación
+
+            # Leer balance real on-chain
+            no_bal = await loop.run_in_executor(
+                None, lambda: adapter.functions.balanceOf(acct.address, pos_id).call()
+            )
+            if no_bal == 0:
+                logging.warning(f"[NEG_REDEEM] {title[:30]} balance=0, nada que redimir")
+                return
+
+            # Simular con [0, bal] y [bal, 0] para encontrar el ordering correcto
+            amounts = None
+            for candidate in [[0, no_bal], [no_bal, 0]]:
+                try:
+                    await loop.run_in_executor(
+                        None,
+                        lambda c=candidate: adapter.functions.redeemPositions(cid, c).call(
+                            {"from": acct.address}
+                        )
+                    )
+                    amounts = candidate
+                    break
+                except Exception:
+                    pass
+
+            if amounts is None:
+                logging.warning(f"[NEG_REDEEM] {title[:30]} simulación fallida, skip")
+                return
+
+            gas_price = int(w3.eth.gas_price * 1.3)
+            nonce     = w3.eth.get_transaction_count(acct.address)
+            tx        = adapter.functions.redeemPositions(cid, amounts).build_transaction({
+                "from": acct.address, "nonce": nonce,
+                "gas": 250_000, "gasPrice": gas_price, "chainId": 137,
+            })
+            signed  = acct.sign_transaction(tx)
+            tx_hash = await loop.run_in_executor(
+                None, lambda: w3.eth.send_raw_transaction(signed.raw_transaction)
+            )
+            logging.info(f"[NEG_REDEEM] {title[:30]} TX=0x{tx_hash.hex()[:12]}... ${no_bal/1e6:.2f}")
+
+            for _ in range(15):
+                await asyncio.sleep(2)
+                try:
+                    receipt = await loop.run_in_executor(
+                        None, lambda: w3.eth.get_transaction_receipt(tx_hash)
+                    )
+                    if receipt:
+                        status = "OK" if receipt.status == 1 else "FAIL"
+                        logging.info(f"[NEG_REDEEM] {status} {title[:30]} ~${no_bal/1e6:.2f} USDC")
+                        break
+                except Exception:
+                    pass
+        except Exception as e:
+            logging.error(f"[NEG_REDEEM] {title[:30]}: {e}")
+
+    # ── Helpers ───────────────────────────────────────────────────────────────
+
+    async def _get_book(self, token_id: str) -> Optional[dict]:
+        """
+        Retorna ask, bid y profundidad estimada en USDC del mejor nivel del book.
+        Usa el CLOB client (síncrono) ejecutado en executor.
+        """
+        try:
+            loop = asyncio.get_event_loop()
+            book = await loop.run_in_executor(
+                None, lambda: self.client.get_order_book(token_id)
+            )
+            asks = getattr(book, "asks", []) or []
+            bids = getattr(book, "bids", []) or []
+
+            if not asks:
+                return None
+
+            # Mejor ask y su liquidez disponible
+            best_ask   = float(asks[0].price)
+            best_bid   = float(bids[0].price) if bids else best_ask - 0.01
+            depth_usdc = sum(
+                float(a.price) * float(a.size)
+                for a in asks[:3]               # top 3 niveles de ask
+                if float(a.price) <= best_ask * 1.02
+            )
+
+            if not (0.01 <= best_ask <= 0.99):
+                return None
+
+            return {"ask": best_ask, "bid": best_bid, "depth_usdc": depth_usdc}
+        except Exception as e:
+            logging.debug(f"[BOOK] {token_id[:12]}: {e}")
+            return None
+
+    async def _fetch_market_info(
+        self, session: aiohttp.ClientSession, token_id: str
+    ) -> dict:
+        """
+        Obtiene de Gamma API:
+          - opp_token_id: token del lado opuesto (para arb)
+          - days_to_expiry: días hasta resolución del mercado
+
+        Resultado cacheado por 5 minutos.
+        """
+        if token_id in self._market_cache:
+            return self._market_cache[token_id]
+
+        result = {"opp_token_id": "", "days_to_expiry": 0.35,
+                  "market_url": "", "side": "YES"}  # QUANT_UPGRADE v3
+
+        try:
+            url = f"{RISK['gamma_api']}/markets?clob_token_ids={token_id}"
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                if r.status != 200:
+                    return result
+                markets = await r.json()
+
+            for m in (markets or []):
+                tokens = m.get("clobTokenIds") or []
+                if isinstance(tokens, str):
+                    try:
+                        import json as _j; tokens = _j.loads(tokens)
+                    except Exception:
+                        tokens = []
+                if token_id not in tokens:
+                    continue
+
+                # Token opuesto
+                opp = [t for t in tokens if t != token_id]
+                result["opp_token_id"] = opp[0] if opp else ""
+
+                # YES/NO side detection — QUANT_UPGRADE v3
+                outcomes = m.get("outcomes", [])
+                if isinstance(outcomes, str):
+                    try:
+                        import json as _j; outcomes = _j.loads(outcomes)
+                    except Exception:
+                        outcomes = []
+                idx  = tokens.index(token_id) if token_id in tokens else -1
+                side = outcomes[idx].upper() if (0 <= idx < len(outcomes)) else "YES"
+                result["side"] = side
+
+                # URL del mercado en Polymarket
+                slug = m.get("marketSlug") or m.get("slug") or ""
+                if slug:
+                    result["market_url"] = f"https://polymarket.com/event/{slug}"
+
+                # Días a vencimiento
+                end_str = m.get("endDate") or m.get("end_date_iso") or ""
+                if end_str:
+                    try:
+                        end_dt  = datetime.fromisoformat(
+                            end_str.replace("Z", "+00:00")
+                        )
+                        now_dt  = datetime.now(timezone.utc)
+                        delta_d = (end_dt - now_dt).total_seconds() / 86400
+                        result["days_to_expiry"] = max(0.01, delta_d)
+                    except ValueError:
+                        pass
+                break
+
+        except Exception as e:
+            logging.debug(f"[MARKET INFO] {token_id[:12]}: {e}")
+
+        self._market_cache[token_id] = result
+        return result
+
+    async def _get_price(self, token_id: str) -> Optional[float]:
+        try:
+            loop = asyncio.get_event_loop()
+            mid  = await loop.run_in_executor(
+                None, lambda: self.client.get_midpoint(token_id)
+            )
+            return float(mid["mid"])
+        except Exception:
+            return None
+
+    async def _available_balance(self) -> float:
+        try:
+            from py_clob_client.clob_types import AssetType, BalanceAllowanceParams
+            loop = asyncio.get_event_loop()
+            bal  = await loop.run_in_executor(
+                None,
+                lambda: self.client.get_balance_allowance(
+                    BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
+                ),
+            )
+            return float(bal.get("balance", 0)) / 1e6
+        except Exception:
+            return 0.0
+
+    def _current_latency_ms(self) -> float:
+        """Lee la latencia del block_monitor (ya calculada en background)."""
+        try:
+            from core.block_monitor import block_monitor
+            return float(block_monitor.latency_ms)
+        except Exception:
+            return 200.0   # fallback conservador
+
+    @staticmethod
+    def _current_period() -> int:
+        return (int(time.time()) // 300) * 300

@@ -1,0 +1,1659 @@
+================================================================================
+GENGAR OS — ENGINEERING BRIEF COMPLETO PARA CLAUDE CODE
+Versión 1.0 | Abril 2026
+================================================================================
+CONTEXTO: Este documento es la instrucción maestra para construir "Gengar OS",
+el frontend de monitoreo del bot de trading GENGAR (Polymarket + Binance + MEXC).
+Claude Code debe leer este documento completo antes de escribir una sola línea.
+================================================================================
+
+ÍNDICE
+------
+PARTE 0  — Contexto del sistema GENGAR (para Claude Code)
+PARTE I  — Especificaciones de diseño Gengar OS
+PARTE II — Stack tecnológico y configuración base
+PARTE III — Componentes de referencia curados (repos + links)
+PARTE IV — Arquitectura de telemetría Redis → FastAPI → WebSocket → UI
+PARTE V  — Código base: tailwind.config + globals.css + layout skeleton
+PARTE VI — Componentes core con código completo
+PARTE VII — Micro-animaciones Framer Motion para quants
+PARTE VIII — Optimización React para datos de alta frecuencia
+PARTE IX — Secuencia de deployment
+PARTE X  — Checklist de implementación para Claude Code
+================================================================================
+
+
+================================================================================
+PARTE 0 — CONTEXTO DEL SISTEMA GENGAR (CRÍTICO PARA CLAUDE CODE)
+================================================================================
+
+GENGAR es un bot de trading algorítmico en Python/asyncio que opera en:
+  - Polymarket: mercados de predicción binarios (Yes/No USDC en Polygon)
+  - Binance: BTC/USDT spot y perpetuos para señales LOB
+  - MEXC: cross-exchange arb
+
+MÓDULOS ACTIVOS DEL BOT:
+  copy_trader      → copia wallets alpha de Polymarket
+  latency_arb      → arbitraje cross-exchange Binance/MEXC
+  haunter          → predicción BTC 5-min con patrones LOB
+  kelly_engine     → sizing de apuestas (Bayesian Kelly, fee=2.0%)
+  chain_watcher    → monitoreo on-chain Polygon/Alchemy WebSocket
+  trade_journal    → registro de todas las operaciones
+
+BANKROLL ACTUAL: $38 USDC live + $63 USDC pendientes de redención
+INFRAESTRUCTURA: Python asyncio → Redis Pub/Sub → FastAPI WebSocket → Next.js
+
+LO QUE GENGAR OS DEBE MOSTRAR EN TIEMPO REAL:
+  1. Bankroll actual y PnL acumulado
+  2. Posiciones abiertas en Polymarket (mercado, precio, EV, Kelly fraction)
+  3. Stream de logs del motor (executions, señales, errores)
+  4. Señal del Haunter (p(UP) para BTC 5-min, confianza, régimen de vol)
+  5. Estado del LOB de BTC (OFI, queue imbalance, spread)
+  6. Latencia RPC Polygon/Alchemy
+  7. Funding rate y régimen de perps BTC
+  8. Oportunidades negRisk detectadas (scanner)
+  9. Radar de anomalías (yes-side bias, large-trade OFI)
+  10. Gráfico de precio BTC con probabilidad implícita de Polymarket superpuesta
+
+
+================================================================================
+PARTE I — ESPECIFICACIONES DE DISEÑO GENGAR OS
+================================================================================
+
+PALETA DE COLORES (OBLIGATORIA — NO MODIFICAR):
+  --gengar-bg:        #0D0D12   (Abyssal Black — fondo principal)
+  --gengar-surface:   #13131A   (surface elevado, cards, panels)
+  --gengar-border:    #1E1E2E   (bordes sutiles entre paneles)
+  --gengar-purple:    #7852FF   (Gengar Purple — acento primario, bordes activos)
+  --gengar-purple-dim:#3D2A8A   (Purple atenuado — hover states, backgrounds)
+  --gengar-green:     #00FF41   (Matrix Green — +EV, PnL positivo, logs live)
+  --gengar-green-dim: #00A829   (Green atenuado — barras de bids en LOB)
+  --gengar-red:       #FF2A55   (Neon Red — stop-loss, errores, asks en LOB)
+  --gengar-red-dim:   #8B0023   (Red atenuado — fondos de alerta)
+  --gengar-amber:     #FFB800   (Amber — warnings, métricas neutras)
+  --gengar-text:      #E2E8F0   (texto principal)
+  --gengar-muted:     #6B7280   (texto secundario/labels)
+  --gengar-mono:      'JetBrains Mono', 'Geist Mono', monospace
+
+TIPOGRAFÍA:
+  - TODA data numérica: JetBrains Mono (prioritario) o Geist Mono
+  - Labels/headers: Inter o system-ui
+  - Terminal/logs: JetBrains Mono SIEMPRE
+  - Tamaños: datos críticos 14px, labels 11px, micro-data 10px
+
+VIBE DE REFERENCIA:
+  - Bloomberg Terminal: densidad de datos, monospaced, grids compactos
+  - Linear.app: limpieza, micro-interacciones, transiciones suaves
+  - Matrix/Cyberpunk: scanlines sutiles, neon pulses, colores fríos
+
+LAYOUT GRID (BENTO STYLE):
+  ┌─────────────────────────────────────────────────────────────────┐
+  │  TOPBAR: Bankroll | PnL | RPC Latency | BTC Price | Status     │
+  ├───────────┬─────────────────────────────────┬───────────────────┤
+  │           │                                 │                   │
+  │  SIDEBAR  │    MAIN CHART PANEL             │   RADAR GRID      │
+  │  LEFT     │    (Lightweight Charts)          │   (Bento 2x2)    │
+  │           │    BTC Price + EV overlay        │                   │
+  │  Network  │                                 │  Haunter Signal   │
+  │  Status   ├─────────────────────────────────┤  LOB OFI          │
+  │  Modules  │                                 │  negRisk Scanner  │
+  │  Active   │    TERMINAL LOG STREAM          │  Funding Regime   │
+  │           │    (WebSocket execution logs)   │                   │
+  │           │                                 │                   │
+  └───────────┴─────────────────────────────────┴───────────────────┘
+
+FILOSOFÍA UX:
+  - NUNCA bloquear el render por datos → usar skeletons
+  - NUNCA usar colores brillantes para estados neutros
+  - TODO número de dinero: JetBrains Mono, verde si >0, rojo si <0
+  - Los logs del terminal deben "deslizarse" hacia arriba (Framer Motion)
+  - Los alerts +EV deben "pulsar" suavemente en verde
+  - Estado de boot del sistema: animación tipo "System Booting..."
+
+
+================================================================================
+PARTE II — STACK TECNOLÓGICO Y CONFIGURACIÓN BASE
+================================================================================
+
+FRONTEND:
+  Framework:    Next.js 14+ con App Router
+  Estilos:      Tailwind CSS v4
+  Componentes:  shadcn/ui (base) + Aceternity UI (efectos) + Magic UI (animaciones)
+  Gráficos:     lightweight-charts v5 (TradingView) — HTML5 Canvas, 60 FPS
+  Animaciones:  Framer Motion v11
+  Estado:       Zustand v5 (NO Context para datos de alta frecuencia)
+  WebSocket:    native WebSocket API + custom hook con requestAnimationFrame batching
+  Fuentes:      JetBrains Mono (datos) + Inter (UI)
+
+BACKEND TELEMETRÍA:
+  Broker:       Redis 7+ (Pub/Sub)
+  Server:       FastAPI + uvicorn con redis.asyncio
+  Canal Redis:  "gengar_os_stream"
+  Puerto WS:    8000 (/ws/stream)
+  Schemas:      Pydantic v2 (SystemTick, OrderBookSnap, ExecutionLog)
+
+INSTALACIÓN BASE:
+  # Next.js + Tailwind + shadcn
+  npx create-next-app@latest gengar-os --typescript --tailwind --app
+  cd gengar-os
+  npx shadcn@latest init
+  
+  # Componentes shadcn necesarios
+  npx shadcn@latest add card badge separator scroll-area tooltip
+  
+  # Dependencias principales
+  npm install lightweight-charts framer-motion zustand
+  npm install @tanstack/react-virtual  # virtualización de listas largas
+  npm install geist                    # Geist Mono como fallback
+  
+  # Dev dependencies
+  npm install -D @types/node
+
+
+================================================================================
+PARTE III — REPOS Y REFERENCIAS CURADOS
+================================================================================
+
+--- COMPONENTES UI DE TRADING ---
+
+[1] lab49/react-order-book — Order Book component React (USAR COMO BASE)
+    URL: https://github.com/lab49/react-order-book
+    Instalación: npm install @lab49/react-order-book
+    Por qué: unopinionated styling, BTC depth visualization lista para customizar
+    Config Gengar OS:
+      askColor: [255, 42, 85]      // --gengar-red
+      bidColor: [0, 168, 41]       // --gengar-green-dim
+      fullOpacity: false            // barras con gradiente de profundidad
+
+[2] mihailgaberov/orderbook — Full LOB app TypeScript + WebSocket
+    URL: https://github.com/mihailgaberov/orderbook
+    Por qué: depth visualizer con barras de color gradiente por nivel
+    Pattern: depth_level / max_total → width del color bar (0% a 100%)
+
+[3] TradingView Lightweight Charts v5 — HTML5 Canvas charts
+    URL: https://github.com/tradingview/lightweight-charts
+    Docs: https://tradingview.github.io/lightweight-charts/
+    React tutorial: https://tradingview.github.io/lightweight-charts/tutorials/react/simple
+    Por qué: 45KB, 60 FPS, Canvas (no SVG), no bloquea el thread
+    Instalación: npm install lightweight-charts
+
+[4] DOM Replay (Databento + React + WebSocket)
+    URL: https://github.com/gty3/dom-replay
+    Por qué: reference implementation de order book DOM en Next.js + WebSockets
+    Artículo: https://medium.databento.com/how-to-build-an-order-book-dom-visualization
+
+--- COMPONENTES UI GENERALES ---
+
+[5] shadcn/ui — base components
+    URL: https://ui.shadcn.com/
+    Instalar: npx shadcn@latest add [component]
+    Para Gengar OS: card, badge, separator, scroll-area, tooltip, button
+
+[6] Aceternity UI — efectos y animaciones premium
+    URL: https://ui.aceternity.com/
+    Por qué: TypewriterEffect (system boot), BackgroundBeams (radar), SpotlightCard
+    Components específicos para Gengar OS:
+      - TypewriterEffect → "GENGAR OS v1.0 LOADING..."
+      - SpotlightCard → panels del radar
+      - BackgroundBeams → fondo del main chart
+      - TextGenerateEffect → labels animados
+      - Meteors → efecto de fondo para alertas
+
+[7] Magic UI — animaciones de datos
+    URL: https://magicui.design/
+    GitHub: https://github.com/magicuidesign/magicui
+    Por qué: NumberTicker (bankroll animado), AnimatedShinyText, BorderBeam
+    Components específicos:
+      - NumberTicker → bankroll, PnL, precios BTC
+      - AnimatedShinyText → status labels como [LIVE] [+EV DETECTED]
+      - BorderBeam → bordes pulsantes en alerts activas
+      - TerminalTyping → boot sequence de Gengar OS
+      - BlurFade → fade in de panels al cargar
+
+[8] Spectrum UI (Aceternity + Magic + shadcn combinados)
+    URL: https://github.com/arihantcodes/spectrum-ui
+    Por qué: colección pre-integrada de los tres
+
+[9] awesome-shadcn-ui — referencia de todo el ecosistema
+    URL: https://github.com/birobirobiro/awesome-shadcn-ui
+    Buscar: "terminal", "cyberpunk", "fintech", "bento"
+    Highlight: "A terminal-styled cyberpunk component library for Next.js
+                with scanline effects, glowing borders, and monospace typography"
+
+[10] motion-primitives — animaciones más simples que Aceternity
+     URL: https://motion-primitives.com/
+     Por qué: InView, TextEffect, ScrollProgress — más livianos que Framer full
+
+--- REFERENCIA VISUAL (BENTO GRIDS FINTECH) ---
+
+[11] Fintech template Shadcn + Next.js
+     URL: https://shadcntemplates.com/ (buscar "fintech")
+     Layout bento para KPIs financieros
+
+[12] VisualHFT — desktop HFT GUI de referencia (C# pero visualmente inspirador)
+     URL: https://github.com/visualhft/VisualHFT
+     Por qué: muestra cómo una interfaz HFT real organiza LOB, microestructura, TCA
+
+
+================================================================================
+PARTE IV — ARQUITECTURA DE TELEMETRÍA
+================================================================================
+
+FLUJO COMPLETO (sin latencia en el trading engine):
+
+  [GENGAR Python Engine]
+         │ redis.publish("gengar_os_stream", json_payload)  → ~0.2ms
+         │ (no-blocking, fire-and-forget)
+         ▼
+  [Redis 7 — Canal: gengar_os_stream]
+         │
+         ▼
+  [FastAPI telemetry_server.py]
+   - Suscriptor async con redis.asyncio
+   - WebSocket endpoint: ws://localhost:8000/ws/stream
+   - Broadcast a todos los clientes conectados
+         │
+         ▼
+  [Next.js Gengar OS — Browser]
+   - useGENGARStream() hook con requestAnimationFrame batching
+   - Zustand store atómico por tipo de dato
+   - React componentes con React.memo para evitar re-renders
+
+PAYLOAD SCHEMAS (Pydantic v2):
+
+  # telemetry_schemas.py
+  from pydantic import BaseModel
+  from typing import Literal
+  from datetime import datetime
+  
+  class SystemTick(BaseModel):
+      type: Literal["system_tick"] = "system_tick"
+      timestamp: float
+      bankroll_usdc: float
+      pending_redemption_usdc: float
+      rpc_latency_ms: float
+      active_positions: int
+      btc_price: float
+      funding_rate_8h: float
+      vol_regime: Literal["LOW", "MEDIUM", "HIGH", "EXTREME"]
+      engine_status: Literal["LIVE", "PAPER", "PAUSED", "ERROR"]
+  
+  class OrderBookSnap(BaseModel):
+      type: Literal["orderbook_snap"] = "orderbook_snap"
+      timestamp: float
+      market_id: str
+      market_description: str
+      yes_price: float
+      no_price: float
+      spread: float
+      true_probability: float          # p(UP) del modelo Haunter
+      kelly_fraction: float
+      ev_per_dollar: float
+      ofi_weighted: float              # Order Flow Imbalance
+      queue_imbalance: float
+      oracle_lag_seconds: float
+      time_to_resolution_seconds: float
+  
+  class ExecutionLog(BaseModel):
+      type: Literal["execution_log"] = "execution_log"
+      timestamp: float
+      action_type: str   # [KELLY_BET] [WIN] [LOSS] [NEGRISK_ARB] [HAUNTER_SIGNAL]
+                         # [KELLY_EXIT] [COPY_TRADE] [ERROR] [WARNING] [INFO]
+      message: str
+      pnl_usdc: float | None = None
+      market_id: str | None = None
+      severity: Literal["info", "success", "warning", "error"] = "info"
+  
+  class HaunterSignal(BaseModel):
+      type: Literal["haunter_signal"] = "haunter_signal"
+      timestamp: float
+      p_up: float                      # probabilidad de que BTC suba
+      confidence: float                # IC rolling del modelo
+      vol_regime: str
+      funding_regime: str
+      ofi_multi: float
+      chainlink_price: float
+      binance_price: float
+      oracle_lag_usd: float
+      time_to_resolution: float
+      recommended_action: Literal["BUY_YES", "BUY_NO", "SKIP"]
+      kelly_fraction: float
+
+TELEMETRY SERVER (telemetry_server.py):
+
+  import asyncio
+  import json
+  from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+  from fastapi.middleware.cors import CORSMiddleware
+  import redis.asyncio as aioredis
+  
+  app = FastAPI(title="Gengar OS Telemetry Server")
+  app.add_middleware(
+      CORSMiddleware,
+      allow_origins=["http://localhost:3000", "https://gengar-os.your-domain.com"],
+      allow_methods=["*"],
+      allow_headers=["*"],
+  )
+  
+  REDIS_URL = "redis://localhost:6379"
+  CHANNEL = "gengar_os_stream"
+  
+  class ConnectionManager:
+      def __init__(self):
+          self.active: list[WebSocket] = []
+      
+      async def connect(self, ws: WebSocket):
+          await ws.accept()
+          self.active.append(ws)
+      
+      def disconnect(self, ws: WebSocket):
+          self.active.remove(ws)
+      
+      async def broadcast(self, message: str):
+          dead = []
+          for ws in self.active:
+              try:
+                  await ws.send_text(message)
+              except Exception:
+                  dead.append(ws)
+          for ws in dead:
+              self.active.remove(ws)
+  
+  manager = ConnectionManager()
+  
+  @app.on_event("startup")
+  async def startup():
+      asyncio.create_task(redis_subscriber())
+  
+  async def redis_subscriber():
+      r = await aioredis.from_url(REDIS_URL, decode_responses=True)
+      pubsub = r.pubsub()
+      await pubsub.subscribe(CHANNEL)
+      async for message in pubsub.listen():
+          if message["type"] == "message":
+              await manager.broadcast(message["data"])
+  
+  @app.websocket("/ws/stream")
+  async def websocket_stream(websocket: WebSocket):
+      await manager.connect(websocket)
+      try:
+          while True:
+              await websocket.receive_text()  # keep-alive
+      except WebSocketDisconnect:
+          manager.disconnect(websocket)
+
+BROADCAST UTILITY (para el main engine Python):
+
+  import redis.asyncio as aioredis
+  import json
+  from datetime import datetime
+  
+  REDIS_URL = "redis://localhost:6379"
+  CHANNEL = "gengar_os_stream"
+  
+  async def broadcast_telemetry(redis_client, event_type: str, payload: dict):
+      """
+      Non-blocking telemetry broadcast. Fire-and-forget.
+      Añadir type y timestamp automáticamente.
+      Latencia: ~0.2ms — seguro usar en el hot path del trading loop.
+      """
+      try:
+          payload["type"] = event_type
+          payload["timestamp"] = datetime.utcnow().timestamp()
+          await redis_client.publish(CHANNEL, json.dumps(payload))
+      except Exception:
+          pass  # NUNCA dejar que el telemetry afecte el trading loop
+  
+  # EJEMPLO DE USO EN GENGAR:
+  async def on_trade_executed(redis, market_id, action, pnl):
+      await broadcast_telemetry(redis, "execution_log", {
+          "action_type": "[WIN]" if pnl > 0 else "[LOSS]",
+          "message": f"Market {market_id}: PnL = ${pnl:.2f} USDC",
+          "pnl_usdc": pnl,
+          "market_id": market_id,
+          "severity": "success" if pnl > 0 else "error",
+      })
+
+
+================================================================================
+PARTE V — CÓDIGO BASE: tailwind.config + globals.css
+================================================================================
+
+// tailwind.config.ts
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  darkMode: ["class"],
+  content: [
+    "./pages/**/*.{ts,tsx}",
+    "./components/**/*.{ts,tsx}",
+    "./app/**/*.{ts,tsx}",
+    "./src/**/*.{ts,tsx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        gengar: {
+          bg:         "#0D0D12",
+          surface:    "#13131A",
+          border:     "#1E1E2E",
+          purple:     "#7852FF",
+          "purple-dim": "#3D2A8A",
+          green:      "#00FF41",
+          "green-dim": "#00A829",
+          red:        "#FF2A55",
+          "red-dim":  "#8B0023",
+          amber:      "#FFB800",
+          text:       "#E2E8F0",
+          muted:      "#6B7280",
+        },
+      },
+      fontFamily: {
+        mono: ["JetBrains Mono", "Geist Mono", "Fira Code", "monospace"],
+        sans: ["Inter", "system-ui", "sans-serif"],
+      },
+      animation: {
+        "neon-pulse":    "neonPulse 2s ease-in-out infinite",
+        "red-pulse":     "redPulse 1s ease-in-out infinite",
+        "scanline":      "scanline 8s linear infinite",
+        "slide-up":      "slideUp 0.3s ease-out",
+        "fade-in":       "fadeIn 0.4s ease-out",
+        "matrix-rain":   "matrixRain 20s linear infinite",
+        "border-beam":   "borderBeam 4s linear infinite",
+        "boot-blink":    "bootBlink 1s step-end infinite",
+      },
+      keyframes: {
+        neonPulse: {
+          "0%, 100%": { boxShadow: "0 0 4px #00FF41, 0 0 8px #00FF4140" },
+          "50%":      { boxShadow: "0 0 8px #00FF41, 0 0 20px #00FF4180, 0 0 40px #00FF4120" },
+        },
+        redPulse: {
+          "0%, 100%": { boxShadow: "0 0 4px #FF2A55, 0 0 8px #FF2A5540" },
+          "50%":      { boxShadow: "0 0 8px #FF2A55, 0 0 20px #FF2A5580" },
+        },
+        scanline: {
+          "0%":   { transform: "translateY(-100%)" },
+          "100%": { transform: "translateY(100vh)" },
+        },
+        slideUp: {
+          from: { opacity: "0", transform: "translateY(8px)" },
+          to:   { opacity: "1", transform: "translateY(0)" },
+        },
+        fadeIn: {
+          from: { opacity: "0" },
+          to:   { opacity: "1" },
+        },
+        borderBeam: {
+          "0%":   { backgroundPosition: "0% 0%" },
+          "100%": { backgroundPosition: "100% 100%" },
+        },
+        bootBlink: {
+          "0%, 100%": { opacity: "1" },
+          "50%":      { opacity: "0" },
+        },
+      },
+      backgroundImage: {
+        "gengar-grid": `
+          linear-gradient(rgba(120, 82, 255, 0.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(120, 82, 255, 0.03) 1px, transparent 1px)
+        `,
+      },
+      backgroundSize: {
+        "gengar-grid": "40px 40px",
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
+
+---
+
+/* app/globals.css */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700&family=Inter:wght@300;400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --gengar-bg:        #0D0D12;
+  --gengar-surface:   #13131A;
+  --gengar-border:    #1E1E2E;
+  --gengar-purple:    #7852FF;
+  --gengar-purple-dim:#3D2A8A;
+  --gengar-green:     #00FF41;
+  --gengar-green-dim: #00A829;
+  --gengar-red:       #FF2A55;
+  --gengar-red-dim:   #8B0023;
+  --gengar-amber:     #FFB800;
+  --gengar-text:      #E2E8F0;
+  --gengar-muted:     #6B7280;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html, body {
+  background-color: var(--gengar-bg);
+  color: var(--gengar-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;  /* Terminal no hace scroll de la página */
+  height: 100vh;
+}
+
+/* Scrollbars estilo terminal */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--gengar-bg); }
+::-webkit-scrollbar-thumb { background: var(--gengar-purple-dim); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gengar-purple); }
+
+/* Clase base para datos numéricos */
+.data-number {
+  font-family: 'JetBrains Mono', 'Geist Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Clases semánticas */
+.text-positive { color: var(--gengar-green); }
+.text-negative { color: var(--gengar-red); }
+.text-neutral  { color: var(--gengar-amber); }
+.text-accent   { color: var(--gengar-purple); }
+
+/* Panel base */
+.panel {
+  background: var(--gengar-surface);
+  border: 1px solid var(--gengar-border);
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Efecto scanline sutil */
+.panel::before {
+  content: '';
+  position: absolute;
+  top: -100%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gengar-purple), transparent);
+  opacity: 0.4;
+  animation: scanline 8s linear infinite;
+  pointer-events: none;
+}
+
+/* Borde activo con glow */
+.panel-active {
+  border-color: var(--gengar-purple);
+  box-shadow: 0 0 0 1px var(--gengar-purple), inset 0 0 20px rgba(120, 82, 255, 0.05);
+}
+
+/* Neon green badge */
+.badge-live {
+  background: rgba(0, 255, 65, 0.1);
+  border: 1px solid rgba(0, 255, 65, 0.3);
+  color: var(--gengar-green);
+  animation: neonPulse 2s ease-in-out infinite;
+}
+
+/* Grid de fondo tipo Bloomberg */
+.bg-gengar-grid {
+  background-image: var(--tw-gradient-stops);
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(rgba(120, 82, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 82, 255, 0.03) 1px, transparent 1px);
+}
+
+/* Tabla de datos financieros */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+
+.data-table th {
+  color: var(--gengar-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--gengar-border);
+  text-align: right;
+}
+
+.data-table th:first-child { text-align: left; }
+
+.data-table td {
+  padding: 3px 8px;
+  text-align: right;
+  border-bottom: 1px solid rgba(30, 30, 46, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table td:first-child { text-align: left; }
+
+.data-table tr:hover td {
+  background: rgba(120, 82, 255, 0.05);
+}
+
+
+================================================================================
+PARTE VI — COMPONENTES CORE CON CÓDIGO COMPLETO
+================================================================================
+
+--- 1. LAYOUT PRINCIPAL (app/layout.tsx) ---
+
+// app/layout.tsx
+import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'Gengar OS v1.0',
+  description: 'Gengar Research Institutional Trading Terminal',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className="dark">
+      <body className="bg-gengar-bg text-gengar-text h-screen overflow-hidden">
+        {children}
+      </body>
+    </html>
+  );
+}
+
+--- 2. LAYOUT DEL TERMINAL (app/page.tsx) ---
+
+// app/page.tsx
+import { TopBar } from '@/components/TopBar';
+import { LeftSidebar } from '@/components/LeftSidebar';
+import { ChartPanel } from '@/components/ChartPanel';
+import { TerminalLog } from '@/components/TerminalLog';
+import { RadarGrid } from '@/components/RadarGrid';
+import { GENGARProvider } from '@/components/GENGARProvider';
+
+export default function GENGARDashboard() {
+  return (
+    <GENGARProvider>
+      <div className="flex flex-col h-screen bg-gengar-bg bg-gengar-grid">
+        {/* Top Bar */}
+        <TopBar />
+        
+        {/* Main Grid */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left Sidebar */}
+          <LeftSidebar />
+          
+          {/* Center: Chart + Terminal */}
+          <div className="flex flex-col flex-1 min-w-0">
+            {/* Chart Panel - upper 60% */}
+            <div className="flex-[3] min-h-0">
+              <ChartPanel />
+            </div>
+            {/* Terminal Log - lower 40% */}
+            <div className="flex-[2] min-h-0">
+              <TerminalLog />
+            </div>
+          </div>
+          
+          {/* Right Radar Grid */}
+          <RadarGrid />
+        </div>
+      </div>
+    </GENGARProvider>
+  );
+}
+
+--- 3. ZUSTAND STORE (lib/store.ts) ---
+
+// lib/store.ts
+import { create } from 'zustand';
+
+// Tipos de payloads WebSocket
+interface SystemTick {
+  bankroll_usdc: number;
+  pending_redemption_usdc: number;
+  rpc_latency_ms: number;
+  active_positions: number;
+  btc_price: number;
+  funding_rate_8h: number;
+  vol_regime: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME';
+  engine_status: 'LIVE' | 'PAPER' | 'PAUSED' | 'ERROR';
+}
+
+interface ExecutionLog {
+  timestamp: number;
+  action_type: string;
+  message: string;
+  pnl_usdc?: number;
+  market_id?: string;
+  severity: 'info' | 'success' | 'warning' | 'error';
+}
+
+interface HaunterSignal {
+  p_up: number;
+  confidence: number;
+  vol_regime: string;
+  funding_regime: string;
+  ofi_multi: number;
+  oracle_lag_usd: number;
+  recommended_action: 'BUY_YES' | 'BUY_NO' | 'SKIP';
+  kelly_fraction: number;
+}
+
+interface GENGARStore {
+  // System
+  systemTick: SystemTick | null;
+  setSystemTick: (tick: SystemTick) => void;
+  
+  // Logs — capped at 500 entries para evitar memory leaks
+  logs: ExecutionLog[];
+  addLog: (log: ExecutionLog) => void;
+  
+  // Haunter signal
+  haunterSignal: HaunterSignal | null;
+  setHaunterSignal: (signal: HaunterSignal) => void;
+  
+  // Connection status
+  wsConnected: boolean;
+  setWsConnected: (connected: boolean) => void;
+}
+
+export const useGENGARStore = create<GENGARStore>((set) => ({
+  systemTick: null,
+  setSystemTick: (tick) => set({ systemTick: tick }),
+  
+  logs: [],
+  addLog: (log) =>
+    set((state) => ({
+      logs: [log, ...state.logs].slice(0, 500), // máximo 500 logs en memoria
+    })),
+  
+  haunterSignal: null,
+  setHaunterSignal: (signal) => set({ haunterSignal: signal }),
+  
+  wsConnected: false,
+  setWsConnected: (wsConnected) => set({ wsConnected }),
+}));
+
+--- 4. WEBSOCKET HOOK CON RAF BATCHING (lib/useGENGARStream.ts) ---
+// CRÍTICO: usa requestAnimationFrame para no bloquear el render
+
+// lib/useGENGARStream.ts
+'use client';
+import { useEffect, useRef } from 'react';
+import { useGENGARStore } from './store';
+
+const WS_URL = process.env.NEXT_PUBLIC_GENGAR_WS_URL || 'ws://localhost:8000/ws/stream';
+const MAX_RECONNECT_DELAY = 30000;
+
+export function useGENGARStream() {
+  const ws = useRef<WebSocket | null>(null);
+  const buffer = useRef<any[]>([]);       // buffer de mensajes sin renderizar
+  const rafId = useRef<number | null>(null);
+  const reconnectDelay = useRef(1000);
+  
+  const { setSystemTick, addLog, setHaunterSignal, setWsConnected } = useGENGARStore.getState();
+  
+  const processBuffer = () => {
+    if (buffer.current.length === 0) return;
+    
+    // Procesar todos los mensajes acumulados en un solo frame
+    const batch = buffer.current.splice(0, buffer.current.length);
+    
+    for (const payload of batch) {
+      switch (payload.type) {
+        case 'system_tick':
+          setSystemTick(payload);
+          break;
+        case 'execution_log':
+          addLog(payload);
+          break;
+        case 'haunter_signal':
+          setHaunterSignal(payload);
+          break;
+        // orderbook_snap se maneja localmente sin Zustand para máxima velocidad
+      }
+    }
+    
+    rafId.current = null;
+  };
+  
+  const connect = () => {
+    if (ws.current?.readyState === WebSocket.OPEN) return;
+    
+    ws.current = new WebSocket(WS_URL);
+    
+    ws.current.onopen = () => {
+      setWsConnected(true);
+      reconnectDelay.current = 1000;
+    };
+    
+    ws.current.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        buffer.current.push(payload);
+        
+        // Flush buffer en el próximo frame de animación
+        if (!rafId.current) {
+          rafId.current = requestAnimationFrame(processBuffer);
+        }
+      } catch (_) {
+        // payload inválido → ignorar silenciosamente
+      }
+    };
+    
+    ws.current.onclose = () => {
+      setWsConnected(false);
+      // Exponential backoff reconexión
+      setTimeout(connect, reconnectDelay.current);
+      reconnectDelay.current = Math.min(reconnectDelay.current * 2, MAX_RECONNECT_DELAY);
+    };
+    
+    ws.current.onerror = () => {
+      ws.current?.close();
+    };
+  };
+  
+  useEffect(() => {
+    connect();
+    return () => {
+      if (rafId.current) cancelAnimationFrame(rafId.current);
+      ws.current?.close();
+    };
+  }, []);
+}
+
+--- 5. TOPBAR (components/TopBar.tsx) ---
+
+'use client';
+import { useGENGARStore } from '@/lib/store';
+
+export function TopBar() {
+  const systemTick = useGENGARStore((s) => s.systemTick);
+  const wsConnected = useGENGARStore((s) => s.wsConnected);
+  
+  const total = systemTick
+    ? systemTick.bankroll_usdc + systemTick.pending_redemption_usdc
+    : null;
+  
+  return (
+    <div className="flex items-center justify-between px-4 py-2 panel border-b border-gengar-border bg-gengar-surface/80 backdrop-blur-sm z-10 flex-shrink-0">
+      {/* Logo */}
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-gengar-purple font-bold text-sm tracking-widest">
+          GENGAR OS
+        </span>
+        <span className="font-mono text-gengar-muted text-xs">v1.0</span>
+        <div className={`badge-live px-2 py-0.5 rounded text-xs font-mono ${wsConnected ? '' : 'opacity-40'}`}>
+          {wsConnected ? '● LIVE' : '○ OFFLINE'}
+        </div>
+      </div>
+      
+      {/* Key Metrics */}
+      <div className="flex items-center gap-6">
+        {/* Bankroll */}
+        <div className="flex flex-col items-end">
+          <span className="text-gengar-muted text-[10px] uppercase tracking-wider">Bankroll</span>
+          <span className="data-number text-gengar-green text-sm font-semibold">
+            ${systemTick ? systemTick.bankroll_usdc.toFixed(2) : '--.--.--'}
+          </span>
+        </div>
+        
+        {/* Pending Redemption */}
+        <div className="flex flex-col items-end">
+          <span className="text-gengar-muted text-[10px] uppercase tracking-wider">Pending</span>
+          <span className="data-number text-gengar-amber text-sm font-semibold">
+            ${systemTick ? systemTick.pending_redemption_usdc.toFixed(2) : '--.--.--'}
+          </span>
+        </div>
+        
+        {/* BTC Price */}
+        <div className="flex flex-col items-end">
+          <span className="text-gengar-muted text-[10px] uppercase tracking-wider">BTC/USD</span>
+          <span className="data-number text-gengar-text text-sm font-semibold">
+            ${systemTick ? systemTick.btc_price.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '---,---'}
+          </span>
+        </div>
+        
+        {/* RPC Latency */}
+        <div className="flex flex-col items-end">
+          <span className="text-gengar-muted text-[10px] uppercase tracking-wider">RPC Lat</span>
+          <span className={`data-number text-sm font-semibold ${
+            !systemTick ? 'text-gengar-muted' :
+            systemTick.rpc_latency_ms < 100 ? 'text-gengar-green' :
+            systemTick.rpc_latency_ms < 300 ? 'text-gengar-amber' : 'text-gengar-red'
+          }`}>
+            {systemTick ? `${Math.round(systemTick.rpc_latency_ms)}ms` : '---ms'}
+          </span>
+        </div>
+        
+        {/* Engine Status */}
+        <div className={`px-3 py-1 rounded border text-xs font-mono font-semibold ${
+          systemTick?.engine_status === 'LIVE' ? 'border-gengar-green text-gengar-green bg-gengar-green/10' :
+          systemTick?.engine_status === 'PAPER' ? 'border-gengar-amber text-gengar-amber bg-gengar-amber/10' :
+          systemTick?.engine_status === 'ERROR' ? 'border-gengar-red text-gengar-red bg-gengar-red/10' :
+          'border-gengar-border text-gengar-muted'
+        }`}>
+          {systemTick?.engine_status ?? 'INIT'}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+--- 6. LIGHTWEIGHT CHART CON BTC + EV OVERLAY (components/ChartPanel.tsx) ---
+
+'use client';
+import { useEffect, useRef } from 'react';
+import { createChart, IChartApi, ISeriesApi, ColorType, CrosshairMode } from 'lightweight-charts';
+import { useGENGARStore } from '@/lib/store';
+
+export function ChartPanel() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const evLineRef = useRef<ISeriesApi<'Line'> | null>(null);
+  
+  useEffect(() => {
+    if (!containerRef.current) return;
+    
+    const chart = createChart(containerRef.current, {
+      layout: {
+        background: { type: ColorType.Solid, color: '#0D0D12' },
+        textColor: '#6B7280',
+        fontFamily: "'JetBrains Mono', monospace",
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { color: '#1E1E2E', style: 2 },
+        horzLines: { color: '#1E1E2E', style: 2 },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#7852FF', labelBackgroundColor: '#3D2A8A' },
+        horzLine: { color: '#7852FF', labelBackgroundColor: '#3D2A8A' },
+      },
+      rightPriceScale: {
+        borderColor: '#1E1E2E',
+        textColor: '#6B7280',
+      },
+      timeScale: {
+        borderColor: '#1E1E2E',
+        textColor: '#6B7280',
+        timeVisible: true,
+        secondsVisible: false,
+      },
+      handleScroll: { vertTouchDrag: false },
+    });
+    
+    // Candlestick series (BTC/USD)
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#00FF41',
+      downColor: '#FF2A55',
+      borderUpColor: '#00FF41',
+      borderDownColor: '#FF2A55',
+      wickUpColor: '#00A829',
+      wickDownColor: '#8B0023',
+    });
+    
+    // True Probability line (Gengar Purple, dashed)
+    const evLine = chart.addLineSeries({
+      color: '#7852FF',
+      lineWidth: 1,
+      lineStyle: 2,  // dashed
+      title: 'True Prob',
+      priceLineVisible: false,
+      crosshairMarkerVisible: true,
+      crosshairMarkerRadius: 4,
+    });
+    
+    chartRef.current = chart;
+    candleSeriesRef.current = candleSeries;
+    evLineRef.current = evLine;
+    
+    // Auto-resize
+    const resizeObserver = new ResizeObserver(() => {
+      if (containerRef.current) {
+        chart.applyOptions({
+          width: containerRef.current.clientWidth,
+          height: containerRef.current.clientHeight,
+        });
+      }
+    });
+    resizeObserver.observe(containerRef.current);
+    
+    return () => {
+      resizeObserver.disconnect();
+      chart.remove();
+    };
+  }, []);
+  
+  return (
+    <div className="panel flex flex-col h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-gengar-border flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-gengar-muted uppercase tracking-wider">BTC/USD</span>
+          <span className="font-mono text-xs text-gengar-purple">5M</span>
+        </div>
+        <div className="flex items-center gap-3 text-[10px] font-mono">
+          <span className="flex items-center gap-1">
+            <span className="w-3 border-t border-gengar-green"></span>
+            <span className="text-gengar-muted">BTC Price</span>
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-3 border-t border-dashed border-gengar-purple"></span>
+            <span className="text-gengar-muted">True Prob</span>
+          </span>
+        </div>
+      </div>
+      {/* Chart container */}
+      <div ref={containerRef} className="flex-1 min-h-0" />
+    </div>
+  );
+}
+
+
+================================================================================
+PARTE VII — MICRO-ANIMACIONES FRAMER MOTION PARA QUANTS
+================================================================================
+
+--- 1. TERMINAL LOG (components/TerminalLog.tsx) ---
+// Logs se "deslizan" hacia arriba con AnimatePresence
+
+'use client';
+import { useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useGENGARStore } from '@/lib/store';
+import { useGENGARStream } from '@/lib/useGENGARStream';
+
+const LOG_COLORS = {
+  info:    'text-gengar-muted',
+  success: 'text-gengar-green',
+  warning: 'text-gengar-amber',
+  error:   'text-gengar-red',
+};
+
+const ACTION_COLORS: Record<string, string> = {
+  '[WIN]':            'text-gengar-green',
+  '[LOSS]':           'text-gengar-red',
+  '[KELLY_BET]':      'text-gengar-purple',
+  '[KELLY_EXIT]':     'text-gengar-amber',
+  '[HAUNTER_SIGNAL]': 'text-gengar-green',
+  '[NEGRISK_ARB]':    'text-gengar-purple',
+  '[COPY_TRADE]':     'text-gengar-text',
+  '[ERROR]':          'text-gengar-red',
+  '[WARNING]':        'text-gengar-amber',
+  '[INFO]':           'text-gengar-muted',
+};
+
+export function TerminalLog() {
+  useGENGARStream();  // Inicializa WebSocket aquí
+  
+  const logs = useGENGARStore((s) => s.logs);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  
+  // Auto-scroll al último log
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [logs.length]);
+  
+  return (
+    <div className="panel flex flex-col h-full">
+      {/* Terminal header */}
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-gengar-border flex-shrink-0">
+        <div className="flex gap-1.5">
+          <div className="w-3 h-3 rounded-full bg-gengar-red/70" />
+          <div className="w-3 h-3 rounded-full bg-gengar-amber/70" />
+          <div className="w-3 h-3 rounded-full bg-gengar-green/70" />
+        </div>
+        <span className="font-mono text-[10px] text-gengar-muted uppercase tracking-widest ml-2">
+          gengar_engine.log
+        </span>
+        <div className="ml-auto badge-live px-2 py-0.5 rounded text-[10px] font-mono">
+          STREAMING
+        </div>
+      </div>
+      
+      {/* Log stream */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-0.5 font-mono text-xs">
+        <AnimatePresence initial={false} mode="popLayout">
+          {logs.map((log, i) => (
+            <motion.div
+              key={`${log.timestamp}-${i}`}
+              initial={{ opacity: 0, y: 8, x: -4 }}
+              animate={{ opacity: 1, y: 0, x: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="flex items-start gap-3 py-0.5 px-2 rounded hover:bg-white/[0.02] group"
+            >
+              {/* Timestamp */}
+              <span className="text-gengar-border group-hover:text-gengar-muted transition-colors flex-shrink-0 text-[10px] mt-0.5">
+                {new Date(log.timestamp * 1000).toISOString().substr(11, 12)}
+              </span>
+              
+              {/* Action type */}
+              <span className={`flex-shrink-0 font-bold text-[10px] mt-0.5 ${ACTION_COLORS[log.action_type] ?? 'text-gengar-muted'}`}>
+                {log.action_type}
+              </span>
+              
+              {/* Message */}
+              <span className={`${LOG_COLORS[log.severity]} break-all leading-relaxed`}>
+                {log.message}
+              </span>
+              
+              {/* PnL badge if present */}
+              {log.pnl_usdc !== undefined && log.pnl_usdc !== null && (
+                <span className={`ml-auto flex-shrink-0 font-bold ${log.pnl_usdc >= 0 ? 'text-gengar-green' : 'text-gengar-red'}`}>
+                  {log.pnl_usdc >= 0 ? '+' : ''}{log.pnl_usdc.toFixed(2)}
+                </span>
+              )}
+            </motion.div>
+          ))}
+        </AnimatePresence>
+        <div ref={bottomRef} />
+      </div>
+    </div>
+  );
+}
+
+--- 2. HAUNTER SIGNAL CARD (components/HaunterCard.tsx) ---
+// Pulso neon verde en detección +EV
+
+'use client';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useGENGARStore } from '@/lib/store';
+
+const directionConfig = {
+  BUY_YES:  { label: '▲ BUY YES', color: 'text-gengar-green', border: 'border-gengar-green', bg: 'bg-gengar-green/10' },
+  BUY_NO:   { label: '▼ BUY NO',  color: 'text-gengar-red',   border: 'border-gengar-red',   bg: 'bg-gengar-red/10' },
+  SKIP:     { label: '— SKIP',    color: 'text-gengar-muted', border: 'border-gengar-border', bg: 'transparent' },
+};
+
+export function HaunterCard() {
+  const signal = useGENGARStore((s) => s.haunterSignal);
+  
+  if (!signal) {
+    return (
+      <div className="panel p-3 h-full flex items-center justify-center">
+        <span className="text-gengar-muted font-mono text-xs">Awaiting signal...</span>
+      </div>
+    );
+  }
+  
+  const dir = directionConfig[signal.recommended_action];
+  const isActive = signal.recommended_action !== 'SKIP';
+  
+  return (
+    <motion.div
+      className={`panel p-3 h-full ${isActive ? 'panel-active' : ''}`}
+      animate={isActive ? {
+        boxShadow: [
+          '0 0 0px #00FF4100',
+          '0 0 8px #00FF4140',
+          '0 0 0px #00FF4100',
+        ],
+      } : {}}
+      transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-gengar-muted font-mono text-[10px] uppercase tracking-wider">Haunter Signal</span>
+        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${dir.color} ${dir.border} ${dir.bg}`}>
+          {dir.label}
+        </span>
+      </div>
+      
+      {/* Main probability gauge */}
+      <div className="mb-3">
+        <div className="flex justify-between items-baseline mb-1">
+          <span className="text-gengar-muted text-[10px] font-mono">P(UP)</span>
+          <span className="data-number text-lg font-bold text-gengar-text">
+            {(signal.p_up * 100).toFixed(1)}%
+          </span>
+        </div>
+        {/* Probability bar */}
+        <div className="h-2 bg-gengar-border rounded-full overflow-hidden">
+          <motion.div
+            className="h-full rounded-full"
+            style={{ background: signal.p_up > 0.55 ? '#00FF41' : signal.p_up < 0.45 ? '#FF2A55' : '#FFB800' }}
+            initial={{ width: 0 }}
+            animate={{ width: `${signal.p_up * 100}%` }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
+          />
+        </div>
+        <div className="flex justify-between text-[9px] text-gengar-muted font-mono mt-0.5">
+          <span>0%</span>
+          <span>50%</span>
+          <span>100%</span>
+        </div>
+      </div>
+      
+      {/* Metrics grid */}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] font-mono">
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Kelly</span>
+          <span className="text-gengar-purple font-semibold">
+            {(signal.kelly_fraction * 100).toFixed(1)}%
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">IC</span>
+          <span className={signal.confidence > 0.05 ? 'text-gengar-green' : 'text-gengar-amber'}>
+            {signal.confidence.toFixed(3)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">OFI</span>
+          <span className={signal.ofi_multi > 0 ? 'text-gengar-green' : 'text-gengar-red'}>
+            {signal.ofi_multi.toFixed(0)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Oracle Lag</span>
+          <span className={Math.abs(signal.oracle_lag_usd) > 50 ? 'text-gengar-green' : 'text-gengar-muted'}>
+            ${Math.abs(signal.oracle_lag_usd).toFixed(0)}
+          </span>
+        </div>
+        <div className="flex justify-between col-span-2">
+          <span className="text-gengar-muted">Vol Regime</span>
+          <span className={
+            signal.vol_regime === 'EXTREME' ? 'text-gengar-red' :
+            signal.vol_regime === 'HIGH' ? 'text-gengar-amber' :
+            'text-gengar-text'
+          }>
+            {signal.vol_regime}
+          </span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+--- 3. BOOT SEQUENCE (components/BootSequence.tsx) ---
+// Se muestra al iniciar Gengar OS antes de conectar el WebSocket
+
+'use client';
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+const BOOT_MESSAGES = [
+  { delay: 0,    msg: 'GENGAR OS v1.0 -- INITIALIZING...', type: 'system' },
+  { delay: 400,  msg: 'Loading Kelly Engine... [OK]', type: 'ok' },
+  { delay: 700,  msg: 'Loading Haunter Module... [OK]', type: 'ok' },
+  { delay: 1000, msg: 'Loading Chain Watcher... [OK]', type: 'ok' },
+  { delay: 1300, msg: 'Loading Copy Trader... [OK]', type: 'ok' },
+  { delay: 1600, msg: 'Connecting to Redis Pub/Sub... ', type: 'pending' },
+  { delay: 2000, msg: 'Redis connection established. [OK]', type: 'ok' },
+  { delay: 2300, msg: 'Opening WebSocket stream... ', type: 'pending' },
+  { delay: 2700, msg: 'WebSocket connected to gengar_os_stream. [LIVE]', type: 'live' },
+  { delay: 3000, msg: 'Syncing Polymarket CLOB... [OK]', type: 'ok' },
+  { delay: 3200, msg: '>> GENGAR OS READY. Monitoring live markets.', type: 'ready' },
+];
+
+export function BootSequence({ onComplete }: { onComplete: () => void }) {
+  const [visibleMessages, setVisibleMessages] = useState<typeof BOOT_MESSAGES>([]);
+  
+  useEffect(() => {
+    BOOT_MESSAGES.forEach((msg, i) => {
+      setTimeout(() => {
+        setVisibleMessages(prev => [...prev, msg]);
+        if (i === BOOT_MESSAGES.length - 1) {
+          setTimeout(onComplete, 600);
+        }
+      }, msg.delay);
+    });
+  }, []);
+  
+  const msgColor = (type: string) => ({
+    system: 'text-gengar-purple',
+    ok: 'text-gengar-green',
+    pending: 'text-gengar-amber',
+    live: 'text-gengar-green font-bold',
+    ready: 'text-gengar-green font-bold text-sm',
+  }[type] || 'text-gengar-text');
+  
+  return (
+    <div className="fixed inset-0 bg-gengar-bg flex items-center justify-center z-50">
+      <div className="max-w-lg w-full p-8 font-mono">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="text-2xl font-bold text-gengar-purple mb-8 tracking-widest"
+        >
+          GENGAR OS
+        </motion.div>
+        <div className="space-y-1">
+          <AnimatePresence>
+            {visibleMessages.map((msg, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.2 }}
+                className={`text-xs ${msgColor(msg.type)}`}
+              >
+                <span className="text-gengar-muted mr-2">&gt;</span>
+                {msg.msg}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+          {/* Cursor parpadeante */}
+          <div className="flex items-center gap-0">
+            <span className="text-gengar-muted text-xs">&gt;</span>
+            <motion.span
+              animate={{ opacity: [1, 0] }}
+              transition={{ duration: 0.8, repeat: Infinity, ease: 'steps(1)' }}
+              className="w-2 h-3 bg-gengar-green ml-1"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+--- 4. NEGRISK ALERT PULSE (components/NegRiskAlert.tsx) ---
+// Pulso en border cuando hay oportunidad de arb
+
+'use client';
+import { motion } from 'framer-motion';
+
+interface NegRiskOpp {
+  type: 'SELL_ALL_YES' | 'BUY_ALL_YES';
+  sum_yes: number;
+  net_profit: number;
+  n_markets: number;
+  group_id: string;
+}
+
+export function NegRiskAlert({ opportunity }: { opportunity: NegRiskOpp | null }) {
+  if (!opportunity) {
+    return (
+      <div className="panel p-3">
+        <span className="text-gengar-muted font-mono text-[10px] uppercase tracking-wider">negRisk Scanner</span>
+        <div className="mt-2 text-center text-gengar-muted text-xs font-mono py-4">
+          No opportunities detected
+        </div>
+      </div>
+    );
+  }
+  
+  return (
+    <motion.div
+      className="panel p-3"
+      animate={{
+        borderColor: ['#1E1E2E', '#7852FF', '#1E1E2E'],
+        boxShadow: ['0 0 0px #7852FF00', '0 0 12px #7852FF60', '0 0 0px #7852FF00'],
+      }}
+      transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-gengar-muted font-mono text-[10px] uppercase tracking-wider">negRisk Scanner</span>
+        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-gengar-purple text-gengar-purple bg-gengar-purple/10 animate-pulse">
+          ARB DETECTED
+        </span>
+      </div>
+      
+      <div className="space-y-1 font-mono text-xs">
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Type</span>
+          <span className={opportunity.type === 'SELL_ALL_YES' ? 'text-gengar-red' : 'text-gengar-green'}>
+            {opportunity.type}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Sum YES</span>
+          <span className="text-gengar-text">{opportunity.sum_yes.toFixed(4)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Net Profit</span>
+          <span className="text-gengar-green font-bold">+${(opportunity.net_profit * 100).toFixed(2)}¢</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gengar-muted">Markets</span>
+          <span className="text-gengar-text">{opportunity.n_markets}</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+
+================================================================================
+PARTE VIII — OPTIMIZACIÓN REACT PARA ALTA FRECUENCIA (REGLAS OBLIGATORIAS)
+================================================================================
+
+REGLA 1 — NUNCA setState en cada mensaje WebSocket:
+  
+  // ❌ INCORRECTO — causará lag con 20+ msgs/segundo
+  ws.onmessage = (e) => setState(JSON.parse(e.data));
+  
+  // ✅ CORRECTO — buffer + flush en requestAnimationFrame
+  ws.onmessage = (e) => {
+    buffer.current.push(JSON.parse(e.data));
+    if (!rafId.current) {
+      rafId.current = requestAnimationFrame(() => {
+        flushBuffer(buffer.current.splice(0));
+        rafId.current = null;
+      });
+    }
+  };
+
+REGLA 2 — Zustand con selectores atómicos (NO suscribirse al store completo):
+  
+  // ❌ INCORRECTO — re-renderiza en cualquier cambio del store
+  const store = useGENGARStore();
+  
+  // ✅ CORRECTO — solo re-renderiza cuando bankroll cambia
+  const bankroll = useGENGARStore((s) => s.systemTick?.bankroll_usdc);
+
+REGLA 3 — React.memo en TODOS los componentes de datos:
+  
+  const LogEntry = React.memo(({ log }: { log: ExecutionLog }) => (
+    <div>...</div>
+  ), (prev, next) => prev.log.timestamp === next.log.timestamp);
+
+REGLA 4 — Virtualización de listas largas (>100 items):
+  
+  import { useVirtualizer } from '@tanstack/react-virtual';
+  
+  const virtualizer = useVirtualizer({
+    count: logs.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 24,  // altura estimada de cada log entry
+    overscan: 10,
+  });
+
+REGLA 5 — Lightweight Charts actualizar via API imperativa (NO via re-render):
+  
+  // ❌ INCORRECTO — re-renderiza el componente con cada tick
+  useEffect(() => { setCandleData(newData); }, [newData]);
+  
+  // ✅ CORRECTO — actualización imperativa directa al canvas
+  useEffect(() => {
+    if (candleSeriesRef.current && newCandle) {
+      candleSeriesRef.current.update(newCandle);
+    }
+  }, [newCandle]);  // el ref no causa re-render
+
+REGLA 6 — useSyncExternalStore para datos de alta frecuencia compartidos:
+  
+  // Para datos que múltiples componentes consumen muy frecuentemente
+  // (alternativa a Zustand cuando se necesita máximo rendimiento)
+  
+  const btcPrice = useSyncExternalStore(
+    priceStore.subscribe,
+    priceStore.getSnapshot,
+    priceStore.getServerSnapshot,  // SSR
+  );
+
+REGLA 7 — Web Workers para cálculos pesados:
+  
+  // Calcular OFI multi-nivel, Kelly fractions, etc. en un Worker
+  // para no bloquear el main thread
+  
+  const worker = new Worker(new URL('./ofi.worker.ts', import.meta.url));
+  worker.postMessage({ lobSnapshot: currentLob, prevLob: prevLob });
+  worker.onmessage = (e) => { /* actualizar store con resultado */ };
+
+REGLA 8 — Cap de logs en memoria (previene memory leaks):
+  
+  // En el Zustand store:
+  addLog: (log) =>
+    set((state) => ({
+      logs: [log, ...state.logs].slice(0, 500),  // máximo 500 entradas
+    })),
+
+REFERENCIAS:
+  - "Streaming Backends & React" (SitePoint 2026): requestAnimationFrame batching
+    URL: https://www.sitepoint.com/streaming-backends-react-controlling-re-render-chaos/
+  - "React Context Performance Trap" (2026): useSyncExternalStore + Zustand
+    URL: https://azguards.com/performance-optimization/the-propagation-penalty-bypassing-react-context-re-renders-via-usesyncexternalstore/
+  - @tanstack/react-virtual: https://tanstack.com/virtual/latest
+  - Zustand docs: https://docs.pmnd.rs/zustand/getting-started/introduction
+
+
+================================================================================
+PARTE IX — SECUENCIA DE DEPLOYMENT (en orden exacto)
+================================================================================
+
+# 1. Redis (Nervio central del sistema)
+docker run --name gengar-redis -p 6379:6379 -d redis:alpine
+# Verificar: docker logs gengar-redis
+
+# 2. FastAPI Telemetry Server
+cd backend/telemetry
+pip install fastapi uvicorn redis aioredis pydantic
+uvicorn telemetry_server:app --host 0.0.0.0 --port 8000 --workers 1
+# NOTA: workers=1 para WebSocket (no se puede compartir estado entre workers)
+# Para escalar: usar Redis como broker de WebSockets
+
+# 3. Next.js Frontend
+cd frontend/gengar-os
+npm install
+cp .env.example .env.local
+# Editar: NEXT_PUBLIC_GENGAR_WS_URL=ws://localhost:8000/ws/stream
+npm run dev  # desarrollo
+npm run build && npm run start  # producción
+
+# 4. GENGAR Python Engine
+cd D:\claude\polybot   # o el path donde está el bot
+# En main.py: detectar si Redis está disponible antes de iniciar broadcast
+python main.py --mode LIVE
+
+VARIABLES DE ENTORNO (.env.local):
+  NEXT_PUBLIC_GENGAR_WS_URL=ws://localhost:8000/ws/stream
+  NEXT_PUBLIC_APP_NAME=GENGAR OS
+  NEXT_PUBLIC_VERSION=1.0.0
+
+ESTRUCTURA DE ARCHIVOS ESPERADA:
+  gengar-os/
+  ├── app/
+  │   ├── layout.tsx
+  │   ├── page.tsx
+  │   └── globals.css
+  ├── components/
+  │   ├── TopBar.tsx
+  │   ├── LeftSidebar.tsx
+  │   ├── ChartPanel.tsx
+  │   ├── TerminalLog.tsx
+  │   ├── RadarGrid.tsx
+  │   ├── HaunterCard.tsx
+  │   ├── NegRiskAlert.tsx
+  │   ├── FundingCard.tsx
+  │   ├── BootSequence.tsx
+  │   └── GENGARProvider.tsx
+  ├── lib/
+  │   ├── store.ts
+  │   ├── useGENGARStream.ts
+  │   └── utils.ts
+  ├── tailwind.config.ts
+  └── package.json
+
+
+================================================================================
+PARTE X — CHECKLIST DE IMPLEMENTACIÓN PARA CLAUDE CODE
+================================================================================
+
+FASE 1 — SETUP BASE (hacer primero):
+  [ ] crear proyecto Next.js con App Router + Tailwind
+  [ ] copiar tailwind.config.ts exacto de este documento
+  [ ] copiar globals.css exacto de este documento
+  [ ] instalar: lightweight-charts framer-motion zustand @tanstack/react-virtual
+  [ ] instalar fuentes JetBrains Mono vía Google Fonts en layout.tsx
+  [ ] crear lib/store.ts con Zustand store atómico
+  [ ] crear lib/useGENGARStream.ts con RAF batching
+  [ ] verificar que NEXT_PUBLIC_GENGAR_WS_URL está en .env.local
+
+FASE 2 — LAYOUT (después del setup):
+  [ ] app/page.tsx con grid layout 3 columnas
+  [ ] TopBar con métricas en tiempo real
+  [ ] LeftSidebar con estado de módulos GENGAR
+  [ ] ChartPanel con Lightweight Charts v5 dark theme
+  [ ] TerminalLog con AnimatePresence + slide-up
+  [ ] RadarGrid como Bento 2x2
+
+FASE 3 — COMPONENTES RADAR (después del layout):
+  [ ] HaunterCard con probability gauge + neon pulse
+  [ ] NegRiskAlert con border beam pulse
+  [ ] FundingCard con régimen indicator
+  [ ] LOBCard con OFI multi-nivel bars
+
+FASE 4 — POLISH (al final):
+  [ ] BootSequence con TypewriterEffect
+  [ ] Virtualización de TerminalLog con @tanstack/react-virtual
+  [ ] React.memo en TODOS los componentes de datos
+  [ ] Verificar que NO hay Context para datos de alta frecuencia
+  [ ] Probar con 100 msgs/segundo sin lag visible
+
+NOTAS FINALES PARA CLAUDE CODE:
+  1. Todos los números deben usar font-family: JetBrains Mono, monospace
+  2. Todos los números positivos: text-gengar-green (#00FF41)
+  3. Todos los números negativos: text-gengar-red (#FF2A55)
+  4. Usar tabular-nums en todos los números (font-variant-numeric)
+  5. El background NUNCA debe ser blanco ni gris claro
+  6. Las animaciones deben tener duración >200ms (no flash agresivo)
+  7. El TerminalLog SIEMPRE scrollea al último log automáticamente
+  8. El chart de Lightweight Charts NUNCA debe re-renderizar el componente React
+     — actualizar via API imperativa (series.update())
+  9. El WebSocket NUNCA debe causar setState sincrónico en onmessage
+  10. El fee de Polymarket es 2.0% (NO 1.6%) — corregir si aparece hardcodeado
+
+================================================================================
+REFERENCIAS FINALES RÁPIDAS
+================================================================================
+
+GitHub repos clave:
+  https://github.com/tradingview/lightweight-charts       (chart engine)
+  https://github.com/lab49/react-order-book               (order book component)
+  https://github.com/mihailgaberov/orderbook               (full LOB app reference)
+  https://github.com/gty3/dom-replay                      (DOM replay WebSocket)
+  https://github.com/magicuidesign/magicui                (NumberTicker, BorderBeam)
+  https://github.com/birobirobiro/awesome-shadcn-ui        (componentes shadcn)
+
+Documentación:
+  https://tradingview.github.io/lightweight-charts/        (Lightweight Charts docs)
+  https://tradingview.github.io/lightweight-charts/tutorials/react/simple (React tutorial)
+  https://ui.aceternity.com/components                     (Aceternity components)
+  https://magicui.design/docs                              (Magic UI docs)
+  https://ui.shadcn.com/docs/components                    (shadcn/ui components)
+  https://docs.pmnd.rs/zustand/getting-started/introduction (Zustand docs)
+  https://tanstack.com/virtual/latest                      (React Virtual)
+
+Artículos de rendimiento:
+  https://www.sitepoint.com/streaming-backends-react-controlling-re-render-chaos/
+  https://azguards.com/performance-optimization/the-propagation-penalty-bypassing-react-context-re-renders-via-usesyncexternalstore/
+
+================================================================================
+FIN DEL DOCUMENTO GENGAR OS ENGINEERING BRIEF
+================================================================================

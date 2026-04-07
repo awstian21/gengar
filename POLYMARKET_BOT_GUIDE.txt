@@ -1,0 +1,1088 @@
+POLYMARKET TRADING BOT — DEVELOPER GUIDE
+Building Automated Trading Systems for Prediction Markets
+Version 1.0
+==========================================================================
+
+TABLE OF CONTENTS
+-----------------
+1.  What is Polymarket and Why Build a Bot?
+2.  Core Infrastructure Stack
+3.  Data Sources and APIs
+4.  Order Execution Engine
+5.  Copy Trading Engine
+6.  Building Your Own Signal Engine
+7.  Capital Management Framework
+8.  Risk Controls and Safety Systems
+9.  Backtesting Framework
+10. Monitoring and Operations
+11. Common Pitfalls
+12. Resources and References
+
+==========================================================================
+SECTION 1: WHAT IS POLYMARKET AND WHY BUILD A BOT?
+==========================================================================
+
+Polymarket is a decentralized prediction market platform running on the
+Polygon blockchain. Users trade YES and NO outcome tokens on real-world
+events: elections, sports, cryptocurrency prices, economic indicators,
+and more.
+
+HOW MARKETS WORK
+----------------
+Each market has two tokens: YES and NO. Prices range from 0.00 to 1.00
+USDC per token, where the price directly represents the market's implied
+probability of the outcome occurring. A YES token priced at 0.72 means
+the market assigns a 72% probability to the event resolving YES.
+
+If the event resolves YES, YES tokens pay out 1.00 USDC each and NO
+tokens pay out 0.00 USDC. If it resolves NO, the opposite occurs.
+This binary payout structure makes pricing straightforward: the only
+question is whether the current price accurately reflects true probability.
+
+THE ORDER BOOK (CLOB)
+---------------------
+Polymarket uses a Central Limit Order Book (CLOB) — the same mechanism
+used by stock exchanges. Market participants post limit orders (bids and
+asks) and trades execute when opposing orders match. This means:
+- You can post limit orders and wait for fills (maker)
+- You can hit existing orders for immediate execution (taker)
+- Spread between best bid and best ask = your immediate cost of entry/exit
+
+MARKET RESOLUTION
+-----------------
+Markets resolve via decentralized oracles. Polymarket uses Chainlink and
+UMA Protocol (the Universal Market Access oracle). After an event occurs,
+the oracle reports the outcome on-chain, and winning token holders can
+redeem their tokens for USDC. Resolution typically happens within hours
+to days of the event concluding.
+
+WHY BOTS WORK HERE
+------------------
+Several structural features make prediction markets suitable for automated
+trading:
+
+1. Markets often lag other data sources. Crypto price markets can lag
+   centralized exchange (CEX) prices by seconds to minutes.
+2. Oracle updates have latency. The gap between real-world data and the
+   on-chain oracle creates brief arbitrage windows.
+3. Smart money wallets are public. Blockchain transparency means you can
+   observe what profitable traders are doing in real time.
+4. Retail pricing errors are common. Amateur participants often misprice
+   correlated events or fail to update positions after new information.
+5. The CLOB structure rewards speed. Fast execution can capture price
+   dislocations before they close.
+
+WHY IT IS HARD
+--------------
+- Taker fee is 2% of USDC volume on every order. This is the primary
+  edge killer. A trade that looks profitable on paper is often negative
+  expected value (EV) once fees are included.
+- Liquidity is uneven. Major markets (BTC price, major elections) have
+  tight spreads and deep books. Niche markets may have wide spreads and
+  poor fill rates.
+- Timing matters. Copy trading and oracle lag strategies depend on fast
+  detection and execution. Latency directly impacts profitability.
+- Information quality degrades fast. An edge that works one month may
+  stop working the next as other participants adapt.
+
+==========================================================================
+SECTION 2: CORE INFRASTRUCTURE STACK
+==========================================================================
+
+LANGUAGE AND RUNTIME
+--------------------
+Python 3.10 or later is the practical choice. The official Polymarket
+client library is Python-first, and the ecosystem of data analysis tools
+(pandas, numpy) is mature. Use asyncio throughout — concurrent API calls
+and WebSocket subscriptions require an event loop.
+
+REQUIRED LIBRARIES
+------------------
+py-clob-client   Official Polymarket CLOB order execution client
+                 pip install py-clob-client
+
+aiohttp          Async HTTP client for non-blocking API requests
+                 pip install aiohttp
+
+web3             Polygon blockchain interaction and event parsing
+                 pip install web3
+
+eth_account      Wallet management and transaction signing
+                 (installed with web3)
+
+websockets       Real-time WebSocket subscriptions for on-chain events
+                 pip install websockets
+
+pandas           DataFrame operations for data analysis and backtesting
+numpy            Numerical operations and indicator calculations
+                 pip install pandas numpy
+
+python-dotenv    Environment variable loading from .env file
+                 pip install python-dotenv
+
+KEYS AND CREDENTIALS
+--------------------
+You need three credentials to run a bot:
+
+1. Polymarket CLOB API key
+   Generated from your Polygon wallet via the Polymarket interface.
+   This authenticates order placement on the CLOB.
+
+2. Polygon private key
+   Your wallet's private key. Required by py-clob-client for signing
+   orders. Never commit this to version control.
+
+3. Polygon RPC endpoint
+   Use Alchemy (https://www.alchemy.com) — it supports WebSocket
+   connections, which are required for on-chain event subscriptions.
+   Free tier is sufficient for development.
+
+4. Telegram bot token (optional but strongly recommended)
+   Allows your bot to send you real-time alerts. Create a bot via
+   BotFather on Telegram.
+
+.ENV FILE STRUCTURE
+-------------------
+Store all credentials in a .env file. Add .env to your .gitignore
+immediately — before your first commit.
+
+    POLYMARKET_API_KEY=your_clob_api_key_here
+    POLYMARKET_API_SECRET=your_clob_api_secret_here
+    POLYMARKET_API_PASSPHRASE=your_passphrase_here
+    PRIVATE_KEY=your_polygon_private_key_here
+    POLYGON_RPC_WS=wss://polygon-mainnet.g.alchemy.com/v2/YOUR_KEY
+    POLYGON_RPC_HTTP=https://polygon-mainnet.g.alchemy.com/v2/YOUR_KEY
+    TELEGRAM_TOKEN=your_telegram_bot_token_here
+    TELEGRAM_CHAT_ID=your_chat_id_here
+
+RECOMMENDED PROJECT STRUCTURE
+------------------------------
+    polybot/
+    +--- .env                    # credentials (never commit)
+    +--- .gitignore
+    +--- requirements.txt
+    +--- run_engine.py           # entry point
+    +--- core/
+    |    +--- config.py          # load env vars, constants
+    |    +--- client.py          # CLOB client wrapper
+    |    +--- state.py           # position tracking
+    +--- engine/
+    |    +--- executor.py        # order placement logic
+    |    +--- copy_trader.py     # wallet monitoring and copying
+    |    +--- signal_engine.py   # your signal logic
+    |    +--- risk.py            # kill switch and position limits
+    +--- data/
+    |    +--- gamma.py           # Gamma API queries
+    |    +--- clob.py            # order book queries
+    |    +--- onchain.py         # Polygon event listener
+    |    +--- cex.py             # CEX price feeds
+    +--- backtest/
+    |    +--- runner.py          # backtest framework
+    |    +--- metrics.py         # performance statistics
+    +--- logs/
+         +--- trades.jsonl       # append-only trade journal
+
+==========================================================================
+SECTION 3: DATA SOURCES AND APIS
+==========================================================================
+
+GAMMA API — MARKET DISCOVERY
+-----------------------------
+Base URL: https://gamma-api.polymarket.com
+
+The Gamma API is Polymarket's market metadata layer. Use it to discover
+active markets, retrieve token IDs, and read market properties.
+
+Key endpoint:
+    GET /markets?active=true&closed=false&limit=100&offset=0
+
+Query parameters:
+    active=true          only open markets
+    tag_slug=crypto      filter by category (crypto, sports, politics, etc.)
+    limit / offset       pagination
+
+Response includes per market:
+    conditionId          unique market identifier
+    tokens               array with tokenId for YES and NO
+    endDate              market expiry timestamp
+    liquidity            total USDC in the order book
+    question             human-readable market description
+    slug                 URL-friendly market identifier
+
+Use liquidity as a minimum filter. Very low-liquidity markets have wide
+spreads and poor fill rates — typically not worth trading.
+
+CLOB API — ORDER BOOK DATA
+---------------------------
+Base URL: https://clob.polymarket.com
+
+The CLOB API gives you real-time order book state.
+
+Best bid/ask:
+    GET /book?token_id={token_id}
+
+Response structure:
+    bids     list of [price, size] pairs, descending by price
+    asks     list of [price, size] pairs, ascending by price
+
+The best bid is bids[0][0] and best ask is asks[0][0].
+The midpoint price is (best_bid + best_ask) / 2.
+The spread is best_ask - best_bid.
+
+Order book depth tells you how much you can trade at each price level
+before the price moves. For a 100 USDC order at price P, check whether
+the available size at P (in tokens) times P covers your order. If not,
+you will receive partial fills or price impact.
+
+POLYGON RPC — ON-CHAIN EVENTS
+------------------------------
+The most valuable real-time data comes directly from the blockchain.
+Every trade on Polymarket emits an OrderFilled event from the CTF
+(Conditional Token Framework) Exchange contract.
+
+Event structure (decoded):
+    maker        address that posted the resting order
+    taker        address that hit the order
+    makerAssetId token_id of the asset traded
+    takerAssetId counterpart token_id
+    makerAmountFilled  size filled (maker side)
+    takerAmountFilled  size filled (taker side)
+
+From makerAmountFilled and takerAmountFilled you can derive the effective
+fill price: price = takerAmountFilled / makerAmountFilled (or inverse,
+depending on which side held USDC).
+
+WebSocket subscription pattern (using web3.py):
+
+    from web3 import Web3
+    import asyncio, websockets, json
+
+    async def subscribe_fills(rpc_ws_url, ctf_exchange_address):
+        async with websockets.connect(rpc_ws_url) as ws:
+            subscribe_msg = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "eth_subscribe",
+                "params": [
+                    "logs",
+                    {
+                        "address": ctf_exchange_address,
+                        "topics": [ORDER_FILLED_TOPIC]
+                    }
+                ]
+            }
+            await ws.send(json.dumps(subscribe_msg))
+            async for message in ws:
+                data = json.loads(message)
+                if "params" in data:
+                    process_log(data["params"]["result"])
+
+ORDER_FILLED_TOPIC is the keccak256 hash of the OrderFilled event
+signature. Verify the exact CTF Exchange contract address at
+docs.polymarket.com — it may be updated.
+
+HISTORICAL DATA — PARQUET FILES
+--------------------------------
+Polymarket publishes trade-level historical data as Parquet files:
+
+    https://data-api.polymarket.com/trades?market={conditionId}
+
+For bulk historical data used in backtesting, Polymarket also makes
+dataset files available. Check their GitHub and documentation for
+current download URLs and schema.
+
+Key fields in trade data:
+    token_id     which token (YES or NO)
+    price        trade price (0.00 to 1.00)
+    size         USDC volume
+    timestamp    Unix timestamp
+    outcome      YES or NO
+
+CEX PRICE FEEDS
+---------------
+For markets linked to crypto prices (e.g., "Will BTC close above $70k?"),
+you need a real-time CEX price feed.
+
+Binance REST (historical klines):
+    GET https://api.binance.com/api/v3/klines
+    ?symbol=BTCUSDT&interval=1m&limit=200
+
+Binance WebSocket (real-time):
+    wss://stream.binance.com:9443/ws/btcusdt@kline_1m
+
+Bitstamp OHLC (alternative source):
+    GET https://www.bitstamp.net/api/v2/ohlc/btcusd/
+    ?step=60&limit=200
+
+Always use UTC timestamps and align them to your Polymarket data before
+running any analysis. Timezone mismatches are a common source of bugs.
+
+==========================================================================
+SECTION 4: ORDER EXECUTION ENGINE
+==========================================================================
+
+PY-CLOB-CLIENT SETUP
+---------------------
+Install and initialize the official client:
+
+    from py_clob_client.client import ClobClient
+    from py_clob_client.clob_types import OrderArgs, OrderType
+    import os
+
+    HOST = "https://clob.polymarket.com"
+    KEY = os.environ["POLYMARKET_API_KEY"]
+    CHAIN_ID = 137  # Polygon mainnet
+
+    client = ClobClient(
+        host=HOST,
+        key=KEY,
+        chain_id=CHAIN_ID,
+        signature_type=2,   # POLY_GNOSIS_SAFE or EOA depending on setup
+        funder=os.environ["FUNDER_ADDRESS"]
+    )
+
+ORDER TYPES
+-----------
+FOK (Fill-Or-Kill):
+    The order fills completely at the specified price or cancels entirely.
+    No partial fills. Best for signal-based trading where you want a
+    specific size at a specific price or nothing at all.
+
+GTC (Good-Till-Cancel):
+    The order remains in the book until filled or manually cancelled.
+    Used for limit orders and market-making strategies. Requires active
+    order management (cancellation when signals change).
+
+CALCULATING ORDER SIZE
+----------------------
+Polymarket orders are specified in tokens, not USDC. To buy a fixed
+dollar amount:
+
+    size_in_tokens = usdc_amount / price
+
+Example: to spend 50 USDC buying YES tokens at a price of 0.65:
+    size = 50 / 0.65 = 76.92 tokens
+
+Most markets use a tick size of 0.01. Round your price to two decimal
+places. Some markets have finer tick sizes — check the market metadata.
+
+PLACING A FOK ORDER — MINIMAL WORKING EXAMPLE
+----------------------------------------------
+    from py_clob_client.client import ClobClient
+    from py_clob_client.clob_types import OrderArgs, OrderType
+
+    def place_fok_buy(client, token_id, price, usdc_amount):
+        size = round(usdc_amount / price, 2)
+        order = client.create_order(OrderArgs(
+            token_id=token_id,
+            price=price,
+            size=size,
+            side="BUY"
+        ))
+        response = client.post_order(order, OrderType.FOK)
+        return response
+
+    def place_fok_sell(client, token_id, price, size):
+        order = client.create_order(OrderArgs(
+            token_id=token_id,
+            price=price,
+            size=size,
+            side="SELL"
+        ))
+        response = client.post_order(order, OrderType.FOK)
+        return response
+
+Always check response["status"] — a FOK that does not fill returns
+status "unmatched". Log every order attempt with token_id, price,
+size, and the full response.
+
+FEE ACCOUNTING
+--------------
+The taker fee is 2% of USDC notional. For a 50 USDC trade:
+    fee = 50 * 0.02 = 1.00 USDC
+
+This fee applies to EVERY order. Always subtract fees when calculating
+expected value. An EV of +0.50 USDC before fees is EV of -0.50 USDC
+after a 1.00 USDC fee — a losing trade.
+
+ASYNC WRAPPER PATTERN
+---------------------
+py-clob-client is synchronous. For use in an async bot, wrap calls in
+asyncio.to_thread (Python 3.9+):
+
+    import asyncio
+
+    async def async_place_order(client, token_id, price, usdc_amount):
+        return await asyncio.to_thread(
+            place_fok_buy, client, token_id, price, usdc_amount
+        )
+
+KILL SWITCH PATTERN
+-------------------
+Implement a global kill switch as a shared flag checked before every
+order. Trip the kill switch automatically on:
+- Balance dropping below a defined minimum
+- Error rate exceeding a threshold in a time window
+- Unhandled exception in the main loop
+- Manual Telegram command
+
+    KILL_SWITCH = False
+
+    def can_trade():
+        return not KILL_SWITCH
+
+    def engage_kill_switch(reason):
+        global KILL_SWITCH
+        KILL_SWITCH = True
+        send_telegram_alert(f"KILL SWITCH ENGAGED: {reason}")
+
+==========================================================================
+SECTION 5: COPY TRADING ENGINE
+==========================================================================
+
+CONCEPT
+-------
+Some Polymarket participants ("leaders") consistently achieve positive
+returns. Because the blockchain is public, you can observe their trades
+in real time and replicate them — buying the same tokens, at a similar
+price, sized proportionally to your budget.
+
+The core challenge: you are always entering AFTER the leader. Prices
+move between their fill and yours. Your copy trading engine must be fast
+enough that slippage stays manageable.
+
+METHOD A — REST API POLLING (SIMPLER, ~30 SECOND LATENCY)
+----------------------------------------------------------
+Query the data API for a leader's recent activity and compare against
+your local record of their previously seen positions:
+
+    import aiohttp
+
+    async def get_wallet_activity(session, wallet_address):
+        url = "https://data-api.polymarket.com/activity"
+        params = {"user": wallet_address, "limit": 20}
+        async with session.get(url, params=params) as resp:
+            return await resp.json()
+
+    async def check_for_new_trades(session, wallet, known_positions):
+        activity = await get_wallet_activity(session, wallet)
+        new_trades = []
+        for trade in activity:
+            key = trade["conditionId"] + "_" + trade["outcome"]
+            if key not in known_positions:
+                new_trades.append(trade)
+        return new_trades
+
+Poll every 15-30 seconds. This introduces latency, but is simpler to
+implement and more resilient to RPC endpoint issues.
+
+METHOD B — ON-CHAIN WEBSOCKET (FAST, 1-5 SECOND LATENCY)
+----------------------------------------------------------
+Subscribe to CTF Exchange OrderFilled events (see Section 3) and filter
+by maker/taker address matching your leader watchlist:
+
+    def is_leader_trade(event, leader_addresses):
+        decoded = decode_order_filled_event(event)
+        return (
+            decoded["maker"].lower() in leader_addresses or
+            decoded["taker"].lower() in leader_addresses
+        )
+
+When a leader trade is detected, immediately evaluate the trade and
+place your copy order. Target latency from detection to order submission
+should be under two seconds.
+
+FINDING WALLETS TO COPY
+-----------------------
+Polymarket publishes a leaderboard accessible via the data API. Filter
+candidates by:
+- Minimum trade count over a recent window (avoid small samples)
+- Recency (active traders, not old accounts with stale history)
+- Market type alignment (copy traders who trade in your target categories)
+- Profit metric — raw profit in USDC, not just win rate
+
+    GET https://data-api.polymarket.com/leaderboard?
+        window=allTime&limit=100
+
+⚠ WARNING: Past performance does not predict future performance.
+Wallet performance can degrade quickly. Re-evaluate your leader list
+regularly (weekly or bi-weekly).
+
+MANDATORY COPY TRADING FILTERS
+-------------------------------
+Not all leader trades should be copied. Implement these guards:
+
+1. Price range filter
+   Trades at extreme prices (very close to 0.00 or 1.00) have different
+   risk/reward profiles than mid-range trades. Decide in advance which
+   price ranges you are willing to copy.
+
+2. Deduplication
+   Check your existing positions before copying. If you already hold
+   tokens for a given market, skip the copy. Doubling up compounds
+   position risk without adding proportional edge.
+
+3. Budget per leader cap
+   Limit the total USDC you allocate to any single wallet. If that
+   wallet is wrong, your total loss is bounded.
+
+4. Minimum liquidity check
+   Verify the order book has sufficient depth before placing your copy
+   order. If the book is too thin, your order will move the price and
+   worsen your entry.
+
+5. Staleness filter
+   If the leader's trade was detected via REST polling and is more than
+   N seconds old, skip it. A stale trade means the price has already
+   moved.
+
+STATE MANAGEMENT
+----------------
+Maintain a local state dictionary tracking:
+    open_positions     {token_id: {size, entry_price, source_wallet}}
+    known_leader_trades  {trade_id: True}  — deduplication set
+    redeemed_positions  {token_id: True}  — already settled
+
+Persist this state to disk (JSON file) so restarts do not cause
+duplicate entries or missed positions. Load state on startup before
+the main loop begins.
+
+==========================================================================
+SECTION 6: BUILDING YOUR OWN SIGNAL ENGINE
+==========================================================================
+
+WHY SIGNALS MATTER
+------------------
+Copy trading alone is not sufficient for long-term profitability. You
+are always second — prices have already moved by the time you enter.
+Your own signal layer should identify when a trade is still worth
+taking at the current price, and when to skip it.
+
+More importantly, original signals allow you to trade independently of
+any leader — opening up the full market universe rather than being
+limited to what your watchlist happens to trade.
+
+SIGNAL CATEGORIES IN PREDICTION MARKETS
+-----------------------------------------
+
+1. Technical Signals on CEX Data
+   Applicable to crypto-linked markets (BTC/ETH price outcomes).
+   Standard indicators apply: momentum measures, volatility bands,
+   oscillators, moving average relationships. These signals feed into
+   a directional view (bullish/bearish) which translates into a YES
+   or NO position on the Polymarket market.
+
+   The general framework: compute your indicator state from CEX data,
+   map it to a binary directional bias, then check whether the current
+   Polymarket price is consistent or inconsistent with that bias.
+
+2. Oracle Lag Signals
+   Chainlink and UMA oracles update on-chain every few seconds at best.
+   CEX prices update every 100-500 milliseconds. For markets that
+   resolve based on a price snapshot, there can be a window where the
+   CEX data strongly predicts the outcome but the Polymarket price has
+   not yet updated.
+
+   To exploit this: maintain a real-time CEX price feed and compare
+   it against the current Polymarket implied probability. A significant
+   divergence in the expected direction is a candidate signal.
+
+3. Order Flow Signals
+   Large taker orders hitting the CLOB often indicate informed activity.
+   Signals to consider:
+   - Sudden large fills on one side of the book
+   - Bid/ask size imbalance (much more on one side than the other)
+   - Volume spike relative to recent average
+   These are leading indicators of price movement on the CLOB itself.
+
+4. Cross-Market Signals
+   Some events have correlated markets. If one market reprices following
+   new information, a related market may take time to follow.
+
+   negRisk arbitrage is a structural opportunity: Polymarket uses a
+   negRisk framework where YES + NO for the same event should sum to
+   1.00 USDC. If YES + NO < 1.00 (both are cheap), buying both is a
+   guaranteed profit regardless of resolution. If YES + NO > 1.00,
+   selling both (if you can source the tokens) is guaranteed profit.
+   These opportunities are rare but real.
+
+SIGNAL EVALUATION — THE MATH
+------------------------------
+Before trading any signal, establish whether it has positive expected
+value (EV) accounting for fees.
+
+The breakeven win rate at entry price P (before fees):
+    WR_breakeven = P / (P + 1)
+    Wait — that is incorrect. For a binary market:
+
+    If you buy YES at price P:
+    - Win: you gain (1.00 - P) per token
+    - Lose: you lose P per token
+
+    For zero EV (before fees):
+    WR * (1 - P) = (1 - WR) * P
+    WR = P
+
+    So the breakeven win rate IS the entry price. If you enter YES at
+    0.65, you need to win at least 65% of the time to break even before
+    fees. After the 2% taker fee, your effective breakeven is higher.
+
+⚠ WARNING: Many traders compute signal win rates without accounting for
+the fee-adjusted breakeven. A 70% win rate on trades entered at 0.70 is
+break-even BEFORE fees, not a profit.
+
+MINIMUM SAMPLE SIZE
+-------------------
+Do not draw conclusions from small samples. Prediction market outcomes
+are binary and noisy. As a rough guide, you need at least 30 independent
+trades before a win rate estimate is meaningful, and 100+ before you can
+calculate reliable Sharpe ratios or Kelly parameters.
+
+OUT-OF-SAMPLE VALIDATION
+-------------------------
+Every signal you develop must be tested on data it was not developed on.
+Split your historical data: use the earlier portion to develop and tune
+the signal, and the later portion to validate it. If the signal works on
+training data but fails on validation data, it is overfitted and will
+not profit in live trading.
+
+DUAL TIMEFRAME CONFIRMATION
+----------------------------
+A general best practice: require agreement between two different
+timeframe analyses before entering a trade. One timeframe establishes
+the directional context (trend), and a shorter timeframe provides the
+timing trigger. Requiring both to align reduces false positives at the
+cost of fewer total trades — a worthwhile tradeoff in a high-fee
+environment.
+
+==========================================================================
+SECTION 7: CAPITAL MANAGEMENT FRAMEWORK
+==========================================================================
+
+THE KELLY CRITERION
+-------------------
+Kelly Criterion gives the theoretically optimal fraction of your bankroll
+to allocate to a bet with known probability and payoff:
+
+    f* = (p_win * B - (1 - p_win) * L) / B
+
+    where:
+      p_win  = estimated probability you win the trade
+      B      = gain per dollar risked if you win
+      L      = loss per dollar risked if you lose (= 1.0 for binary markets)
+
+For a binary Polymarket bet entered at price P where p_win is your
+estimated true probability:
+
+    B = (1 - P) / P          (payoff ratio)
+    L = 1.0
+    f* = (p_win * (1-P)/P - (1-p_win)) / ((1-P)/P)
+
+This simplifies to: f* = p_win - P / (1 - P) * (1 - p_win)
+(Simplified form; always verify your derivation against the base formula.)
+
+FRACTIONAL KELLY IN PRACTICE
+------------------------------
+Full Kelly maximizes log-wealth in theory, but it requires perfect
+probability estimation. In practice, your estimated p_win will be
+imprecise, and full Kelly will oversize. Use a fraction of Kelly —
+typically 25% to 50% of the full Kelly calculation — in live trading.
+This reduces variance significantly at a small cost to expected growth.
+
+⚠ WARNING: Using full Kelly with a misestimated win probability leads
+to outsized losses. A probability estimate that is 5% too optimistic
+can turn a fractional-Kelly strategy into a ruin risk.
+
+HARD BANKROLL RULES
+-------------------
+- Reserve: Never deploy 100% of your capital. Keep a hard reserve that
+  is never touched. This protects against correlated losses and gives
+  you the ability to continue trading after a drawdown.
+
+- Per-trade maximum: Set an absolute ceiling on any single trade, both
+  in dollar terms and as a percentage of total bankroll. No signal or
+  opportunity justifies concentration beyond this limit.
+
+- Drawdown pause: If your session P&L drops below a threshold (e.g.,
+  -X% of session starting balance), stop trading and review. This
+  prevents a single bad run from becoming a catastrophic loss.
+
+BUDGET ALLOCATION BY STRATEGY
+-------------------------------
+If you run multiple strategies (copy trading, own signals, arbitrage),
+allocate separate budgets. This prevents one strategy from consuming
+all capital and allows you to measure performance per strategy.
+
+Example budget structure:
+    Copy trading:    X% of total capital
+    Own signals:     Y% of total capital
+    negRisk arb:     Z% of total capital (small — arb opportunities
+                     are rare)
+    Hard reserve:    remaining — never traded
+
+SIZING ERRORS TO AVOID
+-----------------------
+Undersizing: Consistent undersizing means you capture less of your
+positive edge. If your Kelly calculation says 8% of bankroll and you
+trade 1%, you are leaving most of your edge unrealized.
+
+Oversizing: The asymmetry of loss means oversizing is far more
+dangerous than undersizing. A few large losses can eliminate gains
+from many small wins.
+
+Order fill probability vs. win probability: These are different. The
+probability that your FOK order fills at your limit price is NOT the
+same as the probability that the market resolves in your favor. Use
+only the resolution probability in your Kelly calculation.
+
+==========================================================================
+SECTION 8: RISK CONTROLS AND SAFETY SYSTEMS
+==========================================================================
+
+KILL SWITCH
+-----------
+Every bot must have a kill switch: a global flag that halts all order
+placement immediately. Auto-trip the kill switch on:
+- Wallet balance falling below a defined minimum
+- N consecutive order failures or errors
+- Unhandled exception in the main loop
+- A manual trigger from your Telegram interface
+
+The kill switch should also cancel any open GTC orders on activation.
+Test the kill switch mechanism explicitly before going live.
+
+POSITION LIMITS
+---------------
+- Global position limit: maximum number of open positions across all
+  markets simultaneously
+- Per-market-type limit: e.g., cap crypto market exposure separately
+  from political market exposure
+- Single-market maximum: no more than X USDC in any single market
+
+Implement these as checks inside your order placement function, not
+as advisory notes you hope to remember.
+
+DEDUPLICATION LOCKS
+-------------------
+Use a thread-safe (or async-safe) set to track tokens with open or
+pending positions. Before placing any order, check this set. This
+prevents:
+- Placing two orders for the same token in rapid succession (race
+  condition in async code)
+- Copying a trade your own signal already entered
+
+NO AVERAGING DOWN
+-----------------
+⚠ WARNING: Never add to a losing position. Averaging down on a binary
+market increases your total risk while reducing your average entry price
+marginally. If the market resolves against you, a larger position means
+a larger loss. The math does not justify it except in specific
+mean-reversion strategies with explicit exit logic.
+
+TRAILING STOP / EARLY EXIT
+---------------------------
+Some long-duration markets allow you to exit before resolution by
+selling your tokens on the CLOB. Consider defining exit rules:
+- Exit if price moves against your position by X percentage points
+- Exit if the market's implied probability crosses a defined threshold
+- Exit to free up capital when better opportunities exist
+
+REDEMPTION AUTOMATION
+---------------------
+After a market resolves, winning token holders must redeem tokens for
+USDC on-chain. Unredeemed tokens tie up capital and inflat position
+counts. Build a redemption scanner that runs periodically:
+1. Query resolved markets from Gamma API
+2. Check your position state for tokens in those markets
+3. Call the redemption function via the CLOB client or directly via
+   the CTF contract
+4. Update your position state to mark positions as redeemed
+
+TELEGRAM ALERTS
+---------------
+Minimum alerts to implement:
+- New trade placed (token_id, direction, price, size, source)
+- Trade loss when market resolves against you
+- Kill switch engaged (reason)
+- Wallet balance below threshold
+- Bot restart or crash
+
+Keep alert messages concise. High alert volume leads to alert fatigue.
+
+==========================================================================
+SECTION 9: BACKTESTING FRAMEWORK
+==========================================================================
+
+PURPOSE
+-------
+Backtesting is the only way to evaluate a strategy before risking real
+capital. It runs your signal logic on historical data and simulates the
+trades that would have been placed, measuring profitability.
+
+A backtest that looks good does not guarantee future profits. But a
+strategy that fails in backtest will almost certainly fail live.
+
+DATA SOURCES FOR BACKTESTING
+------------------------------
+Polymarket parquet files: trade-level data for any market, including
+token_id, price, size, and timestamp. Essential for understanding how
+prices move and when your signals would have triggered.
+
+Binance klines: OHLCV data at minute or hour granularity for crypto
+assets. Used to construct indicators for crypto-linked market signals.
+
+    GET https://api.binance.com/api/v3/klines
+    ?symbol=BTCUSDT&interval=1m&limit=1000&endTime={timestamp}
+
+Bitstamp OHLC (independent source, useful for confirmation):
+    GET https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=60&limit=200
+
+Always download data in advance and store it locally. Do not query live
+APIs inside your backtest loop — it couples backtest results to current
+data availability and is much slower.
+
+⚠ WARNING — LOOKAHEAD BIAS
+----------------------------
+Lookahead bias is the most common and most damaging backtest error. It
+occurs when your signal uses data that would not have been available at
+the time of the trade decision.
+
+The most common form in pandas:
+    # WRONG — uses current row's values to make a decision
+    df["signal"] = (df["indicator"] > df["threshold"])
+
+    # CORRECT — use previous row's values (the decision is made at
+    # the close of that bar, not the open of this one)
+    df["signal"] = (df["indicator"].shift(1) > df["threshold"])
+
+Always ask: at the moment this trade would have been placed, what data
+was actually available? If your code uses any future data — even
+indirectly — your backtest results are invalid.
+
+PERFORMANCE METRICS TO REPORT
+-------------------------------
+Win rate: percentage of trades that resolve profitably. Must be
+evaluated against the fee-adjusted breakeven for your entry price
+distribution.
+
+Expected value per trade: average P&L per trade in USDC, after fees.
+This is the most important single number.
+
+Sharpe ratio: (mean return - risk-free rate) / std deviation of
+returns. Measures return per unit of risk. For a prediction market
+bot, target Sharpe > 1.0.
+
+Maximum drawdown: the largest peak-to-trough loss in the backtest.
+This sets expectations for how painful a real-money run could feel.
+
+Statistical significance: with binary outcomes, calculate p-value
+(or z-score) on your win rate vs. the breakeven rate. A strategy
+with a 60% win rate on 20 trades is not statistically significant.
+You need enough trades for the result to be unlikely due to chance.
+
+Kelly sizing correlation: the correlation between your Kelly-sized
+bet sizes and your actual trade outcomes should be positive. If you
+are sizing bigger on worse trades, your probability estimation is wrong.
+
+VALIDATION APPROACH
+-------------------
+Split your historical data chronologically. A minimum 70/30 split
+(70% training, 30% out-of-sample) is required. The out-of-sample
+period must come AFTER the training period — never shuffle the data.
+
+Walk-forward testing extends this: train on a window, validate on the
+next window, then advance both windows. Repeat across the full dataset.
+This more closely simulates the experience of live trading where the
+market evolves.
+
+PAPER TRADING
+-------------
+Before risking capital, run your bot in a paper trading mode: simulate
+the same order logic, state management, and capital allocation, but do
+not submit real orders. Use live API data for prices. Track simulated
+P&L for at least one to two weeks before switching to live mode.
+
+==========================================================================
+SECTION 10: MONITORING AND OPERATIONS
+==========================================================================
+
+STRUCTURED LOGGING
+------------------
+Use Python's logging module with a consistent format including timestamp,
+log level, and context. Route logs to both console and a rotating file.
+
+    import logging
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
+        handlers=[
+            logging.FileHandler("logs/bot.log"),
+            logging.StreamHandler()
+        ]
+    )
+
+Log every order attempt (success or failure), every kill switch event,
+and every state transition.
+
+TRADE JOURNAL
+-------------
+Maintain an append-only JSONL file (one JSON object per line) for every
+trade placed:
+
+    import json, time
+
+    def log_trade(journal_path, entry):
+        entry["logged_at"] = time.time()
+        with open(journal_path, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+Fields to include: token_id, market_question, direction, price, size,
+usdc_amount, fee, source (copy/signal/arb), leader_wallet (if copy),
+order_response, session_id.
+
+This journal is your ground truth for post-session analysis.
+
+KEY METRICS TO TRACK IN REAL TIME
+----------------------------------
+- Rolling win rate on the last 20 resolved trades
+- Session P&L (USDC, from session start)
+- Cumulative all-time P&L
+- Open positions count and total USDC deployed
+- Budget utilization per strategy (% of allocated budget currently open)
+- Error rate (failed orders in the last hour)
+
+TELEGRAM BOT COMMANDS
+----------------------
+Implement basic command handling in your Telegram bot to allow remote
+monitoring and intervention without SSH access:
+
+    /status      current balance, open positions, session P&L
+    /stop        engage kill switch
+    /resume      disengage kill switch (with confirmation)
+    /positions   list all open positions with prices
+    /pnl         session and cumulative P&L breakdown
+
+==========================================================================
+SECTION 11: COMMON PITFALLS
+==========================================================================
+
+1. IGNORING THE FEE
+   The 2% taker fee is large. A trade with a 1% expected profit BEFORE
+   fees is a 1% expected loss after fees. Always include fees in every
+   EV calculation. Many beginner strategies appear profitable in backtest
+   only because fees were excluded.
+
+2. LOOKAHEAD BIAS IN BACKTESTS
+   Using future price data to generate past signals produces results that
+   look excellent and predict nothing. Always use .shift(1) in pandas,
+   always align timestamps carefully, and always ask "what data did I
+   actually have at this moment in time?"
+
+3. COPYING WITHOUT FILTERS
+   Even the most profitable wallet has bad trades. Not all entries from
+   a leader wallet are worth copying. Trades at extreme prices, in thin
+   markets, or above your price-range filter should be skipped.
+
+4. NOT ACCOUNTING FOR LATENCY
+   The time between a leader's trade and your copy is always nonzero.
+   REST polling adds 15-30 seconds. WebSocket adds 1-5 seconds. During
+   that time, the price moves. Your entry price will be worse than the
+   leader's. If a signal requires catching a specific price level,
+   latency may make it impossible to copy profitably.
+
+5. STATIC BUDGETS
+   A fixed dollar amount per trade ignores bankroll fluctuations. As your
+   account grows, fixed amounts undersize. After losses, fixed amounts
+   oversize relative to current capital. Use percentage-based sizing.
+
+6. AVERAGING DOWN
+   Adding to a losing position in a binary market increases your risk
+   without proportionally improving your probability of profit. If you
+   enter at 0.60 and the price drops to 0.40, the market is telling you
+   something about the probability. Adding more capital compounds your
+   exposure to an unfavorable outcome.
+
+7. NO KILL SWITCH
+   ⚠ CRITICAL: A bug in order placement logic can submit thousands of
+   orders or drain your wallet before you notice. Every bot must have an
+   automated kill switch that trips on abnormal behavior (unusual order
+   volume, rapid balance decline). Test the kill switch explicitly.
+
+8. OVERFITTING TO SMALL SAMPLES
+   Ten winning trades does not validate a strategy. With binary outcomes,
+   you can easily get 8/10 wins by pure chance with a break-even signal.
+   Require statistically significant sample sizes before trusting any
+   backtest result.
+
+9. IGNORING MARKET TYPE
+   Crypto markets, sports markets, and political markets have different
+   dynamics, different resolution timing, and different participant
+   compositions. A signal tuned for BTC price markets will not
+   generalize to election markets. Validate strategies within their
+   applicable market category.
+
+10. NOT REDEEMING
+    Winning positions do not automatically convert to USDC. You must
+    redeem them on-chain. Unredeemed winnings sit idle, reducing your
+    effective capital utilization and potentially causing you to
+    underestimate your available balance.
+
+==========================================================================
+SECTION 12: RESOURCES AND REFERENCES
+==========================================================================
+
+OFFICIAL POLYMARKET
+-------------------
+Documentation:        https://docs.polymarket.com
+GitHub organization:  https://github.com/Polymarket
+py-clob-client:       https://github.com/Polymarket/py-clob-client
+
+POLYMARKET APIS
+---------------
+Gamma API (markets):  https://gamma-api.polymarket.com/markets
+Data API (activity):  https://data-api.polymarket.com
+CLOB API (order book): https://clob.polymarket.com
+Leaderboard:          https://data-api.polymarket.com/leaderboard
+
+PRICE DATA
+----------
+Binance klines:       https://api.binance.com/api/v3/klines
+Binance WebSocket:    wss://stream.binance.com:9443/ws/
+Bitstamp OHLC:        https://www.bitstamp.net/api/v2/ohlc/btcusd/
+
+INFRASTRUCTURE
+--------------
+Alchemy (Polygon RPC with WebSocket support):
+                      https://www.alchemy.com
+Polygon network:      Chain ID 137, native token MATIC/POL
+
+ON-CHAIN
+--------
+CTF Exchange contract address: verify current address at docs.polymarket.com
+Polygon explorer:     https://polygonscan.com
+
+FOUNDATIONAL READING
+--------------------
+Kelly, J.L. (1956) "A New Interpretation of Information Rate"
+Bell System Technical Journal — the mathematical basis for Kelly sizing.
+
+Thorp, E.O. (1969) "Optimal Gambling Systems for Favorable Games"
+Reviews of the International Statistical Institute — practical Kelly
+applications and the case for fractional Kelly.
+
+De Prado, M.L. (2018) "Advances in Financial Machine Learning"
+John Wiley & Sons — covers backtesting methodology, feature engineering,
+and sample bias rigorously. Chapters on walk-forward testing and
+backtest overfitting are directly applicable.
+
+PYTHON TOOLING
+--------------
+pandas documentation:  https://pandas.pydata.org/docs/
+web3.py documentation: https://web3py.readthedocs.io/
+aiohttp documentation: https://docs.aiohttp.org/
+
+==========================================================================
+END OF GUIDE
+Version 1.0 — Polymarket Trading Bot Developer Guide
+==========================================================================
