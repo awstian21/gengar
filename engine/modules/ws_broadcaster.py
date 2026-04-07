@@ -1,0 +1,305 @@
+"""
+ws_broadcaster.py — GENGAR OS WebSocket Broadcast Server
+
+Exposes a WebSocket endpoint at ws://0.0.0.0:8000/ws/stream
+that the dashboard frontend consumes.
+
+Message types emitted:
+  {"type": "heartbeat",       "balance": ..., "pnl_session": ..., ...}
+  {"type": "execution_log",   "action_type": "[WIN]", "pnl_usdc": ..., ...}
+  {"type": "position_update", "open_positions": {...}}
+  {"type": "module_status",   "modules": {...}}
+
+Architecture:
+  - aiohttp WebSocket server (reuses existing aiohttp dependency)
+  - Custom logging handler intercepts engine log lines → structured JSON
+  - Singleton broadcaster.emit(msg) called from copy_trader, auto_btc, etc.
+  - Periodic heartbeat every 5s with TG_STATE snapshot
+"""
+
+import asyncio
+import json
+import logging
+import re
+import time
+from typing import Set
+
+from aiohttp import web
+
+# ── Singleton state ────────────────────────────────────────────────────────────
+_clients: Set[web.WebSocketResponse] = set()
+_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_loop() -> asyncio.AbstractEventLoop:
+    global _loop
+    if _loop is None:
+        _loop = asyncio.get_event_loop()
+    return _loop
+
+
+async def _send_to_all(msg: dict) -> None:
+    """Broadcast a JSON message to all connected dashboard clients."""
+    if not _clients:
+        return
+    text = json.dumps(msg, default=str)
+    dead = set()
+    for ws in list(_clients):
+        try:
+            if not ws.closed:
+                await ws.send_str(text)
+            else:
+                dead.add(ws)
+        except Exception:
+            dead.add(ws)
+    _clients.difference_update(dead)
+
+
+def emit(msg: dict) -> None:
+    """
+    Thread/coroutine-safe fire-and-forget broadcast.
+    Call from anywhere in the engine — does not require await.
+    """
+    loop = _get_loop()
+    if loop and not loop.is_closed():
+        asyncio.run_coroutine_threadsafe(_send_to_all(msg), loop)
+
+
+# ── WebSocket HTTP handler ─────────────────────────────────────────────────────
+
+async def _ws_handler(request: web.Request) -> web.WebSocketResponse:
+    ws = web.WebSocketResponse(heartbeat=30)
+    await ws.prepare(request)
+
+    _clients.add(ws)
+    logging.info(f"[WS] Dashboard conectado ({len(_clients)} clientes)")
+
+    # Send current state immediately on connect
+    try:
+        from engine.modules.tg_commands import TG_STATE
+        from core.config import CONFIG
+        await ws.send_str(json.dumps({
+            "type": "heartbeat",
+            **_build_heartbeat(TG_STATE, CONFIG),
+        }, default=str))
+    except Exception:
+        pass
+
+    try:
+        async for msg in ws:
+            pass  # Read-only — ignore any incoming messages
+    except Exception:
+        pass
+    finally:
+        _clients.discard(ws)
+        logging.info(f"[WS] Dashboard desconectado ({len(_clients)} clientes)")
+
+    return ws
+
+
+# ── Heartbeat builder ──────────────────────────────────────────────────────────
+
+def _build_heartbeat(tg_state: dict, config) -> dict:
+    return {
+        "balance":         tg_state.get("balance", 0.0),
+        "pnl_session":     tg_state.get("pnl_session", 0.0),
+        "wins":            tg_state.get("wins", 0),
+        "losses":          tg_state.get("losses", 0),
+        "kill_streak":     tg_state.get("kill_streak", 0),
+        "kill_active":     tg_state.get("kill_active", False),
+        "kills_today":     tg_state.get("kills_today", 0),
+        "daily_pnl":       tg_state.get("daily_pnl", 0.0),
+        "daily_goal":      tg_state.get("daily_goal", 5.0),
+        "best_trade":      tg_state.get("best_trade", {}),
+        "mode":            "SIMULACION" if config.dry_run else "LIVE",
+        "open_count":      len(tg_state.get("open_positions", {})),
+        "ts":              time.time(),
+    }
+
+
+# ── Periodic heartbeat coroutine ───────────────────────────────────────────────
+
+async def _heartbeat_loop() -> None:
+    """Broadcast TG_STATE snapshot every 5 seconds."""
+    while True:
+        await asyncio.sleep(5)
+        if not _clients:
+            continue
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            from core.config import CONFIG
+            await _send_to_all({
+                "type": "heartbeat",
+                **_build_heartbeat(TG_STATE, CONFIG),
+            })
+            # Also emit open positions snapshot
+            positions = TG_STATE.get("open_positions", {})
+            if positions:
+                await _send_to_all({
+                    "type": "position_update",
+                    "open_positions": {
+                        k: {
+                            "title":       v.get("title", ""),
+                            "leader":      v.get("leader", ""),
+                            "size_usdc":   v.get("size_usdc", 0),
+                            "entry_price": v.get("entry_price", 0),
+                            "ts":          v.get("ts", 0),
+                        }
+                        for k, v in list(positions.items())[:20]  # max 20
+                    }
+                })
+        except Exception as e:
+            logging.debug(f"[WS] Heartbeat error: {e}")
+
+
+# ── Custom logging handler ─────────────────────────────────────────────────────
+
+# Regex patterns to parse structured data from log lines
+_WIN_RE   = re.compile(r'\[PROFIT\].*\[WIN\].*?([A-Za-z0-9 /:.&\-]+?)\s+\+\$([0-9.]+)')
+_LOSS_RE  = re.compile(r'\[PROFIT\].*\[LOSS\].*?([A-Za-z0-9 /:.&\-]+?)\s+\$-([0-9.]+)')
+_COPY_RE  = re.compile(r'\[COPY\] (?!SKIP|Capital|PORTFOLIO|max|Startup|Nuevo|Iniciado)(.+?)(?:\s+\$([0-9.]+))?$')
+_SKIP_RE  = re.compile(r'\[(?:COPY|AUTO_BTC|LAT_ARB|ARB|WHALE)\] SKIP')
+_SIGNAL_RE = re.compile(r'\[AUTO_BTC\].*SIGNAL (UP|DOWN)')
+_KELLY_RE  = re.compile(r'\[KELLY_EXIT\]|\[PROFIT\].*KELLY')
+
+
+class WSBroadcastHandler(logging.Handler):
+    """
+    Intercepts Python logging records and emits structured
+    WebSocket messages to connected dashboard clients.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            msg = record.getMessage()
+            ts  = record.created
+
+            # ── [WIN] ────────────────────────────────────────────────────────
+            if '[PROFIT]' in msg and '[WIN]' in msg:
+                m = _WIN_RE.search(msg)
+                pnl = float(m.group(2)) if m else 0.0
+                title = m.group(1).strip() if m else ""
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[WIN]",
+                        "pnl_usdc":    pnl,
+                        "market_name": title,
+                        "market_id":   "",
+                        "severity":    "success",
+                        "message":     msg,
+                        "timestamp":   ts,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── [LOSS] ───────────────────────────────────────────────────────
+            if '[PROFIT]' in msg and '[LOSS]' in msg:
+                m = _LOSS_RE.search(msg)
+                pnl = -float(m.group(2)) if m else 0.0
+                title = m.group(1).strip() if m else ""
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[LOSS]",
+                        "pnl_usdc":    pnl,
+                        "market_name": title,
+                        "market_id":   "",
+                        "severity":    "error",
+                        "message":     msg,
+                        "timestamp":   ts,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── [COPY] trade placed ──────────────────────────────────────────
+            if msg.startswith('[COPY]') and 'SKIP' not in msg and 'Capital' not in msg:
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[COPY]",
+                        "pnl_usdc":    0.0,
+                        "market_name": "",
+                        "severity":    "info",
+                        "message":     msg[:120],
+                        "timestamp":   ts,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── AUTO_BTC SIGNAL ──────────────────────────────────────────────
+            if '[AUTO_BTC]' in msg and 'SIGNAL' in msg:
+                m = _SIGNAL_RE.search(msg)
+                direction = m.group(1) if m else ""
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[SIGNAL]",
+                        "pnl_usdc":    0.0,
+                        "market_name": f"BTC {direction}",
+                        "severity":    "signal",
+                        "message":     msg[:120],
+                        "timestamp":   ts,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── SKIP / low-priority ──────────────────────────────────────────
+            if _SKIP_RE.search(msg):
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[SKIP]",
+                        "pnl_usdc":    0.0,
+                        "market_name": "",
+                        "severity":    "muted",
+                        "message":     msg[:100],
+                        "timestamp":   ts,
+                    }),
+                    _get_loop(),
+                )
+
+        except Exception:
+            pass  # Never crash the engine from a logging handler
+
+
+# ── Server entrypoint ─────────────────────────────────────────────────────────
+
+async def run(host: str = "0.0.0.0", port: int = 8000) -> None:
+    """
+    Start the WebSocket server and heartbeat loop.
+    Add this coroutine to main.py's asyncio.gather().
+    """
+    global _loop
+    _loop = asyncio.get_running_loop()
+
+    # Attach our log handler to the root logger
+    handler = WSBroadcastHandler()
+    handler.setLevel(logging.INFO)
+    logging.getLogger().addHandler(handler)
+
+    app = web.Application()
+    app.router.add_get("/ws/stream", _ws_handler)
+
+    # CORS — allow browser connections from any origin (Vercel + localhost)
+    async def _options_handler(request):
+        return web.Response(headers={
+            "Access-Control-Allow-Origin":  "*",
+            "Access-Control-Allow-Methods": "GET, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+        })
+    app.router.add_route("OPTIONS", "/ws/stream", _options_handler)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host, port)
+    await site.start()
+
+    logging.info(f"[WS] Servidor iniciado en ws://{host}:{port}/ws/stream")
+
+    # Start heartbeat loop alongside server
+    await _heartbeat_loop()

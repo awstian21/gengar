@@ -72,6 +72,7 @@ from engine.modules.market_maker import MarketMaker
 from engine.modules.risk_manager import KillSwitch
 from engine.modules import tg_commands
 from engine.modules.haunter.haunter import Haunter
+from engine.modules import ws_broadcaster
 
 # ── Nuevos módulos estratégicos ───────────────────────────────────────────────
 _whale_detector_cls = None
@@ -202,6 +203,7 @@ async def main():
         # market_maker.run(),      # INACTIVO: sin pares configurados
         # haunter.run(),           # INACTIVO: señales RSI pero nunca ejecuta
         tg_commands.run(),
+        ws_broadcaster.run(),      # Dashboard WebSocket en ws://0.0.0.0:8000/ws/stream
     ]
 
     # MemoryAgent — DESACTIVADO (solo alimentaba haunter que está apagado)
