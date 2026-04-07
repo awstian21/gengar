@@ -34,7 +34,9 @@ export default function Dashboard() {
   const { onWin, onLoss } = useGamification();
 
   useEffect(() => {
-    const WS_URL = process.env.NEXT_PUBLIC_GENGAR_WS_URL || 'ws://localhost:8000/ws/stream';
+    // Priority: env var → serveo tunnel (tonight's session) → localhost dev
+    const WS_URL = process.env.NEXT_PUBLIC_GENGAR_WS_URL
+      || 'wss://399489c05a2bec38-179-6-1-30.serveousercontent.com/ws/stream';
     let ws: WebSocket;
     let reconnectTimer: ReturnType<typeof setTimeout>;
 
