@@ -301,3 +301,26 @@ anteriores en memoria. Reiniciar el proceso del engine activa los nuevos valores
 ================================================================================
 FIN DEL REPORTE — 2026-04-07
 ================================================================================
+
+================================
+CAMBIOS SESIÓN 2 — 14:00-15:00 UTC
+
+[AutoBTC variations]
+  - EXCL UTC 19 removido: BTC AT UPPER BB con RSI=76.6, señal DOWN perdida
+  - VOL_SPIKE_MULT: 1.3→1.1
+  - StochRSI: oversold 20→25, overbought 80→75
+  - NUEVA SEÑAL: RSI standalone (RSI<30=UP, RSI>70=DOWN) sin req. de vol spike
+
+[CopyTrader anti-live-betting]
+  - Anti-live-bet filter: skip si expira <30min AND slippage>15%
+  - max_age_s: 480→900 (captura pre-game bets)
+  - Scan interval: reducido para más velocidad
+
+[ML predictor]
+  - engine/modules/ml_crypto_predictor.py: LogisticRegression sobre parquet
+  - Integrado en WeeklyCryptoTrader como señal adicional
+  - Retrenamiento automático cada 24h
+
+[Estado trades]
+  Trade 1: BTC>$66k YES $2.50@0.780 (WeeklyCrypto) — OPEN
+  Trade 2: Bromley FC UNDER $4.00@0.610 (CopyTrader swisstony) — OPEN

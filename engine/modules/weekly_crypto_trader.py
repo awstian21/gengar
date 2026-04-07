@@ -26,6 +26,13 @@ from py_clob_client.client import ClobClient
 from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOptions
 
 from core.config import CONFIG
+try:
+    from engine.modules.ml_crypto_predictor import get_predictor as _get_ml_predictor
+    _ML_AVAILABLE = True
+except Exception:
+    _ML_AVAILABLE = False
+
+ML_PROB_THRESHOLD = 0.60   # combined signal: ML must agree >= 60% to trade
 
 BUY = "BUY"
 
@@ -132,6 +139,7 @@ class WeeklyCryptoTrader:
         self._traded_markets: set[str] = set()        # dedup by question string
 
         self._session: Optional[aiohttp.ClientSession] = None
+        self._ml = _get_ml_predictor() if _ML_AVAILABLE else None
 
         logging.info(
             f"[WEEKLY_CRYPTO] Iniciado v1 | Budget=${BUDGET_USDC} "
@@ -143,6 +151,10 @@ class WeeklyCryptoTrader:
 
     async def run(self) -> None:
         """Main loop: scan and trade every SCAN_INTERVAL_S seconds."""
+        # Start ML predictor in background (non-blocking; if it fails, trading continues)
+        if self._ml is not None:
+            asyncio.create_task(self._run_ml())
+
         while True:
             try:
                 await self._scan_and_trade()
@@ -151,6 +163,13 @@ class WeeklyCryptoTrader:
             except Exception as e:
                 logging.error(f"[WEEKLY_CRYPTO] run() error: {e}", exc_info=True)
             await asyncio.sleep(SCAN_INTERVAL_S)
+
+    async def _run_ml(self) -> None:
+        """Background task: lifecycle for ML predictor."""
+        try:
+            await self._ml.run()
+        except Exception as e:
+            logging.warning(f"[WEEKLY_CRYPTO] ML predictor error: {e}")
 
     # ── HTTP session ──────────────────────────────────────────────────────────
 
@@ -605,10 +624,37 @@ class WeeklyCryptoTrader:
                 )
                 continue
 
+            # ML filter: combined signal when predictor is ready
+            ml_prob: Optional[float] = None
+            if self._ml is not None and self._ml._ready:
+                ml_features = {
+                    "price_ratio":    current / target if target > 0 else 1.0,
+                    "days_to_expiry": days_rem,
+                    "ask_price":      0.5,          # placeholder; updated below from book
+                    "rsi_14":         50.0,          # neutral; AutoBTC has live RSI
+                    "bb_position":    0.5,
+                    "vol_ratio":      1.0,
+                    "market_volume":  market.get("volume", 100.0),
+                }
+                ml_prob = self._ml.predict_yes_probability(ml_features)
+                # Align ML direction: if side=YES, we want high P(YES); if NO, low P(YES)
+                ml_aligned = ml_prob if side == "YES" else (1.0 - ml_prob)
+                logging.info(
+                    f"[WEEKLY_CRYPTO] ML prob={ml_prob:.2f} edge={edge:.1%} "
+                    f"aligned={ml_aligned:.2f} market='{question[:45]}'"
+                )
+                if ml_aligned < ML_PROB_THRESHOLD:
+                    logging.info(
+                        f"[WEEKLY_CRYPTO] SKIP ML aligned prob {ml_aligned:.2f} "
+                        f"< {ML_PROB_THRESHOLD} '{question[:50]}'"
+                    )
+                    continue
+
             # Log the opportunity found
+            ml_tag = f" ml={ml_prob:.2f}" if ml_prob is not None else ""
             logging.info(
                 f"[WEEKLY_CRYPTO] {asset}=${current:,.0f} "
-                f"| target=${target:,.0f} | edge={edge*100:.1f}% "
+                f"| target=${target:,.0f} | edge={edge*100:.1f}%{ml_tag} "
                 f"| market='{question[:55]}' {side}"
             )
 

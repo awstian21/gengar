@@ -908,6 +908,13 @@ class CopyTrader:
             self._stale_tokens[token_id] = now + 90   # TTL corto: reintenta en 90s
             return False
 
+        # Anti-live-betting: if market expires in <30min AND slippage > 15%
+        # → leader bet live (near resolution), price already moved to 0.99x, skip
+        if days_to_exp < (30 / 1440) and abs(slippage) > 0.15:
+            self._stale_tokens[token_id] = now + 1800  # 30 min cache
+            logging.info(f"[COPY] SKIP live-bet detected: expires in {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
+            return False
+
         # ── 3. Detectar arbitraje suma-cero (YES + NO < 1.00) ─────────────────
         if opp_token:
             opp_book = await self._get_book(opp_token)

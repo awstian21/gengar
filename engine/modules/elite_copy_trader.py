@@ -247,7 +247,7 @@ def _load_elite_wallets(json_path: Path) -> list[dict]:
             "name":           f"elite_{rank}",
             "wallet":         addr.lower(),
             "only_asset":     None,
-            "max_age_s":      480,
+            "max_age_s":      900,
             "max_slippage":   0.20,
             "budget_override": round(per_wallet, 2),
             # campos extra para logging
@@ -824,6 +824,12 @@ class EliteCopyTrader:
                 f"actual={current_price:.3f}) {title[:35]}"
             )
             self._stale_tokens[token_id] = now + 90
+            return
+
+        # Anti-live-betting: market expiring in <30min with large slippage = live bet
+        if days_to_exp < (30 / 1440) and abs(slippage) > 0.15:
+            self._stale_tokens[token_id] = now + 1800
+            logging.info(f"[ELITE_COPY] SKIP live-bet: expires {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
             return
 
         # 3. Kelly sizing

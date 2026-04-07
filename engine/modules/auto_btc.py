@@ -63,14 +63,14 @@ STOCHRSI_RSI_PERIOD   = 14
 STOCHRSI_STOCH_PERIOD = 14
 STOCHRSI_K_PERIOD     = 3
 STOCHRSI_D_PERIOD     = 3
-STOCHRSI_OVERSOLD     = 20
-STOCHRSI_OVERBOUGHT   = 80
+STOCHRSI_OVERSOLD     = 25    # ampliado 20→25: más señales válidas en condiciones crash
+STOCHRSI_OVERBOUGHT   = 75    # ampliado 80→75: captura rebounds más rápido
 
 SMA5_PERIOD    = 5
 SMA5_THRESHOLD = 0.005
 
 # ── Filtros ───────────────────────────────────────────────────────────────────
-EXCLUDED_HOURS_UTC = [13, 19]     # removed UTC 23: no backtest justification (v2 backtest P>0.5)
+EXCLUDED_HOURS_UTC = [13]         # solo US market open (UTC 13). UTC 19 removido: BTC en upper BB con RSI>70 → señal DOWN válida
 ATR_PERIOD         = 14
 # v8: ATR en % del precio (portable entre assets)
 # BTC 15m: ATR ~$80-300 sobre ~$80k → 0.10%-0.375%
@@ -78,7 +78,7 @@ ATR_PERIOD         = 14
 ATR_MIN_PCT        = 0.0008   # 0.08% mínimo (mkt tranquilo — sin señal)
 ATR_HIGH_FOR_5M_PCT = 0.0006  # 0.06% para confirmar 5m
 VOL_MA_PERIOD      = 20       # v8: filtro de volumen (validado Bitstamp 3m)
-VOL_SPIKE_MULT     = 1.3      # señal válida solo si vol > 1.3x vol_ma20
+VOL_SPIKE_MULT     = 1.1      # reducido 1.3→1.1: BTC crash day vol moderado, aún válido
 
 # Compatibilidad legacy (no se usa en v8 multi-asset)
 ATR_MIN    = 80.0
@@ -289,6 +289,19 @@ class AutoBTC:
         recent = true_ranges[-period:]
         return sum(recent) / len(recent)
 
+    def _calc_rsi(self, closes: list, period: int = 14) -> Optional[float]:
+        """Simple RSI using average gain/loss over last `period` bars."""
+        if len(closes) < period + 1:
+            return None
+        gains  = [max(closes[i] - closes[i - 1], 0) for i in range(-period, 0)]
+        losses = [max(closes[i - 1] - closes[i], 0) for i in range(-period, 0)]
+        avg_gain = sum(gains) / period
+        avg_loss = sum(losses) / period
+        if avg_loss == 0:
+            return 100.0
+        rs = avg_gain / avg_loss
+        return 100 - (100 / (1 + rs))
+
     # ── Generador de senales ──────────────────────────────────────────────────
 
     def _get_signals(self, candles_15m: list, candles_5m: list) -> dict:
@@ -302,6 +315,8 @@ class AutoBTC:
             "bb_stochrsi_15m": None,
             "sma5_15m":        None,
             "bb_stochrsi_5m":  None,
+            "rsi_15m":         None,
+            "rsi_val_15m":     None,
             "atr_15m":         None,
             "atr_5m":          None,
             "vol_ok_15m":      False,
@@ -336,10 +351,13 @@ class AutoBTC:
             if len(volumes_15m) > VOL_MA_PERIOD:
                 vol_ma = self._calc_vol_ma(volumes_15m[:-1], VOL_MA_PERIOD) or 1
                 vol_ratio = volumes_15m[-1] / vol_ma if vol_ma else 0.0
+            # Compute RSI here for heartbeat log (before the ATR gate)
+            _rsi_hb = self._calc_rsi(closes_15m, period=14)
+            _rsi_hb_str = f"{_rsi_hb:.1f}" if _rsi_hb is not None else "n/a"
             logging.info(
                 f"[AUTO_BTC] indicators | ATR_pct={atr_pct:.4f}(>={ATR_MIN_PCT}) "
                 f"vol={vol_ratio:.2f}x(need {VOL_SPIKE_MULT}x) spike={result['vol_ok_15m']} "
-                f"price={price_ref:.0f}"
+                f"price={price_ref:.0f} rsi={_rsi_hb_str}"
             )
 
             if atr_15m is not None and atr_pct >= ATR_MIN_PCT:
@@ -354,6 +372,16 @@ class AutoBTC:
                             result["bb_stochrsi_15m"] = "UP"
                         elif price >= upper and stochrsi_k > STOCHRSI_OVERBOUGHT:
                             result["bb_stochrsi_15m"] = "DOWN"
+
+                # RSI standalone signal — fires when RSI extreme regardless of BB position
+                # Doesn't need vol spike (reversal signal, not momentum)
+                rsi14 = self._calc_rsi(closes_15m, period=14)
+                if rsi14 is not None:
+                    result["rsi_val_15m"] = rsi14
+                    if rsi14 < 30:
+                        result["rsi_15m"] = "UP"   # oversold → expect bounce
+                    elif rsi14 > 70:
+                        result["rsi_15m"] = "DOWN"  # overbought → expect pullback
 
                 # SMA5 15m — sin filtro de volumen (señal independiente)
                 sma5  = self._calc_sma(closes_15m, SMA5_PERIOD)
@@ -799,6 +827,23 @@ class AutoBTC:
                             stake=STAKE_5M, title=market_5m["title"],
                             signal_name=f"BB_5M_{asset_name}", atr=atr_15m, dual_tf=False,
                         )
+
+        # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
+        sig_rsi = signals.get("rsi_15m")
+        if sig_rsi is not None and sig_rsi not in executed_directions:
+            market = await self._find_active_market(sig_rsi, "15m", asset_keywords=asset_kw)
+            if market is None:
+                logging.info(f"{tag} RSI={signals.get('rsi_val_15m', 0) or 0:.1f} signal {sig_rsi} | skip: no hay mercado activo 15m")
+            else:
+                token_id = market["token_id_yes"] if sig_rsi == "UP" else market["token_id_no"]
+                price = await self._get_market_price(token_id)
+                if price is not None:
+                    await self._place_trade(
+                        direction=sig_rsi, token_id=token_id, price=price,
+                        stake=STAKE_NORMAL, title=market["title"],
+                        signal_name=f"RSI_15M_{asset_name}", atr=atr_15m, dual_tf=False,
+                    )
+                    executed_directions.add(sig_rsi)
 
     async def _evaluate_signals(self) -> None:
         """v8: loop multi-asset — evalua BTC y ETH en paralelo."""
