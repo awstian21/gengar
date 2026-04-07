@@ -291,6 +291,9 @@ class CopyTrader:
         # Journal de aprendizaje
         self._journal = TradeJournal()
 
+        # Per-leader consecutive loss tracking — reduce stake after 3 consec losses
+        self._leader_consec_losses: dict[str, int] = {L["name"]: 0 for L in LEADERS}
+
         # PNR: historial de precios para detección de velocity (Criterio A)
         # token_id → [(timestamp, price), ...]  (últimos 10 min)
         self._price_snapshots: dict[str, list] = {}   # # PNR_MODEL v2
@@ -840,6 +843,23 @@ class CopyTrader:
             await self._copy_trade(session, asset, price,
                                    t.get("title", "?"), leader, market_type=mtype)
 
+    # ── Per-leader adaptive thresholds ───────────────────────────────────────
+
+    def _leader_min_price(self, leader_name: str) -> float:
+        """Return per-leader min_price based on observed WR. More confident leaders
+        get slightly wider price range (down to 0.50 vs default 0.55)."""
+        entries = self._journal._entries
+        wins  = sum(1 for t in entries if t.leader == leader_name and t.won)
+        total = sum(1 for t in entries if t.leader == leader_name)
+        if total < 5:
+            return RISK["min_price"]  # not enough data, use default
+        wr = wins / total
+        if wr >= 0.70:
+            return 0.50   # high confidence: wider range
+        elif wr >= 0.60:
+            return 0.53   # moderate confidence
+        return RISK["min_price"]  # default 0.55
+
     # ── Evaluación y ejecución de un trade ────────────────────────────────────
 
     async def _copy_trade(self, session: aiohttp.ClientSession,
@@ -873,10 +893,11 @@ class CopyTrader:
 
         # Precio actual fuera de rango → mercado casi resuelto, no entrar.
         # Cachear por 90s — precio puede volver al rango rápido en sports/intraday.
-        if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
+        leader_min = self._leader_min_price(leader.get("name", "unknown"))
+        if not (leader_min <= current_price <= RISK["max_price"]):
             self._stale_tokens[token_id] = now + 90    # 90s TTL
             logging.info(
-                f"[COPY] SKIP precio actual={current_price:.3f} fuera de [{RISK['min_price']},{RISK['max_price']}] "
+                f"[COPY] SKIP precio actual={current_price:.3f} fuera de [{leader_min},{RISK['max_price']}] "
                 f"(lider={leader_price:.3f}) {title[:35]}"
             )
             return False
@@ -973,11 +994,22 @@ class CopyTrader:
             )
             return False
 
+        # Per-leader consecutive loss multiplier — reduce stake 50% after 3 consec losses
+        leader_name_key = leader.get("name", "")
+        consec = self._leader_consec_losses.get(leader_name_key, 0)
+        if consec >= 3:
+            stake_multiplier = 0.5
+            logging.info(
+                f"[COPY] {leader_name_key} consec_losses={consec} → stake×0.5"
+            )
+        else:
+            stake_multiplier = 1.0
+
         # Hard caps sobre Kelly
         remaining_budget = self._effective_budget(leader) - self._spent[leader["name"]]
         usdc_to_use = min(
-            kelly_result.size_usdc,
-            RISK["max_trade_usdc"],
+            kelly_result.size_usdc * stake_multiplier,
+            RISK["max_trade_usdc"] * stake_multiplier,
             remaining_budget,
             available,
             self._deployable() - self._open_usdc,
@@ -1342,6 +1374,9 @@ class CopyTrader:
                 })
                 leader_name = self._trade_leader.get(token_id, "unknown")
                 open_pos    = TG_STATE["open_positions"].get(token_id, {})
+                # Reset consecutive loss counter on WIN
+                if leader_name in self._leader_consec_losses:
+                    self._leader_consec_losses[leader_name] = 0
                 asyncio.create_task(self._journal.record(JournalEntry(
                     ts=time.time(), leader=leader_name,
                     market_type=open_pos.get("market_type", classify_market(title)),
@@ -1432,6 +1467,15 @@ class CopyTrader:
                 })
                 leader_name = self._trade_leader.get(token_id, "unknown")
                 open_pos    = TG_STATE["open_positions"].get(token_id, {})
+                # Increment consecutive loss counter on LOSS
+                if leader_name in self._leader_consec_losses:
+                    self._leader_consec_losses[leader_name] += 1
+                    consec_now = self._leader_consec_losses[leader_name]
+                    if consec_now >= 3:
+                        logging.warning(
+                            f"[COPY] {leader_name} ha acumulado {consec_now} pérdidas "
+                            f"consecutivas — próximo trade con stake×0.5"
+                        )
                 asyncio.create_task(self._journal.record(JournalEntry(
                     ts=time.time(), leader=leader_name,
                     market_type=open_pos.get("market_type", classify_market(title)),

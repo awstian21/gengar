@@ -96,8 +96,11 @@ MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
 MAX_ENTRY_PRICE_5M  = 0.55   # 5m más estricto — edge se estrecha antes
 MIN_ENTRY_PRICE     = 0.35
 STAKE_NORMAL        = 1.50   # 15m stake base
-STAKE_HIGH_CONV     = 3.00   # 15m dual-TF confirmado
+STAKE_HIGH_CONV     = 2.50   # 15m dual-TF confirmado (reducido 3.00→2.50: ratio riesgo/recompensa)
 STAKE_5M            = 0.75   # 5m: mitad — WR 57% vs 71% en 15m (backtest API)
+STAKE_SMA5          = 0.75   # SMA5: unproven live — half stake until 20+ trades
+STAKE_RSI           = 0.75   # RSI standalone: new signal — half stake
+MAX_LOSS_PER_ASSET  = 6.00   # si un asset acumula pérdidas > $6 hoy, skip señales nuevas
 TOTAL_BUDGET    = 20.00   # presupuesto total (BTC $13 + ETH $7) — +$5 de BtcCopyTrader desactivado
 MAX_OPEN_POS    = 4       # v8: 2→4 (2 por asset × 2 assets)
 FEE_RATE        = 0.020
@@ -138,6 +141,10 @@ class AutoBTC:
 
         # Presupuesto por asset (no comparte budget)
         self._asset_deployed: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+
+        # Pérdidas del día por asset — para MAX_LOSS_PER_ASSET guard
+        self._asset_losses_today: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+        self._losses_day: str = ""   # fecha YYYY-MM-DD para reset diario
 
         assets_str = "+".join(SUPPORTED_ASSETS.keys())
         logging.info(
@@ -645,11 +652,16 @@ class AutoBTC:
             )
             return
 
-        size = round(stake / price, 2)
+        # Fix CLOB decimal precision:
+        # maker_amount = price * size must have at most 2 decimal places.
+        # Round price to 2 decimals first, then floor stake to 2 decimals before dividing.
+        price = round(price, 2)
+        stake_floor = math.floor(stake * 100) / 100   # floor to 2 decimal places
+        size = round(stake_floor / price, 4)           # taker_amount: max 4 decimal places
 
         logging.info(
             f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:40]}  "
-            f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}"
+            f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}"
             f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
         )
 
@@ -757,7 +769,20 @@ class AutoBTC:
 
         dual_tf         = signals["dual_tf"]
         high_conviction = signals["high_conviction"]
-        stake = min(STAKE_HIGH_CONV if high_conviction else STAKE_NORMAL, asset_budget)
+
+        # ── MAX_LOSS_PER_ASSET guard: reset diario y check ────────────────────
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if self._losses_day != today_str:
+            self._losses_day = today_str
+            self._asset_losses_today = {a: 0.0 for a in SUPPORTED_ASSETS}
+            logging.info(f"[AUTO_BTC] Nuevo día {today_str} — pérdidas por asset reseteadas")
+        if self._asset_losses_today.get(asset_name, 0.0) >= MAX_LOSS_PER_ASSET:
+            logging.info(
+                f"{tag} MAX_LOSS_PER_ASSET alcanzado "
+                f"(${self._asset_losses_today[asset_name]:.2f} >= ${MAX_LOSS_PER_ASSET}) "
+                f"— skip señales hoy para {asset_name}"
+            )
+            return
 
         executed_directions: set[str] = set()
 
@@ -772,6 +797,7 @@ class AutoBTC:
                 )
             else:
                 signal_name = f"BB_STOCHRSI_DUAL_TF_{asset_name}" if dual_tf else f"BB_STOCHRSI_15M_{asset_name}"
+                stake_bb = min(STAKE_HIGH_CONV if dual_tf else STAKE_NORMAL, asset_budget)
                 market = await self._find_active_market(sig_bb, "15m", asset_keywords=asset_kw)
                 if market is None:
                     logging.info(f"{tag} SIGNAL {sig_bb} ({signal_name}) | skip: no hay mercado activo 15m")
@@ -781,7 +807,7 @@ class AutoBTC:
                     if price is not None:
                         await self._place_trade(
                             direction=sig_bb, token_id=token_id, price=price,
-                            stake=stake, title=market["title"],
+                            stake=stake_bb, title=market["title"],
                             signal_name=signal_name, atr=atr_15m, dual_tf=dual_tf,
                         )
                         executed_directions.add(sig_bb)
@@ -798,7 +824,7 @@ class AutoBTC:
                 if price is not None:
                     await self._place_trade(
                         direction=sig_sma, token_id=token_id, price=price,
-                        stake=STAKE_NORMAL, title=market["title"],
+                        stake=STAKE_SMA5, title=market["title"],
                         signal_name=f"SMA5_15M_{asset_name}", atr=atr_15m, dual_tf=False,
                     )
                     executed_directions.add(sig_sma)
@@ -840,7 +866,7 @@ class AutoBTC:
                 if price is not None:
                     await self._place_trade(
                         direction=sig_rsi, token_id=token_id, price=price,
-                        stake=STAKE_NORMAL, title=market["title"],
+                        stake=STAKE_RSI, title=market["title"],
                         signal_name=f"RSI_15M_{asset_name}", atr=atr_15m, dual_tf=False,
                     )
                     executed_directions.add(sig_rsi)
@@ -912,6 +938,20 @@ class AutoBTC:
                         f"[AUTO_BTC] [LOSS]  {title[:45]}  "
                         f"-${abs(pnl):.2f}  (WR: {self._wins}/{self._total_trades})"
                     )
+                    # Acumular pérdida del día por asset para MAX_LOSS_PER_ASSET
+                    signal_name_pos = pos.get("signal_name", "")
+                    for asset_name in SUPPORTED_ASSETS:
+                        if asset_name in signal_name_pos.upper():
+                            self._asset_losses_today[asset_name] = (
+                                self._asset_losses_today.get(asset_name, 0.0) + abs(pnl)
+                            )
+                            if self._asset_losses_today[asset_name] >= MAX_LOSS_PER_ASSET:
+                                logging.warning(
+                                    f"[AUTO_BTC] {asset_name} pérdidas acumuladas hoy "
+                                    f"${self._asset_losses_today[asset_name]:.2f} >= "
+                                    f"${MAX_LOSS_PER_ASSET} — señales pausadas para hoy"
+                                )
+                            break
 
                 # Release budget
                 self._deployed_usdc = max(0.0, self._deployed_usdc - stake)

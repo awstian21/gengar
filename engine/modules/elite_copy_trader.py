@@ -339,6 +339,9 @@ class EliteCopyTrader:
         self._market_cache:    dict[str, dict] = {}
         self._market_cache_ts: float           = 0.0
 
+        # Hit counter for stale_tokens — tokens with >15 hits get longer TTL to reduce log spam
+        self._stale_hits: dict[str, int] = {}
+
         # Usa el mismo journal global para no contaminar estadísticas
         self._journal = TradeJournal()
 
@@ -793,12 +796,16 @@ class EliteCopyTrader:
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
         if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
-            self._stale_tokens[token_id] = now + 90    # 90s TTL — precio puede volver al rango
-            logging.info(
-                f"[ELITE_COPY] SKIP precio actual={current_price:.3f} fuera de "
-                f"[{RISK['min_price']},{RISK['max_price']}] "
-                f"(lider={leader_price:.3f}) {title[:35]}"
-            )
+            hits = self._stale_hits.get(token_id, 0) + 1
+            self._stale_hits[token_id] = hits
+            ttl = 600 if hits > 15 else 45   # 45s base (was 90s) — reduce log spam; 600s after 15 hits
+            self._stale_tokens[token_id] = now + ttl
+            if hits <= 15 or hits % 10 == 0:   # log only first 15 hits then every 10th
+                logging.info(
+                    f"[ELITE_COPY] SKIP precio actual={current_price:.3f} fuera de "
+                    f"[{RISK['min_price']},{RISK['max_price']}] "
+                    f"(lider={leader_price:.3f}) hits={hits} ttl={ttl}s {title[:35]}"
+                )
             return
 
         max_slip = leader.get("max_slippage", RISK["max_slippage"])

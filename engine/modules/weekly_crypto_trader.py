@@ -592,6 +592,11 @@ class WeeklyCryptoTrader:
         markets.sort(key=lambda m: m["volume"], reverse=True)
 
         trades_this_scan = 0
+        n_markets   = len(markets)
+        n_edge      = 0
+        n_ml        = 0
+        n_executed  = 0
+        skip_reasons: list[str] = []
 
         for market in markets:
             question    = market["question"]
@@ -602,12 +607,15 @@ class WeeklyCryptoTrader:
 
             # Dedup: skip already traded questions
             if question in self._traded_markets:
+                skip_reasons.append(f"dedup: '{question[:40]}'")
                 continue
 
             # Budget / position check
             if self._deployed_usdc >= BUDGET_USDC - 0.50:
+                skip_reasons.append("budget_agotado")
                 break
             if len(self._open_positions) >= MAX_OPEN_POS:
+                skip_reasons.append("max_posiciones")
                 break
 
             current = btc if asset == "BTC" else eth
@@ -616,6 +624,10 @@ class WeeklyCryptoTrader:
             side, edge = self._calc_edge(asset, market_type, target, current)
 
             if side is None:
+                skip_reasons.append(
+                    f"edge_insuf({asset} ${current:,.0f} vs ${target:,.0f} "
+                    f"{edge*100:.1f}%<{MIN_EDGE_PCT*100:.0f}%)"
+                )
                 logging.info(
                     f"[WEEKLY_CRYPTO] {asset}=${current:,.0f} "
                     f"| target=${target:,.0f} | edge={edge*100:.1f}% "
@@ -623,6 +635,8 @@ class WeeklyCryptoTrader:
                     f"| skip: edge insuficiente (min {MIN_EDGE_PCT*100:.0f}%)"
                 )
                 continue
+
+            n_edge += 1
 
             # ML filter: combined signal when predictor is ready
             ml_prob: Optional[float] = None
@@ -644,11 +658,16 @@ class WeeklyCryptoTrader:
                     f"aligned={ml_aligned:.2f} market='{question[:45]}'"
                 )
                 if ml_aligned < ML_PROB_THRESHOLD:
+                    skip_reasons.append(
+                        f"ml_bajo({ml_aligned:.2f}<{ML_PROB_THRESHOLD}) '{question[:35]}'"
+                    )
                     logging.info(
                         f"[WEEKLY_CRYPTO] SKIP ML aligned prob {ml_aligned:.2f} "
                         f"< {ML_PROB_THRESHOLD} '{question[:50]}'"
                     )
                     continue
+
+            n_ml += 1
 
             # Log the opportunity found
             ml_tag = f" ml={ml_prob:.2f}" if ml_prob is not None else ""
@@ -674,12 +693,24 @@ class WeeklyCryptoTrader:
 
             if success:
                 trades_this_scan += 1
+                n_executed += 1
                 # Small delay between orders
                 await asyncio.sleep(1.5)
+            else:
+                skip_reasons.append(f"execute_rejected: '{question[:40]}'")
 
-        if trades_this_scan == 0:
-            logging.info("[WEEKLY_CRYPTO] scan completo — 0 trades ejecutados")
-        else:
+        # Detailed scan summary
+        logging.info(
+            f"[WEEKLY_CRYPTO] Scan: {n_markets} mercados encontrados | "
+            f"{n_edge} con edge | {n_ml} pass ML | {n_executed} ejecutados"
+        )
+        if trades_this_scan == 0 and skip_reasons:
+            # Log first 5 rejection reasons to understand why nothing traded
+            reasons_preview = " | ".join(skip_reasons[:5])
+            if len(skip_reasons) > 5:
+                reasons_preview += f" | ... (+{len(skip_reasons)-5} más)"
+            logging.info(f"[WEEKLY_CRYPTO] Razones skip: {reasons_preview}")
+        if trades_this_scan > 0:
             logging.info(
                 f"[WEEKLY_CRYPTO] scan completo — {trades_this_scan} trades | "
                 f"deployed=${self._deployed_usdc:.2f}/{BUDGET_USDC}"
