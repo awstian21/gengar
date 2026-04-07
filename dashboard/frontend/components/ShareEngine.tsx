@@ -117,6 +117,8 @@ export function TradeShareButton({
 import { GamificationProvider, useGamificationBridge, type Achievement } from '@/lib/useGamification';
 import { KillstreakToastContainer } from './KillstreakToast';
 import { AchievementUnlockToast } from './TrophyRoom';
+import { SoundEngineProvider } from './SoundEngineProvider';
+import { AudioTriggersInit } from '@/hooks/useAudioTriggers';
 import { ReactNode, useEffect, useRef, useState as useStateInner } from 'react';
 
 function GamificationBridgeInit() {
@@ -162,12 +164,15 @@ function AchievementWatcher() {
 
 export function GENGARGamificationProvider({ children }: { children: ReactNode }) {
   return (
-    <GamificationProvider>
-      <GamificationBridgeInit />
-      <AchievementWatcher />
-      <KillstreakToastContainer />
-      {children}
-    </GamificationProvider>
+    <SoundEngineProvider>
+      <GamificationProvider>
+        <GamificationBridgeInit />
+        <AudioTriggersInit />
+        <AchievementWatcher />
+        <KillstreakToastContainer />
+        {children}
+      </GamificationProvider>
+    </SoundEngineProvider>
   );
 }
 
