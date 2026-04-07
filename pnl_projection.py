@@ -13,8 +13,11 @@ import urllib.parse
 from pathlib import Path
 from collections import defaultdict
 
-TG_TOKEN = "8771774282:AAFujHe6aonSi7pllg8MnoFfNHjW-tb9STw"
-TG_CHAT  = 1195920483
+import os
+from dotenv import load_dotenv
+load_dotenv()
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TG_CHAT  = int(os.environ.get("TELEGRAM_CHAT_ID", "0"))
 
 BASE     = Path(__file__).parent
 JOURNAL  = BASE / "logs" / "journal.jsonl"
