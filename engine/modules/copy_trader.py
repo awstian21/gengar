@@ -865,6 +865,12 @@ class CopyTrader:
         current_price = book_data["ask"]
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
+        # Detección rápida de mercado ya resuelto: precio extremo = evento terminado.
+        # Cache 1h — no tiene sentido reintentar un partido que ya acabó.
+        if current_price > 0.95 or current_price < 0.05:
+            self._stale_tokens[token_id] = now + 3600
+            return False
+
         # Precio actual fuera de rango → mercado casi resuelto, no entrar.
         # Cachear por 90s — precio puede volver al rango rápido en sports/intraday.
         if not (RISK["min_price"] <= current_price <= RISK["max_price"]):

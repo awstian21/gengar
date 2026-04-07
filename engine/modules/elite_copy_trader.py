@@ -783,6 +783,13 @@ class EliteCopyTrader:
             return
 
         current_price = book_data["ask"]
+
+        # 1b. Detección rápida de mercado ya resuelto: si el precio actual es
+        # extremo (>0.95 ó <0.05) y el líder entró en rango medio, el partido/evento
+        # terminó antes de que pudiéramos copiar. Cache 1 hora — no tiene sentido reintentar.
+        if current_price > 0.95 or current_price < 0.05:
+            self._stale_tokens[token_id] = now + 3600   # 1h — mercado resuelto
+            return   # sin log — ya logueado como "precio actual fuera de rango" abajo
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
         if not (RISK["min_price"] <= current_price <= RISK["max_price"]):
