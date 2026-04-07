@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TrophyRoom } from '@/components/TrophyRoom';
 import { StreakWidget } from '@/components/ShareEngine';
+import { AudioControls } from '@/components/AudioControls';
 import { useGamification } from '@/lib/useGamification';
 
 type LogEntry = { id: number; ts: string; action: string; msg: string; pnl?: number; severity: string };
@@ -123,8 +124,11 @@ export default function Dashboard() {
               <span className={`text-[10px] font-mono ${m.active ? 'text-[#9CA3AF]' : 'text-[#374151]'}`}>{m.name}</span>
             </div>
           ))}
-          <div className="mt-auto pt-3 border-t border-[#1E1E2E]">
+          <div className="mt-auto pt-3 border-t border-[#1E1E2E] space-y-3">
             <StreakWidget />
+            <div className="border-t border-[#1E1E2E] pt-3">
+              <AudioControls />
+            </div>
           </div>
         </aside>
 
