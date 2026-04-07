@@ -1,0 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #0D0D12; color: #E2E8F0; font-family: 'JetBrains Mono', monospace; }
+::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: #13131A; } ::-webkit-scrollbar-thumb { background: #7852FF44; border-radius: 2px; }
