@@ -973,13 +973,23 @@ class EliteCopyTrader:
         market_type: str   = "other",
         p_win:       float = 0.0,
     ) -> bool:
-        # Guardia final: nunca enviar más de $1.00
+        # Guardia final: nunca enviar más de ELITE_MAX_TRADE_USDC
         if actual_usdc > ELITE_MAX_TRADE_USDC:
             logging.error(
                 f"[ELITE_COPY] BUG: actual_usdc=${actual_usdc:.2f} > "
                 f"${ELITE_MAX_TRADE_USDC} — abortando"
             )
             return False
+
+        # Safety net: CLOB computes cost = size × price internally.
+        # Due to floating-point rounding chains, the actual CLOB cost can slip
+        # below $1.00 even after the bump (e.g. remaining_budget=0.9936 → usdc_to_use=0.9936
+        # → round(size*price,2)=1.00 but CLOB sees 0.9936). Always re-derive size here.
+        bid = round(price + 0.001, 3)
+        clob_cost = round(size * bid, 6)
+        if clob_cost < 1.00:
+            size = round(1.01 / bid, 4)   # $1.01 to give headroom above $1 floor
+            actual_usdc = round(size * bid, 2)
 
         if CONFIG.dry_run:
             self._open_usdc                 += actual_usdc
@@ -993,7 +1003,6 @@ class EliteCopyTrader:
             return True
 
         try:
-            bid    = round(price + 0.001, 3)
             order  = OrderArgs(token_id=token_id, price=bid, size=size, side="BUY")
             signed = self.client.create_order(order)
             resp   = self.client.post_order(signed, OrderType.GTC)
