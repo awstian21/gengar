@@ -556,14 +556,14 @@ pre.ascii-art {
 .scanlines::after { z-index: 9997; }
 .crt-vignette::before { z-index: 9996; }
 
-/* ── Matrix cursor — Windows 98 arrow shape, #00FF41 fill ── */
-/* Classic 45° arrow pointing up-left, 20x20px, green glow */
+/* ── Matrix cursor — glowing green arrow ── */
 *, *::before, *::after {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3Cfilter id='glow'%3E%3CfeGaussianBlur stdDeviation='0.8' result='blur'/%3E%3CfeMerge%3E%3CfeMergeNode in='blur'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/defs%3E%3Cpolygon points='1,1 1,14 4,11 6,16 8,15 6,10 10,10' fill='%2300FF41' stroke='%23000000' stroke-width='0.8' filter='url(%23glow)'/%3E%3C/svg%3E") 1 1, default !important;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3Cfilter id='g'%3E%3CfeGaussianBlur stdDeviation='1.5' result='b'/%3E%3CfeMerge%3E%3CfeMergeNode in='b'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/defs%3E%3Cpolygon points='2,2 2,22 7,17 10,26 14,24 11,15 18,15' fill='%2300FF41' stroke='%23000' stroke-width='1' filter='url(%23g)'/%3E%3C/svg%3E") 2 2, default !important;
 }
-
-/* Exempt the spatial warp from the cursor override for pointer events */
 canvas { cursor: inherit; }
+button, a, [role="button"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3Cfilter id='g'%3E%3CfeGaussianBlur stdDeviation='1.5' result='b'/%3E%3CfeMerge%3E%3CfeMergeNode in='b'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/defs%3E%3Cpolygon points='2,2 2,22 7,17 10,26 14,24 11,15 18,15' fill='%2300FF88' stroke='%23000' stroke-width='1' filter='url(%23g)'/%3E%3Ccircle cx='18' cy='18' r='4' fill='none' stroke='%2300FF88' stroke-width='1.5' opacity='0.6'/%3E%3C/svg%3E") 2 2, pointer !important;
+}
 
 /* ── Live trades grid row animation ── */
 @keyframes slide-in-top {

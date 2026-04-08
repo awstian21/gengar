@@ -94,6 +94,16 @@ export default function SignalParticles({ execLogs }: Props) {
     canvas.width = W;
     canvas.height = H;
 
+    const ro = new ResizeObserver(() => {
+      const newW = canvas.offsetWidth;
+      const newH = canvas.offsetHeight;
+      if (newW > 0 && newH > 0) {
+        canvas.width = newW;
+        canvas.height = newH;
+      }
+    });
+    ro.observe(canvas);
+
     const ambient: Particle[] = [];
     for (let i = 0; i < 80; i++) {
       const type: Particle['type'] = Math.random() < 0.7 ? 'noise' : 'signal';
@@ -205,13 +215,14 @@ export default function SignalParticles({ execLogs }: Props) {
     return () => {
       cancelAnimationFrame(rafRef.current);
       canvas.removeEventListener('mousemove', onMouseMove);
+      ro.disconnect();
     };
   }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      className="signal-particles-canvas"
+      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
       aria-hidden="true"
     />
   );

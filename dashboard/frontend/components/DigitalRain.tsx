@@ -13,6 +13,7 @@ interface Column {
   chars: string[];
   length: number;
   opacity: number;
+  fast?: boolean;
 }
 
 interface Props {
@@ -30,7 +31,7 @@ export default function DigitalRain({ opacity = 0.15, intensity = 0.5 }: Props) 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const FONT_SIZE = 14;
+    const FONT_SIZE = 13;
     let cols: Column[] = [];
     let rafId = 0;
     let lastFrame = 0;
@@ -45,16 +46,19 @@ export default function DigitalRain({ opacity = 0.15, intensity = 0.5 }: Props) 
       const numCols = Math.floor(W / FONT_SIZE);
       cols = [];
       for (let i = 0; i < numCols; i++) {
-        const length = 8 + Math.floor(Math.random() * 20);
+        const length = 12 + Math.floor(Math.random() * 28);
         const chars: string[] = [];
         for (let j = 0; j < length; j++) chars.push(randomChar());
+        const baseSpeed = (0.5 + Math.random() * 1.5) * (0.8 + intensity * 0.6);
+        const isFast = i % 4 === 0;
         cols.push({
           x: i * FONT_SIZE,
           y: -Math.floor(Math.random() * H),
-          speed: (0.5 + Math.random() * 1.5) * (0.8 + intensity * 0.6),
+          speed: isFast ? baseSpeed * 2.5 : baseSpeed,
           chars,
           length,
-          opacity: 0.6 + Math.random() * 0.4,
+          opacity: isFast ? 0.5 + Math.random() * 0.3 : 0.6 + Math.random() * 0.4,
+          fast: isFast,
         });
       }
     }
@@ -91,7 +95,7 @@ export default function DigitalRain({ opacity = 0.15, intensity = 0.5 }: Props) 
 
           // Head: bright white
           if (j === 0) {
-            ctx.fillStyle = `rgba(255,255,255,${col.opacity * opacity * 6})`;
+            ctx.fillStyle = `rgba(255,255,255,${col.opacity * opacity * 8})`;
           } else {
             // Trail: graduate from bright green to dark green
             const fade = 1 - j / col.chars.length;
@@ -99,7 +103,7 @@ export default function DigitalRain({ opacity = 0.15, intensity = 0.5 }: Props) 
             const r = 0;
             const g = green;
             const b = Math.floor(fade * 65);
-            const a = fade * col.opacity * opacity * 4;
+            const a = fade * col.opacity * opacity * 5;
             ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
           }
 
@@ -112,11 +116,12 @@ export default function DigitalRain({ opacity = 0.15, intensity = 0.5 }: Props) 
         // Reset when column exits bottom
         if (col.y - col.length * FONT_SIZE > H) {
           col.y = -FONT_SIZE * 2;
-          col.speed = (0.5 + Math.random() * 1.5) * (0.8 + intensity * 0.6);
-          col.length = 8 + Math.floor(Math.random() * 20);
+          const baseSpeed = (0.5 + Math.random() * 1.5) * (0.8 + intensity * 0.6);
+          col.speed = col.fast ? baseSpeed * 2.5 : baseSpeed;
+          col.length = 12 + Math.floor(Math.random() * 28);
           col.chars = [];
           for (let j = 0; j < col.length; j++) col.chars.push(randomChar());
-          col.opacity = 0.6 + Math.random() * 0.4;
+          col.opacity = col.fast ? 0.5 + Math.random() * 0.3 : 0.6 + Math.random() * 0.4;
         }
       }
     }

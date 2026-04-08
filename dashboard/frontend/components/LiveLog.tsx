@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { ExecutionLog } from '@/hooks/useGengarWS';
 
-const MAX_LINES = 15;
+const MAX_LINES = 25;
 
 function lineClass(log: ExecutionLog): string {
   const a = (log.action_type ?? '').toUpperCase();
@@ -75,17 +75,13 @@ export function LiveLog({ logs }: Props) {
   }, [logs]);
 
   return (
-    <div className="flex flex-col terminal-border bg-terminal-bg">
-      {/* Header — no emojis */}
+    <div className="flex flex-col terminal-border bg-terminal-bg h-full overflow-hidden">
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-2xs font-mono text-matrix">{'[>]'}</span>
         <span className="text-2xs font-mono text-matrix tracking-widest uppercase">LIVE LOG</span>
-        <span className="ml-auto text-2xs font-mono text-terminal-muted cursor-blink" />
-        <span className="text-2xs font-mono text-terminal-muted">{logs.length} total</span>
+        <span className="ml-auto text-2xs font-mono text-terminal-muted">{logs.length} total</span>
       </div>
-
-      {/* Log lines — fixed height, last 15 visible */}
-      <div className="px-3 py-1 space-y-0 overflow-hidden" style={{ minHeight: '6.5rem' }}>
+      <div className="flex-1 overflow-y-auto px-3 py-1 space-y-0">
         <AnimatePresence initial={false}>
           {visible.map(log => {
             const cls = lineClass(log);
@@ -120,7 +116,7 @@ export function LiveLog({ logs }: Props) {
         </AnimatePresence>
         {visible.length === 0 && (
           <div className="text-2xs font-mono text-terminal-muted py-2">
-            {'[>] '}<span className="cursor-blink" />
+            {'[>] WAITING FOR SIGNALS...'}
           </div>
         )}
         <div ref={bottomRef} />

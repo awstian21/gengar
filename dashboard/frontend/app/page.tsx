@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useGengarWS, type Position } from '@/hooks/useGengarWS';
+import { useGengarWS, type Position, type Heartbeat } from '@/hooks/useGengarWS';
 import { useJournalStats } from '@/hooks/useJournalStats';
 import { useXPState } from '@/components/XPBar';
+import { usePolyPositions } from '@/hooks/usePolyPositions';
 
 // Background layers
 import DigitalRain from '@/components/DigitalRain';
@@ -28,7 +28,6 @@ import {
   QuantTicker,
 } from '@/components/QuantWidgets';
 import { LiveLog } from '@/components/LiveLog';
-import LiveTradesGrid from '@/components/LiveTradesGrid';
 
 // Analytics tab
 import ProjectionsTab from '@/components/ProjectionsTab';
@@ -42,6 +41,18 @@ import { GamificationPanel } from '@/components/GamificationPanel';
 
 // Overlays
 import AchievementToastXbox, { Achievement as XboxAchievement } from '@/components/AchievementToastXbox';
+import MouseGlow from '@/components/MouseGlow';
+import MusicPlayer from '@/components/MusicPlayer';
+import MusicVisualizer from '@/components/MusicVisualizer';
+
+// ── Tracks ────────────────────────────────────────────────────────────────────
+const TRACKS = [
+  { title: 'Neon Ledger Blade',       url: '/music/Neon Ledger Blade.mp3' },
+  { title: 'Neon Ledger Blade (1)',    url: '/music/Neon Ledger Blade (1).mp3' },
+  { title: 'Neon Ledger Blade (2)',    url: '/music/Neon Ledger Blade (2).mp3' },
+  { title: 'Ghost in the Green Code', url: '/music/Ghost in the Green Code.mp3' },
+  { title: 'Ghost in the Green Code (1)', url: '/music/Ghost in the Green Code (1).mp3' },
+];
 
 // XP persistence
 import { loadXP, saveXP, syncXPToServer } from '@/lib/xpPersistence';
@@ -148,76 +159,106 @@ function formatEntryTime(ts: number): string {
   return new Date(ts * 1000).toTimeString().slice(0, 8);
 }
 
-// ── Open Positions ────────────────────────────────────────────────────────────
+// ── Open Positions (real-time from Polymarket API) ────────────────────────────
 
-function OpenPositionsEnhanced({ positions }: { positions: Record<string, Position> }) {
-  const posArr = Object.values(positions);
-  const totalCapital = posArr.reduce((a, p) => a + p.size_usdc, 0);
+function OpenPositionsEnhanced({ positions: wsPositions }: { positions: Record<string, Position> }) {
+  const { positions, loading, lastUpdated, totalValue, totalPnl, redeemableValue } = usePolyPositions(30_000);
+
+  // Merge: on-chain positions take priority, add any ws-only positions not yet on-chain
+  const displayPositions = positions.length > 0 ? positions : Object.values(wsPositions).map(p => ({
+    tokenId: p.token_id,
+    title: p.title,
+    size: p.size_usdc / (p.entry_price || 1),
+    avgPrice: p.entry_price,
+    curPrice: p.entry_price,
+    value: p.size_usdc,
+    cost: p.size_usdc,
+    pnl: 0,
+    pnlPct: 0,
+    redeemable: false,
+    resolved: false,
+  }));
 
   return (
     <div className="flex flex-col terminal-border bg-terminal-bg h-full overflow-hidden">
+      {/* Header */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-xs font-mono text-matrix-mid">{'[>]'}</span>
         <span className="text-2xs font-mono text-matrix tracking-widest uppercase">OPEN POSITIONS</span>
-        <span className="ml-auto flex items-center gap-2">
-          <span className="capital-allocated-tag">
-            CAPITAL ALLOCATED: ${totalCapital.toFixed(2)}
+        <span className="ml-auto flex items-center gap-3">
+          {redeemableValue > 0 && (
+            <span className="text-2xs font-mono text-gold-accent glow-gold">
+              REDEEM: +${redeemableValue.toFixed(2)}
+            </span>
+          )}
+          <span className={`text-2xs font-mono font-bold ${totalPnl >= 0 ? 'text-matrix' : 'text-red-accent'}`}>
+            P&L: {totalPnl >= 0 ? '+' : ''}${totalPnl.toFixed(2)}
           </span>
           <span className="text-2xs font-mono text-matrix-mid">
-            {posArr.length} OPEN
+            VAL: ${totalValue.toFixed(2)}
+          </span>
+          <span className="text-2xs font-mono text-terminal-muted">
+            {displayPositions.length} OPEN
           </span>
         </span>
       </div>
 
-      {posArr.length === 0 ? (
+      {loading && displayPositions.length === 0 ? (
+        <div className="flex items-center justify-center py-4 text-terminal-muted flex-1">
+          <span className="text-2xs font-mono tracking-widest animate-pulse">FETCHING CHAIN DATA...</span>
+        </div>
+      ) : displayPositions.length === 0 ? (
         <div className="flex items-center justify-center py-4 text-terminal-muted flex-1">
           <span className="text-2xs font-mono tracking-widest">NO OPEN POSITIONS</span>
         </div>
       ) : (
         <div className="overflow-y-auto flex-1">
-          <div className="grid grid-cols-[1fr_80px_70px_70px_80px_60px] gap-1 px-3 py-1 border-b border-terminal-border">
-            {['MARKET', 'LEADER', 'ENTRY', 'SIZE', 'CAPITAL', 'HELD'].map(h => (
-              <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase">{h}</span>
+          {/* Column headers */}
+          <div className="grid items-center px-3 py-1 border-b border-terminal-border"
+               style={{ gridTemplateColumns: '1fr 52px 52px 52px 60px 52px' }}>
+            {['MARKET', 'ENTRY', 'CUR', 'SIZE', 'VALUE', 'P&L'].map(h => (
+              <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
             ))}
           </div>
-          <AnimatePresence initial={false}>
-            {posArr.map(pos => (
-              <motion.div
-                key={pos.token_id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25 }}
-                className="position-row px-3 py-1.5"
+          {displayPositions.map(pos => {
+            const pnlColor = pos.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
+            const curColor = pos.curPrice >= pos.avgPrice ? 'text-matrix' : 'text-red-accent';
+            return (
+              <div
+                key={pos.tokenId}
+                className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
+                style={{ gridTemplateColumns: '1fr 52px 52px 52px 60px 52px' }}
               >
-                <div className="grid grid-cols-[1fr_80px_70px_70px_80px_60px] gap-1 items-center">
-                  <span className="text-2xs font-mono text-matrix truncate" title={pos.title}>
-                    {pos.title}
-                  </span>
-                  <span className="text-2xs font-mono text-terminal-muted truncate">
-                    {pos.leader ?? '---'}
-                  </span>
-                  <span className="text-2xs font-mono text-matrix-mid">
-                    ${pos.entry_price.toFixed(3)}
-                  </span>
-                  <span className="text-2xs font-mono text-matrix-hi">
-                    ${pos.size_usdc.toFixed(2)}
-                  </span>
-                  <span className="capital-allocated-tag">
-                    ${pos.size_usdc.toFixed(2)}
-                  </span>
-                  <span className="text-2xs font-mono text-terminal-muted">
-                    {timeHeld(pos.ts)}
-                  </span>
-                </div>
-                <div className="mt-0.5 col-span-6">
-                  <span className="text-3xs font-mono text-terminal-muted tracking-widest">
-                    [ENTRY: ${pos.size_usdc.toFixed(2)} | TIME: {formatEntryTime(pos.ts)}]
-                  </span>
-                </div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+                <span className="text-2xs font-mono text-matrix truncate pr-1" title={pos.title}>
+                  {pos.title.length > 28 ? pos.title.slice(0, 27) + '…' : pos.title}
+                </span>
+                <span className="text-2xs font-mono text-terminal-muted text-right">
+                  ${pos.avgPrice.toFixed(3)}
+                </span>
+                <span className={`text-2xs font-mono text-right font-bold ${curColor}`}>
+                  ${pos.curPrice.toFixed(3)}
+                </span>
+                <span className="text-2xs font-mono text-matrix-mid text-right">
+                  {pos.size.toFixed(1)}
+                </span>
+                <span className="text-2xs font-mono text-matrix text-right">
+                  ${pos.value.toFixed(2)}
+                </span>
+                <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
+                  {pos.pnl >= 0 ? '+' : ''}{pos.pnl.toFixed(2)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Footer: last updated */}
+      {lastUpdated && (
+        <div className="px-3 py-0.5 border-t border-terminal-border shrink-0">
+          <span className="text-3xs font-mono text-terminal-muted">
+            CHAIN SYNC: {lastUpdated.toTimeString().slice(0, 8)} · AUTO-REFRESH 30s
+          </span>
         </div>
       )}
     </div>
@@ -272,7 +313,7 @@ function StrategyCards() {
             }}
             className={`text-3xs font-mono py-1 px-2 border transition-all ${
               deployed.has(i)
-                ? 'border-red-500 text-red-500 hover:bg-red-500/10'
+                ? 'border-red-accent text-red-accent hover:bg-red-accent/10'
                 : 'border-matrix-mid text-matrix-mid hover:border-matrix hover:text-matrix hover:bg-matrix/10'
             }`}
           >
@@ -286,29 +327,35 @@ function StrategyCards() {
 
 // ── Wallet Hub tab ────────────────────────────────────────────────────────────
 
-const PLACEHOLDER_WALLETS = [
-  { addr: '0x4a2b...c91f', winRate: 0.73, volume: 142300, trades: 847, signal: 'COPY' },
-  { addr: '0x7f1e...3a80', winRate: 0.68, volume: 98700,  trades: 612, signal: 'WATCH' },
-  { addr: '0x9c3d...52bb', winRate: 0.81, volume: 234000, trades: 1204, signal: 'COPY' },
-  { addr: '0x2a8f...1d4e', winRate: 0.55, volume: 45200,  trades: 289, signal: 'WATCH' },
-  { addr: '0xb3c1...9e7a', winRate: 0.77, volume: 187600, trades: 934, signal: 'COPY' },
-  { addr: '0x6d4f...0c3b', winRate: 0.62, volume: 67400,  trades: 421, signal: 'WATCH' },
-  { addr: '0x1f9e...8a2c', winRate: 0.88, volume: 312000, trades: 1567, signal: 'COPY' },
-  { addr: '0x5b7a...d1f9', winRate: 0.49, volume: 23100,  trades: 156, signal: 'AVOID' },
-  { addr: '0xc2e8...4b6d', winRate: 0.71, volume: 109800, trades: 703, signal: 'WATCH' },
+const REAL_LEADERS = [
+  { name: 'rank146',  addr: '0x3880...ab7d', wallet: '0x38807741f9f8a18dd257286e7539b3175be5ab7d', winRate: 1.00,  desc: 'Turkish SL + EPL',   signal: 'COPY'  as const },
+  { name: 'rank89',   addr: '0x9902...34b3', wallet: '0x9902cc1ffb582e079c902380b655fdc3afb534b3', winRate: 1.00,  desc: 'Champions League',  signal: 'COPY'  as const },
+  { name: 'rank97',   addr: '0x5eeb...01b2', wallet: '0x5eeb2911bf927d7ded5fccf150293105ef7e01b2', winRate: 1.00,  desc: 'Serie A + EPL',     signal: 'COPY'  as const },
+  { name: 'swisstony',addr: '0x204f...5e14', wallet: '0x204f72f35326db932158cba6adff0b9a1da95e14', winRate: 0.67,  desc: 'Multi-league',      signal: 'WATCH' as const },
+  { name: 'rank450',  addr: '0x50e9...5efe', wallet: '0x50e9c0d387c3889eb457d0d0071fcd258e055efe', winRate: 0.958, desc: 'EU lower-leagues',   signal: 'COPY'  as const },
+  { name: 'rank435',  addr: '0xrank...435x', wallet: '',                                          winRate: 0.90,  desc: 'NBA + lower-leagues', signal: 'COPY'  as const },
 ];
 
-function WalletCard({ wallet }: { wallet: typeof PLACEHOLDER_WALLETS[0] }) {
+type Leader = typeof REAL_LEADERS[0];
+
+function WalletCard({ wallet }: { wallet: Leader }) {
   const signalColor = wallet.signal === 'COPY'
     ? 'text-matrix border-matrix'
-    : wallet.signal === 'AVOID'
-    ? 'text-red-500 border-red-500'
-    : 'text-matrix-mid border-matrix-mid';
+    : wallet.signal === 'WATCH'
+    ? 'text-matrix-mid border-matrix-mid'
+    : 'text-red-accent border-red-accent';
+
+  const profileUrl = wallet.wallet
+    ? `https://polymarket.com/profile/${wallet.wallet}`
+    : null;
 
   return (
     <div className="wallet-card p-3 flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-2xs font-mono text-matrix font-bold">{wallet.addr}</span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-2xs font-mono text-matrix font-bold">{wallet.name}</span>
+          <span className="text-3xs font-mono text-terminal-muted">{wallet.addr}</span>
+        </div>
         <span className={`text-3xs font-mono font-bold border px-1 py-0.5 ${signalColor}`}>
           {wallet.signal}
         </span>
@@ -332,17 +379,14 @@ function WalletCard({ wallet }: { wallet: typeof PLACEHOLDER_WALLETS[0] }) {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-1">
-        <div>
-          <div className="text-3xs font-mono text-terminal-muted">VOLUME</div>
-          <div className="text-2xs font-mono text-matrix-mid">
-            ${(wallet.volume / 1000).toFixed(1)}k
-          </div>
-        </div>
-        <div>
-          <div className="text-3xs font-mono text-terminal-muted">TRADES</div>
-          <div className="text-2xs font-mono text-matrix">{wallet.trades}</div>
-        </div>
+      {/* Specialty */}
+      <div className="flex items-center justify-between">
+        <span className="text-3xs font-mono text-terminal-muted truncate">{wallet.desc}</span>
+        {profileUrl && (
+          <span className="text-3xs font-mono text-matrix-mid shrink-0 ml-1">
+            polymarket.com/profile/{wallet.addr}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -368,7 +412,7 @@ function WalletHubTab({ positions }: { positions: Record<string, Position> }) {
           WALLET INTELLIGENCE HUB
         </span>
         <span className="ml-4 text-2xs font-mono text-terminal-muted">
-          {PLACEHOLDER_WALLETS.length} leaders tracked
+          {REAL_LEADERS.length} leaders tracked
         </span>
       </div>
 
@@ -378,7 +422,7 @@ function WalletHubTab({ positions }: { positions: Record<string, Position> }) {
           LEADER WALLETS — ON-CHAIN PERFORMANCE
         </div>
         <div className="grid grid-cols-3 gap-px bg-terminal-border">
-          {PLACEHOLDER_WALLETS.map((w, i) => (
+          {REAL_LEADERS.map((w, i) => (
             <WalletCard key={i} wallet={w} />
           ))}
         </div>
@@ -411,31 +455,63 @@ function WalletHubTab({ positions }: { positions: Record<string, Position> }) {
               </div>
             ))
           )}
-          {/* Placeholder signals when no live positions */}
-          {signalFeed.length === 0 && PLACEHOLDER_WALLETS.slice(0, 5).map((w, i) => (
+          {/* Leader reference rows when no live signals */}
+          {signalFeed.length === 0 && REAL_LEADERS.map((w, i) => (
             <div
-              key={`ph-${i}`}
+              key={`ref-${i}`}
               className="grid gap-2 px-3 py-1.5 border border-terminal-border/20"
-              style={{ gridTemplateColumns: '1fr 120px 80px 60px 70px' }}
+              style={{ gridTemplateColumns: '1fr 160px 80px 70px' }}
             >
-              <span className="text-2xs font-mono text-matrix/60">
-                MARKET SIGNAL {i + 1}
-              </span>
-              <span className="text-2xs font-mono text-terminal-muted">{w.addr}</span>
-              <span className="text-2xs font-mono text-matrix-mid">
-                ${(0.4 + Math.random() * 0.4).toFixed(3)}
-              </span>
-              <span className="text-2xs font-mono text-matrix">
-                ${(10 + i * 15).toFixed(0)}
-              </span>
+              <span className="text-2xs font-mono text-matrix/80 font-bold">{w.name}</span>
+              <span className="text-2xs font-mono text-terminal-muted truncate">{w.desc}</span>
+              <span className="text-2xs font-mono text-matrix">{(w.winRate * 100).toFixed(0)}% WR</span>
               <span className={`text-3xs font-mono font-bold ${
-                w.signal === 'COPY' ? 'text-matrix' : w.signal === 'AVOID' ? 'text-red-500' : 'text-matrix-mid'
+                w.signal === 'COPY' ? 'text-matrix' : w.signal === 'WATCH' ? 'text-matrix-mid' : 'text-red-accent'
               }`}>
-                {w.signal}
+                [{w.signal}]
               </span>
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Gamification Strip ────────────────────────────────────────────────────────
+
+function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null; xpState: { level: number; totalXP: number; title: string } }) {
+  const streak = heartbeat?.kill_streak ?? 0;
+  const dailyPnl = heartbeat?.daily_pnl ?? 0;
+  const dailyGoal = heartbeat?.daily_goal ?? 5;
+  const goalPct = Math.min(100, Math.max(0, (dailyPnl / dailyGoal) * 100));
+  const streakColor = streak >= 5 ? '#FF0040' : streak >= 3 ? '#00FF88' : '#00FF41';
+
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 border-b border-terminal-border bg-terminal-bg shrink-0">
+      {/* Kill streak */}
+      <div className="flex items-center gap-1.5">
+        <span className="text-3xs font-mono text-terminal-muted uppercase tracking-widest">STREAK</span>
+        <span className="text-sm font-mono font-bold" style={{ color: streakColor }}>{streak}x</span>
+      </div>
+      <span className="text-terminal-border">|</span>
+      {/* Daily goal */}
+      <div className="flex items-center gap-2 flex-1">
+        <span className="text-3xs font-mono text-terminal-muted uppercase tracking-widest whitespace-nowrap">DAILY</span>
+        <div className="flex-1 h-1.5 bg-terminal-border rounded-none">
+          <div className="h-full bg-matrix transition-all duration-500" style={{ width: `${goalPct}%` }} />
+        </div>
+        <span className={`text-2xs font-mono font-bold ${dailyPnl >= 0 ? 'text-matrix' : 'text-red-accent'}`}>
+          {dailyPnl >= 0 ? '+' : ''}${dailyPnl.toFixed(2)}
+        </span>
+        <span className="text-3xs font-mono text-terminal-muted">/ ${dailyGoal.toFixed(0)}</span>
+      </div>
+      <span className="text-terminal-border">|</span>
+      {/* XP */}
+      <div className="flex items-center gap-1.5">
+        <span className="text-3xs font-mono text-terminal-muted">LVL</span>
+        <span className="text-2xs font-mono font-bold text-gold-accent">{xpState.level}</span>
+        <span className="text-3xs font-mono text-terminal-muted">{xpState.totalXP.toLocaleString()} XP</span>
       </div>
     </div>
   );
@@ -449,6 +525,9 @@ export default function Dashboard() {
   const { xpState, addXP } = useXPState();
 
   const [activeTab, setActiveTab] = useState<TabId>('TERMINAL');
+  const [musicAnalyser, setMusicAnalyser] = useState<AnalyserNode | null>(null);
+  const [musicPlaying, setMusicPlaying]   = useState(false);
+  const [tradeFlash, setTradeFlash]       = useState<'win' | 'loss' | null>(null);
 
   // Sync live balance
   useEffect(() => {
@@ -486,6 +565,21 @@ export default function Dashboard() {
       } catch {/* ignore */}
     }
   }, [execLogs, addXP]);
+
+  // Trade flash for MusicVisualizer
+  const lastFlashIdRef = useRef<number>(-1);
+  useEffect(() => {
+    if (execLogs.length === 0) return;
+    const last = execLogs[execLogs.length - 1];
+    if (last.id === lastFlashIdRef.current) return;
+    lastFlashIdRef.current = last.id;
+    const action = (last.action_type ?? '').toUpperCase();
+    const type = action.includes('WIN') ? 'win' : action.includes('LOSS') ? 'loss' : action.includes('COPY') || action.includes('AUTO_BTC') ? 'win' : null;
+    if (type) {
+      setTradeFlash(type);
+      setTimeout(() => setTradeFlash(null), 1000);
+    }
+  }, [execLogs]);
 
   // Keyboard shortcuts for tab navigation
   useEffect(() => {
@@ -535,8 +629,9 @@ export default function Dashboard() {
     <div className="scanlines crt-vignette flex flex-col h-screen overflow-hidden bg-terminal-bg">
 
       {/* Fixed background layers */}
-      <DigitalRain opacity={0.12} intensity={0.4 + volatilityFactor * 0.4} />
+      <DigitalRain opacity={0.18} intensity={0.4 + volatilityFactor * 0.4} />
       <SpatialWarpGrid volatilityFactor={volatilityFactor} />
+      <MouseGlow />
 
       {/* All content z-index 10+ */}
       <div className="dashboard-content flex flex-col h-full overflow-hidden">
@@ -559,33 +654,34 @@ export default function Dashboard() {
         {/* Main scroll area */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
 
-          {/* ── TAB 1: TERMINAL — 2-column layout ── */}
+          {/* ── TAB 1: TERMINAL — 3-column layout ── */}
           {activeTab === 'TERMINAL' && (
-            <div className="grid grid-cols-2 gap-px bg-terminal-border h-full" style={{ minHeight: '600px' }}>
+            <div className="grid gap-px bg-terminal-border"
+                 style={{ gridTemplateColumns: '35% 35% 30%', minHeight: 'calc(100vh - 130px)' }}>
 
-              {/* LEFT COLUMN: Portfolio chart + Live Trades Grid */}
+              {/* LEFT: Portfolio (compact) + Open Positions (big) */}
               <div className="flex flex-col gap-px bg-terminal-border">
-                {/* Portfolio chart */}
-                <div className="bg-terminal-bg overflow-hidden" style={{ height: '260px' }}>
-                  <PortfolioChart
-                    balanceHistory={balanceHistory}
-                    trades={trades}
-                    liveBalance={liveBalance}
-                  />
+                <div className="bg-terminal-bg overflow-hidden" style={{ height: '200px' }}>
+                  <PortfolioChart balanceHistory={balanceHistory} trades={trades} liveBalance={liveBalance} />
                 </div>
-                {/* Live Trades Grid */}
-                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '280px' }}>
-                  <LiveTradesGrid logs={execLogs} />
+                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '180px' }}>
+                  <OpenPositionsEnhanced positions={positions} />
                 </div>
               </div>
 
-              {/* RIGHT COLUMN: Spatial Warp viz preview + Session stats + Live Log */}
+              {/* CENTER: Gamification strip + Big Music Visualizer */}
               <div className="flex flex-col gap-px bg-terminal-border">
+                <GamificationStrip heartbeat={heartbeat} xpState={xpState} />
+                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '300px' }}>
+                  <MusicVisualizer analyser={musicAnalyser} playing={musicPlaying} tradeFlash={tradeFlash} />
+                </div>
+              </div>
 
-                {/* Top: signal flow + execution radar side by side */}
+              {/* RIGHT: Signal Flow (bigger) + Session Stats + Live Log */}
+              <div className="flex flex-col gap-px bg-terminal-border">
                 <div className="grid grid-cols-2 gap-px bg-terminal-border" style={{ height: '200px' }}>
                   <div className="bg-terminal-bg overflow-hidden relative">
-                    <div className="flex flex-col h-full terminal-border bg-terminal-bg">
+                    <div className="flex flex-col h-full bg-terminal-bg">
                       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
                         <span className="text-2xs font-mono text-matrix-mid tracking-widest uppercase">SIGNAL FLOW</span>
                         <span className="ml-auto text-3xs font-mono text-terminal-muted">{execLogs.length} events</span>
@@ -599,19 +695,10 @@ export default function Dashboard() {
                     <ExecutionRadar logs={execLogs} killStreak={killStreak} />
                   </div>
                 </div>
-
-                {/* Session stats */}
-                <div className="bg-terminal-bg overflow-hidden">
+                <div className="bg-terminal-bg overflow-hidden shrink-0">
                   <SessionStats heartbeat={heartbeat} logs={execLogs} />
                 </div>
-
-                {/* Open Positions */}
-                <div className="bg-terminal-bg overflow-hidden" style={{ height: '180px' }}>
-                  <OpenPositionsEnhanced positions={positions} />
-                </div>
-
-                {/* Live Log */}
-                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '120px' }}>
+                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '140px' }}>
                   <LiveLog logs={execLogs} />
                 </div>
               </div>
@@ -700,15 +787,15 @@ export default function Dashboard() {
                 <div className="flex items-baseline gap-4">
                   <span
                     className="font-mono font-bold glow-text"
-                    style={{ fontSize: '3.75rem', lineHeight: 1, color: '#00FF41' }}
+                    style={{ fontSize: '4rem', lineHeight: 1, color: '#00FF41' }}
                   >
                     {xpState.totalXP.toLocaleString()}
                   </span>
                   <span className="text-2xs font-mono text-matrix-mid tracking-widest">XP</span>
-                  <span className="text-sm font-mono text-matrix-mid ml-2">
+                  <span className="text-base font-mono text-matrix-mid ml-2">
                     LVL {xpState.level}
                   </span>
-                  <span className="text-xs font-mono text-terminal-muted ml-2">
+                  <span className="text-sm font-mono text-terminal-muted ml-2">
                     {xpState.title}
                   </span>
                 </div>
@@ -721,7 +808,7 @@ export default function Dashboard() {
               </div>
 
               {/* League Display + Gamification side by side */}
-              <div className="grid grid-cols-12 gap-px bg-terminal-border" style={{ minHeight: '540px' }}>
+              <div className="grid grid-cols-12 gap-px bg-terminal-border" style={{ minHeight: '600px' }}>
                 <div className="col-span-5 bg-terminal-bg overflow-y-auto">
                   <LeagueDisplay
                     totalXP={xpState.totalXP}
@@ -741,7 +828,7 @@ export default function Dashboard() {
               </div>
 
               {/* Quant widgets row */}
-              <div className="grid grid-cols-4 gap-px bg-terminal-border" style={{ height: '240px' }}>
+              <div className="grid grid-cols-4 gap-px bg-terminal-border" style={{ height: '260px' }}>
                 <div className="bg-terminal-bg overflow-hidden">
                   <SignalHeatmap trades={trades} />
                 </div>
@@ -764,6 +851,13 @@ export default function Dashboard() {
           )}
 
         </div>
+
+        {/* Music Player — pinned above ticker */}
+        <MusicPlayer
+          tracks={TRACKS}
+          onAnalyserReady={setMusicAnalyser}
+          onPlayingChange={setMusicPlaying}
+        />
 
         {/* Ticker tape pinned to bottom */}
         <QuantTicker

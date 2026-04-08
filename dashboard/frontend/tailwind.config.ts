@@ -18,8 +18,8 @@ const config: Config = {
         'matrix-hi': '#00FF88',
         'matrix-soft': '#88FF88',
         red: {
-          accent: '#FF0040',
-          dim: '#FF004066',
+          accent: '#C0184A',   // wine/burgundy — menos chillón
+          dim: '#C0184A66',
         },
         // Keep cyan/gold aliases pointing to matrix greens so old classes still compile
         cyan: {
