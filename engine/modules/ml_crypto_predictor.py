@@ -27,12 +27,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-PARQUET_PATH    = Path("D:/claude/polymarket-trades/trades.parquet")
+# Parquet directories to search — real schema has maker_amount/taker_amount, not 'price'/'outcome'
+PARQUET_DIRS: list[Path] = [
+    Path("D:/claude/polybot/research"),   # btc_trades_batch_*.parquet + btc_updown_raw_trades.parquet
+    Path("D:/claude/polybot/data"),
+    Path("C:/Users/W10/polybot_data"),
+    Path("D:/claude/polymarket-trades"),  # legacy path (kept as fallback)
+]
 JOURNAL_PATH    = Path("logs/journal.jsonl")
 MODEL_PATH      = Path("D:/claude/polybot/models/crypto_lr.pkl")
 RETRAIN_INTERVAL_S = 86400          # 24h
 JOURNAL_DELTA_RETRAIN = 5           # retrain when 5 new resolved trades accumulate
 MIN_SAMPLES_TO_TRAIN = 10
+PARQUET_MAX_ROWS = 80_000           # cap per batch to avoid OOM
 
 try:
     import numpy as np
@@ -183,57 +190,107 @@ class MLCryptoPredictor:
         rows_X = []
         rows_y = []
 
-        # ── Source 1: parquet sample ──────────────────────────────────────────
+        # ── Source 1: parquet (real Polymarket CTF fill schema) ──────────────
+        # Schema: block_number, transaction_hash, maker_asset_id, taker_asset_id,
+        #         maker_amount, taker_amount (micro-USDC / micro-shares),
+        #         fee, timestamp (NULL), _fetched_at, _contract
+        #
+        # Price derivation:
+        #   if maker_asset_id == "0"  → maker is paying USDC, receiving shares
+        #     price_per_share = maker_amount / taker_amount
+        #   if taker_asset_id == "0"  → taker is paying USDC, receiving shares
+        #     price_per_share = taker_amount / maker_amount
+        #
+        # Label generation (no resolution data in parquet):
+        #   price > 0.72  → label = 1 (strong favorite → likely resolved YES)
+        #   price < 0.28  → label = 0 (strong underdog  → likely resolved NO)
+        #   0.28-0.72     → skip (ambiguous)
         try:
             import pandas as pd
-            if PARQUET_PATH.exists():
+            parquet_files: list[Path] = []
+            for pdir in PARQUET_DIRS:
+                if pdir.exists():
+                    parquet_files.extend(sorted(pdir.glob("*.parquet")))
+                    # Also search one level down for data subdirs
+                    for subdir in pdir.iterdir():
+                        if subdir.is_dir():
+                            parquet_files.extend(sorted(subdir.glob("*.parquet")))
+
+            # Filter out venv/test parquets
+            parquet_files = [
+                p for p in parquet_files
+                if "venv" not in str(p) and "test" not in p.name.lower()
+            ]
+
+            parquet_rows_added = 0
+            for pfile in parquet_files[:10]:  # cap at 10 files to avoid OOM
                 try:
-                    # Try filter first (faster if parquet supports predicate pushdown)
-                    df = pd.read_parquet(
-                        PARQUET_PATH,
-                        filters=[("market_type", "==", "crypto")],
-                    )
-                    if len(df) > 50_000:
-                        df = df.sample(50_000, random_state=42)
-                except Exception:
-                    # Fallback: load and sample
-                    df = pd.read_parquet(PARQUET_PATH)
-                    df = df.sample(min(50_000, len(df)), random_state=42)
+                    df = pd.read_parquet(pfile, columns=[
+                        "maker_asset_id", "taker_asset_id",
+                        "maker_amount", "taker_amount",
+                        "_fetched_at",
+                    ])
+                    if len(df) == 0:
+                        continue
+                    if len(df) > PARQUET_MAX_ROWS:
+                        df = df.sample(PARQUET_MAX_ROWS, random_state=42)
 
-                # Expect columns: price, days_to_resolution, outcome (WIN/LOSS or 1/0)
-                # Normalise column names
-                df.columns = [c.lower().strip() for c in df.columns]
-                win_col  = next((c for c in df.columns if "win" in c or "outcome" in c or "result" in c), None)
-                price_col = next((c for c in df.columns if "price" in c or "ask" in c), None)
-                days_col  = next((c for c in df.columns if "day" in c or "expir" in c or "ttl" in c), None)
+                    # Derive fill price per trade
+                    df["maker_asset_id"] = df["maker_asset_id"].astype(str).str.strip()
+                    df["taker_asset_id"] = df["taker_asset_id"].astype(str).str.strip()
+                    df["maker_amount"]   = pd.to_numeric(df["maker_amount"], errors="coerce").fillna(0)
+                    df["taker_amount"]   = pd.to_numeric(df["taker_amount"], errors="coerce").fillna(0)
 
-                if win_col and price_col:
-                    for _, row in df.iterrows():
-                        try:
-                            label_raw = row[win_col]
-                            if isinstance(label_raw, str):
-                                label = 1 if label_raw.upper() in ("WIN", "YES", "1", "TRUE") else 0
-                            else:
-                                label = int(bool(label_raw))
-                            ask = float(row[price_col])
-                            days = float(row[days_col]) if days_col else 1.0
+                    # maker pays USDC (asset_id="0") → price = maker_amount / taker_amount
+                    mask_maker_usdc = df["maker_asset_id"] == "0"
+                    # taker pays USDC (asset_id="0") → price = taker_amount / maker_amount
+                    mask_taker_usdc = df["taker_asset_id"] == "0"
+
+                    price = pd.Series(float("nan"), index=df.index)
+                    denom = df["taker_amount"].where(mask_maker_usdc, df["maker_amount"])
+                    numer = df["maker_amount"].where(mask_maker_usdc, df["taker_amount"])
+                    valid = denom > 0
+                    price[valid] = numer[valid] / denom[valid]
+
+                    df["fill_price"] = price
+                    df = df[df["fill_price"].between(0.01, 0.99)].copy()
+
+                    # Label from price extremes (calibrated from parquet 100M backtest)
+                    df_yes = df[df["fill_price"] > 0.72].copy()
+                    df_no  = df[df["fill_price"] < 0.28].copy()
+
+                    # Volume proxy: count of trades for same taker_asset_id
+                    tok_counts = df.groupby("taker_asset_id").size().to_dict()
+
+                    for subset, label in [(df_yes, 1), (df_no, 0)]:
+                        for _, row in subset.iterrows():
+                            fp = float(row["fill_price"])
+                            vol = float(tok_counts.get(row["taker_asset_id"], 1))
                             rows_X.append([
-                                1.0,       # price_ratio unknown from parquet
-                                days,
-                                ask,
-                                50.0,      # rsi_14 neutral default
-                                0.5,       # bb_position neutral
-                                1.0,       # vol_ratio neutral
-                                float(row.get("volume", row.get("market_volume", 100.0))),
+                                fp,     # price_ratio proxy (fill price ≈ P(YES) from market)
+                                1.0,    # days_to_expiry: unknown, use neutral
+                                fp,     # ask_price same as fill
+                                50.0,   # rsi_14 neutral
+                                fp,     # bb_position proxy (high price = near upper band)
+                                1.0,    # vol_ratio neutral
+                                min(vol, 10_000.0),  # market_volume proxy (capped)
                             ])
                             rows_y.append(label)
-                        except Exception:
-                            continue
-                    logging.info(f"[ML_CRYPTO] Parquet: {len(rows_X)} samples loaded")
-                else:
-                    logging.info(f"[ML_CRYPTO] Parquet columns unrecognised — skipping parquet source")
+                            parquet_rows_added += 1
+
+                    logging.info(
+                        f"[ML_CRYPTO] Parquet {pfile.name}: "
+                        f"+{parquet_rows_added} samples (yes={len(df_yes)} no={len(df_no)})"
+                    )
+                except Exception as e:
+                    logging.debug(f"[ML_CRYPTO] Skip {pfile.name}: {e}")
+                    continue
+
+            if parquet_rows_added > 0:
+                logging.info(f"[ML_CRYPTO] Parquet total: {parquet_rows_added} samples from {len(parquet_files)} files")
             else:
-                logging.info(f"[ML_CRYPTO] Parquet not found at {PARQUET_PATH} — using journal only")
+                logging.info("[ML_CRYPTO] No parquet samples found — training on journal only")
+
         except ImportError:
             logging.warning("[ML_CRYPTO] pandas not installed — skipping parquet source")
         except Exception as e:
@@ -255,20 +312,22 @@ class MLCryptoPredictor:
                             entry = json.loads(line)
                         except Exception:
                             continue
-                        # Only use resolved (exit_price != 0 or won is set)
+                        # Only use resolved trades
                         if "won" not in entry:
                             continue
                         label = 1 if entry["won"] else 0
-                        ep   = float(entry.get("entry_price", 0.5))
-                        # Estimate feature proxies from journal fields
+                        ep    = float(entry.get("entry_price", 0.5))
+                        # price_ratio: for weekly crypto, entry_price IS the market ask
+                        # p_win_estimated gives our pre-trade probability estimate
+                        p_est = float(entry.get("p_win_estimated", ep))
                         rows_X.append([
-                            1.0,           # price_ratio — not available in journal
-                            0.5,           # days_to_expiry — not available
-                            ep,            # ask_price proxy
+                            p_est,         # price_ratio proxy (our probability estimate)
+                            1.0,           # days_to_expiry (not stored in journal, neutral)
+                            ep,            # ask_price at entry
                             50.0,          # rsi_14 neutral
-                            0.5,           # bb_position neutral
+                            ep,            # bb_position: high entry ≈ near upper band
                             1.0,           # vol_ratio neutral
-                            float(entry.get("size_usdc", 2.0)) * 100.0,  # market_volume proxy
+                            float(entry.get("size_usdc", 2.0)) * 100.0,
                         ])
                         rows_y.append(label)
                 logging.info(f"[ML_CRYPTO] Journal: {len(rows_y)} resolved trades")

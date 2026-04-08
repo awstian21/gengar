@@ -63,11 +63,11 @@ STOCHRSI_RSI_PERIOD   = 14
 STOCHRSI_STOCH_PERIOD = 14
 STOCHRSI_K_PERIOD     = 3
 STOCHRSI_D_PERIOD     = 3
-STOCHRSI_OVERSOLD     = 25    # ampliado 20→25: más señales válidas en condiciones crash
-STOCHRSI_OVERBOUGHT   = 75    # ampliado 80→75: captura rebounds más rápido
+STOCHRSI_OVERSOLD     = 30    # ampliado 25→30: mercado lateral, necesita red más amplia
+STOCHRSI_OVERBOUGHT   = 70    # reducido 75→70: captura reversiones antes
 
 SMA5_PERIOD    = 5
-SMA5_THRESHOLD = 0.005
+SMA5_THRESHOLD = 0.004  # reducido 0.5%→0.4%: mercado lateral, desviaciones más pequeñas
 
 # ── Filtros ───────────────────────────────────────────────────────────────────
 EXCLUDED_HOURS_UTC = [13]         # solo US market open (UTC 13). UTC 19 removido: BTC en upper BB con RSI>70 → señal DOWN válida
@@ -652,12 +652,38 @@ class AutoBTC:
             )
             return
 
-        # Fix CLOB decimal precision:
-        # maker_amount = price * size must have at most 2 decimal places.
-        # Round price to 2 decimals first, then floor stake to 2 decimals before dividing.
+        # PRECISION FIX v2: Use integer arithmetic to guarantee
+        # maker_amount (USDC) has exactly ≤2 decimal places AND
+        # taker_amount (shares) has exactly ≤4 decimal places.
+        #
+        # Root cause: float 1.4706 × 0.51 = 0.7500059999… → "0.750006" (6 decimals) → API rejects
+        # Fix: work in integer cents so maker_cents / 100 is always exact.
+        #
+        # For price P (as P_cents/100) and size S (as S_ten_k/10000):
+        #   maker = P_cents × S_ten_k / 1_000_000  → exact 2-decimal iff P_cents × S_ten_k % 10000 == 0
+        #   i.e. S_ten_k must be a multiple of 10000 / gcd(P_cents, 10000)
+        # Equivalent: find largest valid maker_cents ≤ stake such that maker_cents / P_cents is exact.
         price = round(price, 2)
-        stake_floor = math.floor(stake * 100) / 100   # floor to 2 decimal places
-        size = round(stake_floor / price, 4)           # taker_amount: max 4 decimal places
+        P_cents = round(price * 100)          # price in cents (integer, e.g. 51 for $0.51)
+        stake_cents = round(stake * 100)      # target stake in cents (e.g. 75 for $0.75)
+
+        d = math.gcd(P_cents, 10000)
+        step_cents = P_cents // d             # minimum USDC step for valid orders at this price
+        n_steps = int(stake_cents) // step_cents
+        if n_steps == 0:
+            n_steps = 1
+        actual_maker_cents = n_steps * step_cents
+
+        stake_floor = actual_maker_cents / 100    # USDC to deploy (2-decimal guaranteed)
+        size = round(actual_maker_cents / P_cents, 4)  # shares (4-decimal, exact rational)
+
+        MIN_ORDER_USDC = 1.00
+        if stake_floor < MIN_ORDER_USDC:
+            logging.info(
+                f"[AUTO_BTC] SKIP {signal_name} — stake ajustado ${stake_floor:.2f} "
+                f"< ${MIN_ORDER_USDC} mínimo CLOB (price={price:.2f} step=${step_cents/100:.2f})"
+            )
+            return
 
         logging.info(
             f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:40]}  "
@@ -754,6 +780,18 @@ class AutoBTC:
 
         if len(candles_15m) < CANDLES_NEEDED or len(candles_5m) < CANDLES_NEEDED:
             return
+
+        # Publish latest price to TG_STATE for dashboard charts
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            latest_close = candles_15m[-1].get("close") if candles_15m else None
+            if latest_close is not None:
+                if asset_name == "BTC":
+                    TG_STATE["btc_price"] = float(latest_close)
+                elif asset_name == "ETH":
+                    TG_STATE["eth_price"] = float(latest_close)
+        except Exception:
+            pass
 
         signals = self._get_signals(candles_15m, candles_5m)
         hour    = signals["hour_utc"]

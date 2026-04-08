@@ -53,7 +53,7 @@ export function AudioControls() {
             }
           `}
         >
-          {isMuted ? '🔇' : '🔊'}
+          {isMuted ? '[MUTE]' : '[SFX]'}
         </motion.button>
       </div>
 

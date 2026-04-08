@@ -11,27 +11,35 @@ import { getStreakSound, getStreakDelay } from '@/lib/soundEngine';
  * Opens its own lightweight WebSocket connection (read-only) to listen for
  * action_type events and fire the correct sounds.
  *
- * Timing principles (from brief):
- *   [WIN]          → playSound('WIN_CLOSE') immediately
- *                  → setTimeout(playSound(streakSound), getStreakDelay(streak))
- *                    streak 1-4: 800ms | streak 5+: 1200ms (Dota 2 god tier)
- *   [LOSS]         → playSound('LOSS_CLOSE') immediately
- *   [KELLY_EXIT]   → playSound('LOSS_CLOSE') immediately
- *   [COPY]         → playSound('TRADE_OPEN')  [suppressed if major active]
- *   [TRADE_CLOSE]  → playSound('TRADE_CLOSE') [suppressed if major active]
- *
- * Note: store.ts / Zustand not present in this project — uses WS directly
- * and reads currentWinStreak from useGamification() context.
+ * Timing principles:
+ *   [WIN]              → playSound('WIN_CLOSE') immediately
+ *                      → setTimeout(streakSound, getStreakDelay(streak))
+ *   [LOSS]             → playSound('LOSS_CLOSE') immediately
+ *   [KELLY_EXIT]       → playSound('LOSS_CLOSE') immediately
+ *   [COPY]             → playSound('TRADE_OPEN')
+ *   [AUTO_BTC]         → playSound('TRADE_OPEN')  (ORDER_FILLED trigger)
+ *   [TRADE_CLOSE]      → playSound('TRADE_CLOSE')
+ *   LEVEL_UP event     → playLevelUp()
  */
-export function useAudioTriggers() {
-  const { stats }       = useGamification();
-  const { playSound }   = useSoundEngine();
-  const statsRef        = useRef(stats);
-  const streakTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wsRef           = useRef<WebSocket | null>(null);
+export function useAudioTriggers(currentXPLevel?: number) {
+  const { stats }      = useGamification();
+  const { playSound, playLevelUp }  = useSoundEngine();
+  const statsRef       = useRef(stats);
+  const streakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsRef          = useRef<WebSocket | null>(null);
+  const prevLevelRef   = useRef(currentXPLevel ?? 0);
 
   // Keep stats ref current without re-subscribing WS
   statsRef.current = stats;
+
+  // Trigger LEVEL_UP sound when XP level increases
+  useEffect(() => {
+    if (currentXPLevel === undefined) return;
+    if (currentXPLevel > prevLevelRef.current && prevLevelRef.current > 0) {
+      playLevelUp();
+    }
+    prevLevelRef.current = currentXPLevel;
+  }, [currentXPLevel, playLevelUp]);
 
   useEffect(() => {
     const WS_URL = process.env.NEXT_PUBLIC_GENGAR_WS_URL || 'ws://localhost:8000/ws/stream';
@@ -48,7 +56,8 @@ export function useAudioTriggers() {
           const action = msg.action_type as string | undefined;
           if (!action) return;
 
-          if (action === '[COPY]') {
+          // ORDER_FILLED trigger: [COPY] or [AUTO_BTC]
+          if (action === '[COPY]' || action === '[AUTO_BTC]') {
             playSound('TRADE_OPEN');
             return;
           }
@@ -64,17 +73,16 @@ export function useAudioTriggers() {
           }
 
           if (action === '[WIN]') {
-            // 1. Major event — immediate
+            // 1. Immediate major event
             playSound('WIN_CLOSE');
 
-            // 2. Cancel previous streak timer if a second WIN arrives fast
+            // 2. Cancel any pending streak timer
             if (streakTimerRef.current) {
               clearTimeout(streakTimerRef.current);
               streakTimerRef.current = null;
             }
 
             // 3. Streak voice with Dota 2-calibrated delay
-            // stats.currentWinStreak is already incremented by GamificationBridge
             const streak = statsRef.current.currentWinStreak;
             const delay  = getStreakDelay(streak);
             const sound  = getStreakSound(streak);
@@ -87,7 +95,6 @@ export function useAudioTriggers() {
         } catch { /* ignore parse errors */ }
       };
 
-      // Reconnect on drop — same pattern as useGamificationBridge
       ws.onclose = () => {
         wsRef.current = null;
         setTimeout(connect, 3000);
@@ -101,14 +108,14 @@ export function useAudioTriggers() {
       if (streakTimerRef.current) clearTimeout(streakTimerRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playSound]);
+  }, [playSound, playLevelUp]);
 }
 
 /**
  * Wrapper component — drop inside the provider tree to activate triggers.
  * Returns null (no UI).
  */
-export function AudioTriggersInit() {
-  useAudioTriggers();
+export function AudioTriggersInit({ xpLevel }: { xpLevel?: number }) {
+  useAudioTriggers(xpLevel);
   return null;
 }

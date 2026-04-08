@@ -1,0 +1,177 @@
+'use client';
+import { motion } from 'framer-motion';
+import type { Heartbeat, ExecutionLog } from '@/hooks/useGengarWS';
+
+// ── Market type classification ────────────────────────────────────────────────
+
+type MarketType = 'sports' | 'crypto' | 'politics' | 'other';
+
+const MARKET_KEYWORDS: Record<MarketType, string[]> = {
+  sports:   ['nfl', 'nba', 'mlb', 'nhl', 'soccer', 'fifa', 'super bowl', 'playoff', 'championship', 'match', 'game', 'team', 'player'],
+  crypto:   ['btc', 'eth', 'bitcoin', 'ethereum', 'crypto', 'solana', 'price', 'usd', 'usdc', 'token'],
+  politics: ['trump', 'biden', 'election', 'president', 'congress', 'senate', 'vote', 'poll', 'political', 'democrat', 'republican'],
+  other:    [],
+};
+
+function classifyMarket(name: string = ''): MarketType {
+  const lower = name.toLowerCase();
+  for (const [type, keywords] of Object.entries(MARKET_KEYWORDS) as [MarketType, string[]][]) {
+    if (type === 'other') continue;
+    if (keywords.some(k => lower.includes(k))) return type;
+  }
+  return 'other';
+}
+
+interface MarketStats {
+  wins: number;
+  losses: number;
+  pnl: number;
+}
+
+function deriveMarketStats(logs: ExecutionLog[]): Record<MarketType, MarketStats> {
+  const base: Record<MarketType, MarketStats> = {
+    sports:   { wins: 0, losses: 0, pnl: 0 },
+    crypto:   { wins: 0, losses: 0, pnl: 0 },
+    politics: { wins: 0, losses: 0, pnl: 0 },
+    other:    { wins: 0, losses: 0, pnl: 0 },
+  };
+
+  for (const log of logs) {
+    const mt = classifyMarket(log.market_name);
+    const s = base[mt];
+    if (log.action_type?.includes('WIN')) s.wins++;
+    if (log.action_type?.includes('LOSS')) s.losses++;
+    if (log.pnl_usdc) s.pnl += log.pnl_usdc;
+  }
+
+  return base;
+}
+
+// ── Stat block ────────────────────────────────────────────────────────────────
+
+function StatBlock({ label, value, sub, colorClass }: {
+  label: string;
+  value: string;
+  sub?: string;
+  colorClass?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 terminal-border p-2">
+      <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase">{label}</span>
+      <span className={`text-sm font-mono font-bold ${colorClass ?? 'text-matrix'}`}>{value}</span>
+      {sub && <span className="text-3xs font-mono text-terminal-muted">{sub}</span>}
+    </div>
+  );
+}
+
+// ── Market row ────────────────────────────────────────────────────────────────
+
+const MARKET_ICONS: Record<MarketType, string> = {
+  sports:   '[BALL]',
+  crypto:   '[BTC]',
+  politics: '[POL]',
+  other:    '[?]',
+};
+
+const MARKET_ORDER: MarketType[] = ['crypto', 'sports', 'politics', 'other'];
+
+function MarketRow({ type, stats }: { type: MarketType; stats: MarketStats }) {
+  const total = stats.wins + stats.losses;
+  const wr = total > 0 ? ((stats.wins / total) * 100).toFixed(0) : '--';
+  const pnlColor = stats.pnl >= 0 ? 'text-matrix glow-text-dim' : 'text-red-accent glow-red';
+
+  return (
+    <div className="flex items-center gap-2 py-1 border-b border-terminal-border last:border-0">
+      <span className="text-2xs font-mono text-matrix w-[52px] min-w-[52px] shrink-0">{MARKET_ICONS[type]}</span>
+      <span className="text-2xs font-mono text-matrix w-[52px] min-w-[52px] shrink-0 capitalize">{type}</span>
+      <span className="text-2xs font-mono text-matrix w-8 shrink-0">{stats.wins}W</span>
+      <span className="text-2xs font-mono text-red-accent w-6 shrink-0">{stats.losses}L</span>
+      <span className="text-2xs font-mono text-terminal-muted w-14 shrink-0">WR {wr}%</span>
+      <span className={`text-2xs font-mono ml-auto shrink-0 ${pnlColor}`}>
+        {stats.pnl >= 0 ? '+' : ''}{stats.pnl.toFixed(2)}
+      </span>
+    </div>
+  );
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+
+interface Props {
+  heartbeat: Heartbeat | null;
+  logs: ExecutionLog[];
+}
+
+export function SessionStats({ heartbeat, logs }: Props) {
+  const hb = heartbeat;
+  const marketStats = deriveMarketStats(logs);
+
+  const wins = hb?.wins ?? 0;
+  const losses = hb?.losses ?? 0;
+  const total = wins + losses;
+  const wr = total > 0 ? ((wins / total) * 100).toFixed(1) : '--';
+  const sessionPnl = hb?.pnl_session ?? 0;
+  const bestTradeObj = hb?.best_trade;
+  const bestTrade =
+    typeof bestTradeObj === 'number'
+      ? bestTradeObj
+      : (bestTradeObj?.pnl ?? 0);
+  const bestTradeTitle =
+    typeof bestTradeObj === 'object' && bestTradeObj !== null
+      ? bestTradeObj.title
+      : '';
+  const killsToday = hb?.kills_today ?? 0;
+
+  return (
+    <div className="flex flex-col terminal-border bg-terminal-bg">
+      {/* Header */}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
+        <span className="text-xs font-mono text-gold-accent">★</span>
+        <span className="text-2xs font-mono text-matrix tracking-widest uppercase">SESSION STATS</span>
+      </div>
+
+      <div className="p-2">
+        {/* Top stat blocks */}
+        <motion.div
+          className="grid grid-cols-4 gap-2 mb-3"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.4 }}
+        >
+          <StatBlock
+            label="Session P&L"
+            value={`${sessionPnl >= 0 ? '+' : ''}$${sessionPnl.toFixed(2)}`}
+            colorClass={sessionPnl >= 0 ? 'text-matrix glow-text-dim' : 'text-red-accent glow-red'}
+          />
+          <StatBlock
+            label="Win Rate"
+            value={`${wr}%`}
+            sub={`${wins}W / ${losses}L`}
+            colorClass={parseFloat(wr) >= 50 ? 'text-matrix' : 'text-red-accent'}
+          />
+          <StatBlock
+            label="Best Trade"
+            value={`${bestTrade >= 0 ? '+' : ''}$${bestTrade.toFixed(2)}`}
+            sub={bestTradeTitle ? bestTradeTitle.slice(0, 18) : undefined}
+            colorClass="text-gold-accent glow-gold"
+          />
+          <StatBlock
+            label="Kills Today"
+            value={String(killsToday)}
+            sub="confirmed wins"
+            colorClass="text-cyan-accent glow-cyan"
+          />
+        </motion.div>
+
+        {/* Market breakdown */}
+        <div className="terminal-border p-2">
+          <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase block mb-1">
+            BY MARKET TYPE
+          </span>
+          {MARKET_ORDER.map((type) => (
+            <MarketRow key={type} type={type} stats={marketStats[type]} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

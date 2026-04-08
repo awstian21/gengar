@@ -100,7 +100,7 @@ async def _ws_handler(request: web.Request) -> web.WebSocketResponse:
 # ── Heartbeat builder ──────────────────────────────────────────────────────────
 
 def _build_heartbeat(tg_state: dict, config) -> dict:
-    return {
+    payload = {
         "balance":         tg_state.get("balance", 0.0),
         "pnl_session":     tg_state.get("pnl_session", 0.0),
         "wins":            tg_state.get("wins", 0),
@@ -115,6 +115,14 @@ def _build_heartbeat(tg_state: dict, config) -> dict:
         "open_count":      len(tg_state.get("open_positions", {})),
         "ts":              time.time(),
     }
+    # BTC/ETH live prices for dashboard charts
+    btc = tg_state.get("btc_price")
+    eth = tg_state.get("eth_price")
+    if btc is not None:
+        payload["btc_price"] = float(btc)
+    if eth is not None:
+        payload["eth_price"] = float(eth)
+    return payload
 
 
 # ── Periodic heartbeat coroutine ───────────────────────────────────────────────

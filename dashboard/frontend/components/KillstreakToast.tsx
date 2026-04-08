@@ -20,21 +20,21 @@ const PERSONA_STYLES: Record<PersonaId, PersonaStyle> = {
     accent:    '#00FF41',
     accentDim: '#00A829',
     glow:      '0 0 20px #00FF4160, 0 0 60px #00FF4120',
-    prefix:    '🎮',
+    prefix:    '[GAME]',
     font:      '"JetBrains Mono", monospace',
   },
   wallstreet: {
     accent:    '#FFB800',
     accentDim: '#A37800',
     glow:      '0 0 20px #FFB80060, 0 0 60px #FFB80020',
-    prefix:    '💰',
+    prefix:    '[USD]',
     font:      '"JetBrains Mono", monospace',
   },
   stoic: {
     accent:    '#7852FF',
     accentDim: '#3D2A8A',
     glow:      '0 0 20px #7852FF60, 0 0 60px #7852FF20',
-    prefix:    '⚖️',
+    prefix:    '[SCALE]',
     font:      '"JetBrains Mono", monospace',
   },
 };
@@ -270,9 +270,9 @@ export function PersonaSelector() {
   const { persona, setPersona } = useGamification();
 
   const options: { id: PersonaId; label: string; emoji: string; desc: string }[] = [
-    { id: 'esports',    label: 'Esports',     emoji: '🎮', desc: 'Dota 2 / Quake style' },
-    { id: 'wallstreet', label: 'Wall St.',     emoji: '💰', desc: 'Gordon Gekko mode' },
-    { id: 'stoic',      label: 'Stoic',        emoji: '⚖️', desc: 'Marcus Aurelius mode' },
+    { id: 'esports',    label: 'Esports',     emoji: '[GAME]', desc: 'Dota 2 / Quake style' },
+    { id: 'wallstreet', label: 'Wall St.',     emoji: '[USD]',  desc: 'Gordon Gekko mode' },
+    { id: 'stoic',      label: 'Stoic',        emoji: '[SCALE]', desc: 'Marcus Aurelius mode' },
   ];
 
   return (

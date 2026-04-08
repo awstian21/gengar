@@ -295,16 +295,35 @@ class WeeklyCryptoTrader:
             if days_remaining > MAX_DAYS_TO_EXPIRY:
                 continue  # too far out
 
+            # Parse outcomePrices from Gamma for pre-filtering and fallback
+            outcome_prices = m.get("outcomePrices") or m.get("outcome_prices") or []
+            if isinstance(outcome_prices, str):
+                try:
+                    outcome_prices = json.loads(outcome_prices)
+                except Exception:
+                    outcome_prices = []
+            gamma_price_yes = None
+            if outcome_prices and len(outcome_prices) >= 1:
+                try:
+                    gamma_price_yes = float(outcome_prices[0])
+                except Exception:
+                    pass
+
+            # Pre-filter: if gamma price is already outside ASK range, skip early
+            if gamma_price_yes is not None and not (ASK_MIN <= gamma_price_yes <= ASK_MAX):
+                continue
+
             candidates.append({
-                "question":      question,
-                "asset":         asset,
-                "market_type":   market_type,
-                "target_price":  target_price,
-                "token_id_yes":  tokens[0],
-                "token_id_no":   tokens[1],
-                "end_ts":        end_ts,
-                "days_remaining": days_remaining,
-                "volume":        float(m.get("volume") or 0),
+                "question":         question,
+                "asset":            asset,
+                "market_type":      market_type,
+                "target_price":     target_price,
+                "token_id_yes":     tokens[0],
+                "token_id_no":      tokens[1],
+                "end_ts":           end_ts,
+                "days_remaining":   days_remaining,
+                "volume":           float(m.get("volume") or 0),
+                "gamma_price_yes":  gamma_price_yes,  # fallback if CLOB orderbook is empty
             })
 
         logging.info(
@@ -405,16 +424,17 @@ class WeeklyCryptoTrader:
 
     async def _execute_trade(
         self,
-        question:     str,
-        asset:        str,
-        market_type:  str,
-        target_price: float,
-        current_price: float,
-        side:         str,   # "YES" or "NO"
-        edge:         float,
-        token_id_yes: str,
-        token_id_no:  str,
+        question:       str,
+        asset:          str,
+        market_type:    str,
+        target_price:   float,
+        current_price:  float,
+        side:           str,   # "YES" or "NO"
+        edge:           float,
+        token_id_yes:   str,
+        token_id_no:    str,
         days_remaining: float,
+        gamma_price_yes: Optional[float] = None,  # Gamma fallback price
     ) -> bool:
         """
         Execute a single trade. Returns True if order was placed successfully.
@@ -441,14 +461,24 @@ class WeeklyCryptoTrader:
         if token_id in self._open_positions:
             return False
 
-        # Fetch live ask price
+        # Fetch live ask price; fall back to Gamma price if CLOB orderbook is empty
         ask = await self._get_ask(token_id)
         if ask is None:
-            logging.warning(
-                f"[WEEKLY_CRYPTO] SKIP '{question[:50]}' — "
-                f"no se pudo obtener ask price"
+            gamma_fb = gamma_price_yes if side == "YES" else (
+                (1.0 - gamma_price_yes) if gamma_price_yes is not None else None
             )
-            return False
+            if gamma_fb is not None and ASK_MIN <= gamma_fb <= ASK_MAX:
+                logging.info(
+                    f"[WEEKLY_CRYPTO] CLOB orderbook vacío — usando precio Gamma "
+                    f"{gamma_fb:.3f} como fallback para '{question[:40]}'"
+                )
+                ask = gamma_fb
+            else:
+                logging.warning(
+                    f"[WEEKLY_CRYPTO] SKIP '{question[:50]}' — "
+                    f"no se pudo obtener ask price (CLOB vacío, Gamma={gamma_fb})"
+                )
+                return False
 
         # Validate ask range
         if not (ASK_MIN <= ask <= ASK_MAX):
@@ -639,8 +669,16 @@ class WeeklyCryptoTrader:
             n_edge += 1
 
             # ML filter: combined signal when predictor is ready
+            # HIGH_CONFIDENCE bypass: edge >= 20% = fundamental dominance, ML may be
+            # undertrained on small journal → skip ML gate and trust edge directly.
+            HIGH_CONFIDENCE_EDGE = 0.20
             ml_prob: Optional[float] = None
-            if self._ml is not None and self._ml._ready:
+            if edge >= HIGH_CONFIDENCE_EDGE:
+                logging.info(
+                    f"[WEEKLY_CRYPTO] ML bypass — edge {edge:.1%} >= {HIGH_CONFIDENCE_EDGE:.0%} "
+                    f"(high-confidence fundamental) market='{question[:45]}'"
+                )
+            elif self._ml is not None and self._ml._ready:
                 ml_features = {
                     "price_ratio":    current / target if target > 0 else 1.0,
                     "days_to_expiry": days_rem,
@@ -666,6 +704,14 @@ class WeeklyCryptoTrader:
                         f"< {ML_PROB_THRESHOLD} '{question[:50]}'"
                     )
                     continue
+            else:
+                # ML not ready AND edge < 20% — insufficient confidence, skip
+                skip_reasons.append(f"ml_no_ready edge<{HIGH_CONFIDENCE_EDGE:.0%} '{question[:35]}'")
+                logging.info(
+                    f"[WEEKLY_CRYPTO] SKIP ML not ready and edge {edge:.1%} "
+                    f"< {HIGH_CONFIDENCE_EDGE:.0%} '{question[:50]}'"
+                )
+                continue
 
             n_ml += 1
 
@@ -689,6 +735,7 @@ class WeeklyCryptoTrader:
                 token_id_yes=market["token_id_yes"],
                 token_id_no=market["token_id_no"],
                 days_remaining=days_rem,
+                gamma_price_yes=market.get("gamma_price_yes"),
             )
 
             if success:

@@ -84,7 +84,7 @@ function AchievementCard({
       {/* Lock overlay */}
       {!unlocked && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#0D0D12]/40 rounded-md z-10">
-          <span className="text-2xl opacity-50">🔒</span>
+          <span className="text-2xl opacity-50">[LOCK]</span>
         </div>
       )}
 
@@ -345,7 +345,7 @@ export function TrophyRoom() {
     });
     window.open(
       `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-        `🏆 Achievement Unlocked on Gengar OS: ${achievement.title}\n${achievement.description}\n\nBuilt with quantitative edge. 👻`
+        `[CUP] Achievement Unlocked on Gengar OS: ${achievement.title}\n${achievement.description}\n\nBuilt with quantitative edge. [G]`
       )}&url=${encodeURIComponent(url)}`,
       '_blank',
     );
@@ -357,7 +357,7 @@ export function TrophyRoom() {
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#1E1E2E] flex-shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-[#7852FF] text-sm">🏆</span>
+            <span className="text-[#7852FF] text-sm">[CUP]</span>
             <span className="font-mono font-bold text-sm text-[#E2E8F0]">Trophy Room</span>
             <span className="text-[10px] font-mono text-[#6B7280]">
               {unlockedCount}/{achievements.length}
@@ -416,7 +416,7 @@ export function TrophyRoom() {
 
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <span className="text-3xl mb-3">👻</span>
+              <span className="text-3xl mb-3">[G]</span>
               <div className="text-sm font-mono text-[#6B7280]">
                 {filter === 'unlocked'
                   ? 'No achievements unlocked yet. Keep trading!'

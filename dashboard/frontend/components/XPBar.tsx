@@ -1,0 +1,167 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { computeXPState, RANK_SYSTEM, XP_CONFIG, type RankKey } from '@/lib/xpSystem';
+
+interface XPState {
+  totalXP: number;
+  level: number;
+  rank: RankKey;
+  xpToNextLevel: number;
+  xpProgress: number;
+  title: string;
+}
+
+interface Props {
+  xpState: XPState;
+  onLevelUp?: (newLevel: number) => void;
+}
+
+const LS_KEY = 'gengar_xp_v1';
+
+// Stand-alone XP bar with passive ticker and level-up animation
+export default function XPBar({ xpState, onLevelUp }: Props) {
+  const [flash, setFlash] = useState(false);
+  const [floatText, setFloatText] = useState<string | null>(null);
+  const prevLevelRef = useRef(xpState.level);
+  const prevXPRef = useRef(xpState.totalXP);
+
+  // Detect level up
+  useEffect(() => {
+    if (xpState.level > prevLevelRef.current) {
+      setFlash(true);
+      setFloatText(`LEVEL UP! LV${xpState.level}`);
+      onLevelUp?.(xpState.level);
+      const t1 = setTimeout(() => setFlash(false), 1200);
+      const t2 = setTimeout(() => setFloatText(null), 2000);
+      return () => { clearTimeout(t1); clearTimeout(t2); };
+    }
+    prevLevelRef.current = xpState.level;
+  }, [xpState.level, onLevelUp]);
+
+  // Show float text on any XP gain
+  useEffect(() => {
+    if (xpState.totalXP > prevXPRef.current && xpState.level === prevLevelRef.current) {
+      const gained = xpState.totalXP - prevXPRef.current;
+      setFloatText(`+${gained} XP`);
+      const t = setTimeout(() => setFloatText(null), 1500);
+      prevXPRef.current = xpState.totalXP;
+      return () => clearTimeout(t);
+    }
+    prevXPRef.current = xpState.totalXP;
+  }, [xpState.totalXP, xpState.level]);
+
+  const rankData = RANK_SYSTEM[xpState.rank];
+
+  return (
+    <div
+      className="flex items-center gap-2 px-2 py-1 relative"
+      style={{ minWidth: '280px' }}
+    >
+      {/* Level-up flash overlay */}
+      {flash && (
+        <div className="level-up-flash absolute inset-0 pointer-events-none" />
+      )}
+
+      {/* Float text */}
+      {floatText && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '-1.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            fontSize: '0.625rem',
+            color: '#00FF88',
+            fontFamily: '"JetBrains Mono", monospace',
+            fontWeight: 700,
+            textShadow: '0 0 8px #00FF88',
+            animation: 'float-up 1.5s ease-out forwards',
+            whiteSpace: 'nowrap',
+            pointerEvents: 'none',
+            zIndex: 50,
+          }}
+        >
+          {floatText}
+        </div>
+      )}
+
+      {/* Rank badge */}
+      <div
+        className={`rank-badge rank-${xpState.rank}`}
+        title={`${rankData.label} — ${rankData.title}`}
+      >
+        {xpState.rank}
+      </div>
+
+      {/* Level pill */}
+      <span className="text-2xs font-mono font-bold text-terminal-muted shrink-0">
+        LV{xpState.level}
+      </span>
+
+      {/* XP Bar */}
+      <div className="flex-1 flex flex-col gap-0.5">
+        <div className="xp-progress-bar flex-1" style={{ height: '4px' }}>
+          <div
+            className="xp-progress-fill"
+            style={{ width: `${xpState.xpProgress * 100}%` }}
+          />
+        </div>
+        <div className="flex justify-between" style={{ fontSize: '0.45rem', fontFamily: 'monospace', color: 'rgba(0,255,65,0.4)' }}>
+          <span>{xpState.totalXP} XP</span>
+          <span>{xpState.xpToNextLevel > 0 ? `${xpState.xpToNextLevel} to next` : 'MAX'}</span>
+        </div>
+      </div>
+
+      {/* Rank title */}
+      <span
+        className="text-3xs font-mono font-bold shrink-0"
+        style={{ color: rankData.color, textShadow: `0 0 4px ${rankData.color}`, maxWidth: '80px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+      >
+        {rankData.title}
+      </span>
+    </div>
+  );
+}
+
+// ── Standalone XP persistence hook ───────────────────────────────────────────
+
+export function useXPState() {
+  const [totalXP, setTotalXP] = useState<number>(0);
+  const passiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as { totalXP: number };
+        setTotalXP(saved.totalXP ?? 0);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  // Persist whenever XP changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(LS_KEY, JSON.stringify({ totalXP }));
+  }, [totalXP]);
+
+  // Passive XP ticker: +2 XP per minute
+  useEffect(() => {
+    passiveTimerRef.current = setInterval(() => {
+      setTotalXP(prev => prev + XP_CONFIG.TIME_PASSIVE_PER_MINUTE);
+    }, 60_000);
+    return () => {
+      if (passiveTimerRef.current) clearInterval(passiveTimerRef.current);
+    };
+  }, []);
+
+  const addXP = (amount: number) => {
+    setTotalXP(prev => prev + amount);
+  };
+
+  const xpState = computeXPState(totalXP);
+
+  return { xpState, addXP, totalXP };
+}

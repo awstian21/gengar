@@ -54,12 +54,18 @@ import atexit
 atexit.register(_remove_pid_lock)
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Windows UTF-8 fix — stdout must handle Unicode arrows/emoji in log messages
+if sys.platform == "win32":
+    import io
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)-8s %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("logs/engine.log"),
+        logging.FileHandler("logs/engine.log", encoding="utf-8"),  # UTF-8 for → ✓ ✗ emoji
     ],
 )
 

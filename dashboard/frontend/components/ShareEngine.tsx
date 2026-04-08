@@ -45,12 +45,12 @@ export function TradeShareButton({
     })}`;
 
     const tweetText =
-      `🤖 @GENGARResearch just closed a trade:\n\n` +
-      `📊 ${marketName}\n` +
-      `💰 P&L: ${profitUsdc >= 0 ? '+' : ''}$${profitUsdc.toFixed(2)} USDC\n` +
-      `⚡ EV: +${(evValue * 100).toFixed(1)}¢ per dollar\n` +
-      (receiptData.streakLabel ? `🔥 ${receiptData.streakLabel}\n` : '') +
-      `\nBuilt on Bayesian Kelly + Polymarket alpha. 👻`;
+      `[BOT] @GENGARResearch just closed a trade:\n\n` +
+      `[CHART] ${marketName}\n` +
+      `[USD] P&L: ${profitUsdc >= 0 ? '+' : ''}$${profitUsdc.toFixed(2)} USDC\n` +
+      `[~] EV: +${(evValue * 100).toFixed(1)}¢ per dollar\n` +
+      (receiptData.streakLabel ? `[!] ${receiptData.streakLabel}\n` : '') +
+      `\nBuilt on Bayesian Kelly + Polymarket alpha. [G]`;
 
     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(ogUrl)}`;
 
@@ -215,7 +215,7 @@ export function StreakWidget() {
           transition={{ duration: 0.8, repeat: Infinity }}
           className="text-base"
         >
-          🔥
+          [!]
         </motion.div>
       )}
     </div>

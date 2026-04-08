@@ -2,6 +2,626 @@
 @tailwind components;
 @tailwind utilities;
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: #0D0D12; color: #E2E8F0; font-family: 'JetBrains Mono', monospace; }
-::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: #13131A; } ::-webkit-scrollbar-thumb { background: #7852FF44; border-radius: 2px; }
+/* ── Reset ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #000000;
+  color: #00FF41;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  overflow: hidden;
+}
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-track { background: #000; }
+::-webkit-scrollbar-thumb { background: #00FF4133; border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: #00FF4166; }
+
+/* ── Scanlines overlay (3px, 3% opacity) ── */
+.scanlines::after {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 255, 65, 0.03) 2px,
+    rgba(0, 255, 65, 0.03) 3px
+  );
+  pointer-events: none;
+  z-index: 9997;
+}
+
+/* ── CRT vignette ── */
+.crt-vignette::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.4) 100%);
+  pointer-events: none;
+  z-index: 9996;
+}
+
+/* ── Glow utilities ── */
+.glow-green {
+  text-shadow: 0 0 5px #00FF41, 0 0 10px #00FF41, 0 0 20px #00FF4188;
+}
+.glow-text {
+  text-shadow: 0 0 5px #00FF41, 0 0 10px #00FF41, 0 0 20px #00FF41;
+}
+.glow-text-dim {
+  text-shadow: 0 0 3px #00FF4166, 0 0 6px #00FF4133;
+}
+.glow-red {
+  text-shadow: 0 0 5px #FF0040, 0 0 10px #FF0040, 0 0 20px #FF0040;
+}
+/* Replaced forbidden glow-cyan: was #00BFFF, now matrix-mid #00CC33 */
+.glow-cyan {
+  text-shadow: 0 0 5px #00CC33, 0 0 10px #00CC33;
+}
+/* Replaced forbidden glow-gold: was #FFD700, now matrix-hi #00FF88 */
+.glow-gold {
+  text-shadow: 0 0 5px #00FF88, 0 0 10px #00FF88, 0 0 20px #00FF88;
+}
+
+/* ── Terminal border ── */
+.terminal-border {
+  border: 1px solid #00FF41;
+  box-shadow: 0 0 8px rgba(0,255,65,0.3), inset 0 0 8px rgba(0,255,65,0.04);
+}
+.terminal-border-active {
+  border: 1px solid #00FF4166;
+  box-shadow: 0 0 12px #00FF4133, inset 0 0 12px #00FF4108;
+}
+.terminal-border-red {
+  border: 1px solid #FF004033;
+  box-shadow: 0 0 8px #FF004011;
+}
+/* Replaced forbidden terminal-border-cyan: was #00BFFF, now #00CC33 */
+.terminal-border-cyan {
+  border: 1px solid #00CC3333;
+  box-shadow: 0 0 8px #00CC3311;
+}
+/* Replaced forbidden terminal-border-gold: was #FFD700, now #00FF88 */
+.terminal-border-gold {
+  border: 1px solid #00FF8833;
+  box-shadow: 0 0 12px #00FF8822;
+}
+
+/* ── Cursor blink ── */
+.cursor-blink::after {
+  content: "█";
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ── Pulse animations ── */
+@keyframes pulse-green {
+  0%, 100% { box-shadow: 0 0 4px #00FF4133; }
+  50% { box-shadow: 0 0 16px #00FF4188, 0 0 32px #00FF4133; }
+}
+.pulse-green { animation: pulse-green 2s ease-in-out infinite; }
+
+@keyframes pulse-red {
+  0%, 100% { box-shadow: 0 0 4px #FF004033; }
+  50% { box-shadow: 0 0 16px #FF004088, 0 0 32px #FF004033; }
+}
+.pulse-red { animation: pulse-red 2s ease-in-out infinite; }
+
+/* ── XP bar ── */
+.xp-bar-fill {
+  background: linear-gradient(90deg, #00FF41 0%, #00FF4188 100%);
+  box-shadow: 0 0 6px #00FF4166;
+  transition: width 0.6s ease;
+}
+
+/* ── Radar pulse ring ── */
+@keyframes radar-ring {
+  0% { transform: scale(0.8); opacity: 0.8; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+.radar-ring {
+  animation: radar-ring 2s ease-out infinite;
+}
+
+/* ── Radar sweep (rotating conic gradient) ── */
+@keyframes radar-sweep {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.radar-sweep {
+  animation: radar-sweep 4s linear infinite;
+  transform-origin: center center;
+}
+
+/* ── Data stream (horizontal scroll for ticker) ── */
+@keyframes data-stream {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.data-stream {
+  animation: data-stream 25s linear infinite;
+  white-space: nowrap;
+}
+
+/* ── Glitch effect ── */
+@keyframes glitch {
+  0%   { transform: translate(0, 0); }
+  33%  { transform: translate(-2px, 1px); }
+  66%  { transform: translate(2px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+.glitch {
+  animation: glitch 0.3s step-end infinite;
+}
+
+/* ── Flicker ── */
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.4; }
+  94% { opacity: 1; }
+  96% { opacity: 0.6; }
+  97% { opacity: 1; }
+}
+.flicker { animation: flicker 8s infinite; }
+
+/* ── Number update flash — was #FFD700, now #00FF88 ── */
+@keyframes number-flash {
+  0% { color: #00FF88; text-shadow: 0 0 8px #00FF88; }
+  100% { color: inherit; text-shadow: inherit; }
+}
+.number-flash { animation: number-flash 0.4s ease-out; }
+
+/* ── ASCII art pre ── */
+pre.ascii-art {
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1.1;
+  white-space: pre;
+  color: #00FF41;
+  text-shadow: 0 0 5px #00FF41, 0 0 10px #00FF4166;
+}
+
+/* ── Killstreak badge — was #FFD700, now #00FF88 ── */
+.killstreak-badge {
+  background: linear-gradient(135deg, #00FF8822, #00FF8808);
+  border: 1px solid #00FF8866;
+  box-shadow: 0 0 12px #00FF8833;
+  color: #00FF88;
+  text-shadow: 0 0 6px #00FF88;
+}
+
+/* ── Mode badge ── */
+.badge-live {
+  border: 1px solid #FF0040;
+  color: #FF0040;
+  box-shadow: 0 0 8px #FF004044;
+  text-shadow: 0 0 4px #FF0040;
+  animation: pulse-red 1.5s ease-in-out infinite;
+}
+/* badge-sim was #FFD700, now #00CC33 */
+.badge-sim {
+  border: 1px solid #00CC33;
+  color: #00CC33;
+  box-shadow: 0 0 8px #00CC3333;
+  text-shadow: 0 0 4px #00CC33;
+}
+
+/* ── Win/Loss colors ── */
+.win-text { color: #00FF41; }
+.loss-text { color: #FF0040; }
+/* copy-text was #00BFFF, now matrix-mid */
+.copy-text { color: #00CC33; }
+/* signal-text was #FFD700, now matrix-hi */
+.signal-text { color: #00FF88; }
+.neutral-text { color: #4B5563; }
+
+/* ── Agent card ── */
+.agent-card {
+  background: #000;
+  border: 1px solid #00FF4111;
+  transition: all 0.3s;
+}
+.agent-card:hover {
+  border-color: #00FF4144;
+  box-shadow: 0 0 16px #00FF4111;
+}
+.agent-card-active {
+  border: 1px solid #00FF4155;
+  box-shadow: 0 0 16px #00FF4122, inset 0 0 16px #00FF4106;
+}
+
+/* ── Position row ── */
+.position-row {
+  border-bottom: 1px solid #00FF4108;
+  transition: background 0.2s;
+}
+.position-row:hover {
+  background: #00FF4106;
+}
+
+/* ── Rank classes (lowercase, new spec) ── */
+.rank-e { color: #555555; border-color: #555555; }
+.rank-d { color: #44aa44; border-color: #44aa44; }
+.rank-c { color: #00CC33; border-color: #00CC33; }
+.rank-b { color: #00FF41; border-color: #00FF41; }
+.rank-a { color: #00FF88; border-color: #00FF88; }
+.rank-s { color: #FF0040; border-color: #FF0040; } /* S-rank is red — danger tier */
+
+/* ── Solo Leveling Rank Badge Styles (uppercase, legacy class names) ── */
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.625rem;
+  font-weight: 900;
+  font-family: 'JetBrains Mono', monospace;
+  border: 1px solid currentColor;
+  letter-spacing: 0.05em;
+}
+
+.rank-E {
+  color: #666666;
+  border-color: #66666666;
+  text-shadow: 0 0 4px #666666;
+}
+/* rank-D was #4488ff (blue) → now matrix-mid #00CC33 */
+.rank-D {
+  color: #00CC33;
+  border-color: #00CC3366;
+  text-shadow: 0 0 6px #00CC33;
+  box-shadow: 0 0 8px rgba(0,204,51,0.2);
+}
+.rank-C {
+  color: #44ff88;
+  border-color: #44ff8866;
+  text-shadow: 0 0 6px #44ff88;
+  box-shadow: 0 0 8px rgba(68,255,136,0.2);
+}
+/* rank-B was #ffdd44 → now #00FF41 */
+.rank-B {
+  color: #00FF41;
+  border-color: #00FF4166;
+  text-shadow: 0 0 6px #00FF41;
+  box-shadow: 0 0 8px rgba(0,255,65,0.2);
+}
+/* rank-A was #ff8800 → now #00FF88 */
+.rank-A {
+  color: #00FF88;
+  border-color: #00FF8866;
+  text-shadow: 0 0 8px #00FF88;
+  box-shadow: 0 0 12px rgba(0,255,136,0.3);
+}
+.rank-S {
+  color: #FF0040;
+  border-color: #FF004066;
+  text-shadow: 0 0 10px #FF0040, 0 0 20px #FF004088;
+  box-shadow: 0 0 16px rgba(255,0,64,0.4);
+  animation: rank-s-pulse 2s ease-in-out infinite;
+}
+@keyframes rank-s-pulse {
+  0%, 100% { box-shadow: 0 0 16px rgba(255,0,64,0.4); }
+  50% { box-shadow: 0 0 24px rgba(255,0,64,0.7), 0 0 40px rgba(255,0,64,0.3); }
+}
+
+/* ── Copy / neutral signal coloring ── */
+.copy-signal {
+  color: #00FF41 !important;
+  text-shadow: 0 0 6px #00FF41;
+}
+.neutral-signal {
+  color: rgba(0,255,65,0.45);
+}
+
+/* ── Achievement unlock animation ── */
+@keyframes achievement-slide-in {
+  0% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+  15% {
+    transform: translateX(-8px);
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(0);
+  }
+  80% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+.achievement-toast {
+  animation: achievement-slide-in 5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ── Level-up flash — was rgba(255,215,0) → now rgba(0,255,136) ── */
+@keyframes level-up-flash {
+  0% {
+    background: rgba(255,255,255,0);
+    box-shadow: none;
+  }
+  10% {
+    background: rgba(0,255,136,0.15);
+    box-shadow: 0 0 40px rgba(0,255,136,0.6), inset 0 0 40px rgba(0,255,136,0.2);
+  }
+  30% {
+    background: rgba(0,255,65,0.08);
+    box-shadow: 0 0 20px rgba(0,255,65,0.4);
+  }
+  100% {
+    background: rgba(255,255,255,0);
+    box-shadow: none;
+  }
+}
+
+.level-up-flash {
+  animation: level-up-flash 1.2s ease-out forwards;
+}
+
+/* ── Particle float keyframes ── */
+@keyframes float-up {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(-60px) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes orbit {
+  0% { transform: rotate(0deg) translateX(20px) rotate(0deg); }
+  100% { transform: rotate(360deg) translateX(20px) rotate(-360deg); }
+}
+
+/* ── Digital rain canvas positioning ── */
+.digital-rain-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── Spatial warp grid SVG positioning ── */
+.spatial-warp-grid {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ── Particle canvas positioning ── */
+.signal-particles-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ── 3D Volatility surface canvas ── */
+.volatility-surface-canvas {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.volatility-surface-canvas:active {
+  cursor: grabbing;
+}
+
+/* ── League tier backgrounds (removed forbidden cyan/gold) ── */
+.league-bronze {
+  background: rgba(205, 127, 50, 0.08);
+  border-color: #cd7f3266;
+}
+.league-silver {
+  background: rgba(192, 192, 192, 0.08);
+  border-color: #c0c0c066;
+}
+/* league-gold was rgba(255,215,0) → now matrix-hi */
+.league-gold {
+  background: rgba(0, 255, 136, 0.08);
+  border-color: #00ff8866;
+}
+/* league-platinum was #00e5ff → now matrix-mid */
+.league-platinum {
+  background: rgba(0, 204, 51, 0.08);
+  border-color: #00cc3366;
+}
+/* league-diamond was #b9f2ff → now matrix-soft */
+.league-diamond {
+  background: rgba(136, 255, 136, 0.08);
+  border-color: #88ff8866;
+}
+.league-hunter {
+  background: rgba(255, 34, 68, 0.08);
+  border-color: #ff224466;
+  animation: rank-s-pulse 2s ease-in-out infinite;
+}
+
+/* ── Tab navigation styles ── */
+.tab-nav {
+  display: flex;
+  gap: 1px;
+  background: #00FF4111;
+  border: 1px solid #00FF4122;
+}
+
+.tab-nav-item {
+  padding: 0.375rem 1rem;
+  font-size: 0.625rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #00FF4166;
+  background: #000;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.tab-nav-item:hover {
+  color: #00FF41;
+  background: #00FF4108;
+}
+
+.tab-nav-item.active {
+  color: #00FF41;
+  background: #00FF4111;
+  text-shadow: 0 0 6px #00FF41;
+}
+
+.tab-nav-item .tab-key-hint {
+  font-size: 0.5rem;
+  color: #00FF4144;
+  margin-left: 0.25rem;
+}
+
+/* ── Capital Allocated display style — was #00BFFF → now #00CC33 ── */
+.capital-allocated-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.5rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #00CC33;
+  background: rgba(0, 204, 51, 0.08);
+  border: 1px solid rgba(0, 204, 51, 0.3);
+  padding: 0.125rem 0.375rem;
+  text-shadow: 0 0 4px #00CC33;
+}
+
+/* ── XP progress bar ── */
+.xp-progress-bar {
+  height: 3px;
+  background: #00FF4122;
+  position: relative;
+  overflow: hidden;
+}
+
+/* xp-progress-fill was gradient ending #00BFFF → now #00FF88 */
+.xp-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00FF41 0%, #00FF41cc 50%, #00FF88 100%);
+  box-shadow: 0 0 8px #00FF4166;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ── Achievement rarity glow — purged cyan/gold ── */
+.rarity-common { color: #9e9e9e; }
+/* rarity-rare was #4488ff → now #00CC33 */
+.rarity-rare { color: #00CC33; text-shadow: 0 0 6px #00CC33; }
+/* rarity-epic was #aa44ff → kept as-is (not forbidden) */
+.rarity-epic { color: #aa44ff; text-shadow: 0 0 8px #aa44ff; }
+/* rarity-legendary was #FFD700 → now #00FF88 */
+.rarity-legendary { color: #00FF88; text-shadow: 0 0 10px #00FF88, 0 0 20px #00FF8888; }
+
+/* ── Section content (z-index above backgrounds) ── */
+.dashboard-content {
+  position: relative;
+  z-index: 10;
+}
+
+/* ── Scanlines high-z (above everything) ── */
+.scanlines::after { z-index: 9997; }
+.crt-vignette::before { z-index: 9996; }
+
+/* ── Matrix cursor — Windows 98 arrow shape, #00FF41 fill ── */
+/* Classic 45° arrow pointing up-left, 20x20px, green glow */
+*, *::before, *::after {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3Cfilter id='glow'%3E%3CfeGaussianBlur stdDeviation='0.8' result='blur'/%3E%3CfeMerge%3E%3CfeMergeNode in='blur'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/defs%3E%3Cpolygon points='1,1 1,14 4,11 6,16 8,15 6,10 10,10' fill='%2300FF41' stroke='%23000000' stroke-width='0.8' filter='url(%23glow)'/%3E%3C/svg%3E") 1 1, default !important;
+}
+
+/* Exempt the spatial warp from the cursor override for pointer events */
+canvas { cursor: inherit; }
+
+/* ── Live trades grid row animation ── */
+@keyframes slide-in-top {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.trade-row-enter {
+  animation: slide-in-top 0.2s ease-out forwards;
+}
+
+/* ── Strategy card hover ── */
+.strategy-card {
+  background: #000;
+  border: 1px solid rgba(0,255,65,0.15);
+  transition: all 0.2s ease;
+}
+.strategy-card:hover {
+  border-color: rgba(0,255,65,0.5);
+  box-shadow: 0 0 12px rgba(0,255,65,0.15);
+}
+
+/* ── Wallet card ── */
+.wallet-card {
+  background: rgba(0,255,65,0.02);
+  border: 1px solid rgba(0,255,65,0.12);
+  transition: all 0.2s;
+}
+.wallet-card:hover {
+  border-color: rgba(0,255,65,0.35);
+  box-shadow: 0 0 10px rgba(0,255,65,0.1);
+}
+
+/* ── Period selector buttons ── */
+.period-btn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid rgba(0,255,65,0.3);
+  color: rgba(0,255,65,0.5);
+  background: transparent;
+  transition: all 0.15s;
+}
+.period-btn:hover {
+  color: #00FF41;
+  border-color: #00FF41;
+  box-shadow: 0 0 8px rgba(0,255,65,0.3);
+}
+.period-btn.active {
+  color: #00FF41;
+  border-color: #00FF41;
+  background: rgba(0,255,65,0.1);
+  box-shadow: 0 0 10px rgba(0,255,65,0.35);
+  text-shadow: 0 0 6px #00FF41;
+}
+
+/* ── font-family utility override ── */
+body {
+  font-family: var(--font-jetbrains), 'JetBrains Mono', 'Fira Code', 'Courier New', monospace !important;
+}

@@ -111,10 +111,10 @@ _CTF_ABI = [
 WALLET = Account.from_key(CONFIG.poly_private_key).address
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────
-ELITE_TOTAL_BUDGET   = 20.0   # $20 presupuesto total — nunca superable
+ELITE_TOTAL_BUDGET   = 30.0   # $30 presupuesto total (aumentado 20→30)
 ELITE_MAX_PER_WALLET = 5.0    # máximo $5 por wallet individual
-ELITE_MAX_TRADE_USDC = 1.00   # HARD CAP: $1.00 por trade — nunca superable
-ELITE_MAX_WALLETS    = 30     # v2: top-30 → más señales; $20/30=$0.67/wallet (suficiente para $1 FOK)
+ELITE_MAX_TRADE_USDC = 2.00   # CAP por trade: aumentado $1→$2 (usuario: "aumenta el fondo")
+ELITE_MAX_WALLETS    = 30     # v2: top-30 → más señales
 
 # ── Parámetros de riesgo (idénticos a copy_trader.py excepto caps) ─────────────
 RISK = {
@@ -126,7 +126,7 @@ RISK = {
     "data_api":           "https://data-api.polymarket.com",
     "gamma_api":          "https://gamma-api.polymarket.com",
     "monitor_interval_s": 30,
-    "kelly_max_fraction": 0.08,   # raised 0.04→0.08: allows larger trades to pass min_size check
+    "kelly_max_fraction": 0.15,   # raised 0.08→0.15: permite apuestas más grandes; min_order=$1
     "stop_loss_fraction": 0.50,
 }
 
@@ -908,13 +908,28 @@ class EliteCopyTrader:
             )
             return
 
-        size        = max(round(usdc_to_use / current_price, 2), 1.0)
+        # Polymarket minimum BUY order = $1.00 USDC cost.
+        # Ensure actual_usdc (= shares × price) is always >= $1.00 before sending.
+        MIN_ORDER_USDC = 1.00
+        size        = round(usdc_to_use / current_price, 4)
         actual_usdc = round(size * current_price, 2)
 
-        # Doble verificación: el costo real nunca supera $1.00
+        if actual_usdc < MIN_ORDER_USDC:
+            # Bump to minimum — only proceed if EV is still positive at $1
+            actual_usdc = MIN_ORDER_USDC
+            size        = round(MIN_ORDER_USDC / current_price, 4)
+            ev_at_min   = actual_usdc * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
+            if ev_at_min < MIN_EV_USDC:
+                logging.info(
+                    f"[ELITE_COPY] SKIP min_order_bump: EV@$1=${ev_at_min:.3f} < ${MIN_EV_USDC} "
+                    f"(bankroll too low for edge at this price) {title[:30]}"
+                )
+                return
+
+        # Hard cap: never exceed ELITE_MAX_TRADE_USDC
         if actual_usdc > ELITE_MAX_TRADE_USDC:
-            size        = round(ELITE_MAX_TRADE_USDC / current_price, 2)
-            actual_usdc = round(size * current_price, 2)
+            actual_usdc = ELITE_MAX_TRADE_USDC
+            size        = round(ELITE_MAX_TRADE_USDC / current_price, 4)
 
         net_edge = (p_fill * B - (1 - p_fill) * L) * actual_usdc
 
