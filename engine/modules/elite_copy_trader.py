@@ -111,7 +111,7 @@ _CTF_ABI = [
 WALLET = Account.from_key(CONFIG.poly_private_key).address
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────
-ELITE_TOTAL_BUDGET   = 30.0   # $30 presupuesto total (aumentado 20→30)
+ELITE_TOTAL_BUDGET   = 2.00   # calibrado para balance real $3.40 (2 trades × $1.00)
 ELITE_MAX_PER_WALLET = 5.0    # máximo $5 por wallet individual
 ELITE_MAX_TRADE_USDC = 2.00   # CAP por trade: aumentado $1→$2 (usuario: "aumenta el fondo")
 ELITE_MAX_WALLETS    = 30     # v2: top-30 → más señales

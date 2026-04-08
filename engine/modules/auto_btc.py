@@ -47,12 +47,12 @@ SUPPORTED_ASSETS = {
     "BTC": {
         "symbol":        "BTCUSDT",
         "market_kw":     ["btc", "bitcoin"],
-        "budget":        13.0,   # $10 orig + $3 reasignados de BtcCopyTrader desactivado
+        "budget":        1.50,   # calibrado para balance real $3.40
     },
     "ETH": {
         "symbol":        "ETHUSDT",
         "market_kw":     ["eth", "ethereum", "ether"],
-        "budget":        7.0,    # $5 orig + $2 reasignados de BtcCopyTrader desactivado
+        "budget":        1.00,   # calibrado para balance real $3.40
     },
 }
 
@@ -101,7 +101,7 @@ STAKE_5M            = 0.75   # 5m: mitad — WR 57% vs 71% en 15m (backtest API)
 STAKE_SMA5          = 0.75   # SMA5: unproven live — half stake until 20+ trades
 STAKE_RSI           = 0.75   # RSI standalone: new signal — half stake
 MAX_LOSS_PER_ASSET  = 6.00   # si un asset acumula pérdidas > $6 hoy, skip señales nuevas
-TOTAL_BUDGET    = 20.00   # presupuesto total (BTC $13 + ETH $7) — +$5 de BtcCopyTrader desactivado
+TOTAL_BUDGET    = 2.50    # calibrado para balance real $3.40 (BTC $1.50 + ETH $1.00)
 MAX_OPEN_POS    = 4       # v8: 2→4 (2 por asset × 2 assets)
 FEE_RATE        = 0.020
 MIN_EV_USDC     = 0.03

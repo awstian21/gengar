@@ -151,7 +151,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,          # 30 min — mercados de partido en curso
         "max_slippage": 0.18,
-        "budget_override": 18.0,
+        "budget_override": 1.50,
     },
     {
         "name":        "rank89",      # WR=100% | $111K PNL | Champions League ManCity/Liverpool | avg $611
@@ -159,7 +159,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.15,
-        "budget_override": 15.0,
+        "budget_override": 1.50,
     },
     {
         "name":        "rank97",      # WR=100% | $95K PNL | Serie A + EPL (Fiorentina/Milan/MU) | avg $228
@@ -167,7 +167,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.18,
-        "budget_override": 12.0,
+        "budget_override": 1.50,
     },
     {
         "name":        "swisstony",   # WR=67% observado | no en leaderboard actual — monitoreando
@@ -175,7 +175,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.18,
-        "budget_override": 10.0,     # reducido $15→$10 hasta confirmar performance
+        "budget_override": 1.50,     # reducido $15→$10 hasta confirmar performance
     },
     {
         "name":        "rank450",     # WR=95.8% | $34K PNL | EU lower-leagues + spreads | genera señales reales
@@ -183,7 +183,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 15.0,
+        "budget_override": 1.50,
     },
     {
         "name":        "rank435",     # WR=97.6% | $32K PNL | NBA + EU lower-leagues | mejor WR del grupo
@@ -191,7 +191,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 18.0,
+        "budget_override": 1.50,
     },
 ]
 
@@ -216,7 +216,7 @@ CAPITAL_RULES = {
     "hard_reserve_pct":   0.20,   # 20% del bankroll bloqueado siempre
     "max_deployed_pct":   0.80,   # max 80% en juego simultáneamente
     "per_trade_max_pct":  0.04,   # max 4% por trade individual (~$2.57 sobre $64)
-    "stop_loss_balance":  40.0,   # detener todo si balance < $40 (preservar capital)
+    "stop_loss_balance":  0.50,   # bajo balance real ($3.40) — stop solo si < $0.50
     "max_open_positions": 8,      # v6: subido de 5 (solo 13% deployed con 3 pos)
     "max_per_type":       5,      # v6: subido de 3 → más oportunidades sports (WR=67%)
     "max_per_leader":     2,      # v6: NUEVO — max 2 pos simultáneas por líder (diversificación)
@@ -225,7 +225,7 @@ CAPITAL_RULES = {
 
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
 RISK = {
-    "max_trade_usdc":      4.00,      # 4% de $84 bankroll actualizado
+    "max_trade_usdc":      1.50,      # calibrado para balance real $3.40
     "min_price":           0.55,      # parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 trades insuficientes para calibrar este rango.
     "max_price":           0.92,      # raised: O/U sports at 0.80-0.92 have ~100% WR per parquet
     "max_slippage":        0.25,
@@ -1986,7 +1986,7 @@ class CopyTrader:
                     BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
                 ),
             )
-            return float(bal.get("balance", 0)) / 1e6
+            return max(0.0, float(bal.get("balance", 0)) / 1e6 - 0.05)
         except Exception:
             return 0.0
 
