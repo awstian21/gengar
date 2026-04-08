@@ -601,7 +601,7 @@ export default function Dashboard() {
                 </div>
 
                 {/* Session stats */}
-                <div className="bg-terminal-bg overflow-hidden" style={{ height: '140px' }}>
+                <div className="bg-terminal-bg overflow-hidden">
                   <SessionStats heartbeat={heartbeat} logs={execLogs} />
                 </div>
 

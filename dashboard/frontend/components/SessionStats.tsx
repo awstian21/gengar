@@ -56,10 +56,10 @@ function StatBlock({ label, value, sub, colorClass }: {
   colorClass?: string;
 }) {
   return (
-    <div className="flex flex-col gap-0.5 terminal-border p-2">
-      <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase">{label}</span>
-      <span className={`text-sm font-mono font-bold ${colorClass ?? 'text-matrix'}`}>{value}</span>
-      {sub && <span className="text-3xs font-mono text-terminal-muted">{sub}</span>}
+    <div className="flex flex-col gap-0 terminal-border p-1.5 min-w-0 overflow-hidden">
+      <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase truncate">{label}</span>
+      <span className={`text-xs font-mono font-bold truncate ${colorClass ?? 'text-matrix'}`}>{value}</span>
+      {sub && <span className="text-3xs font-mono text-terminal-muted truncate">{sub}</span>}
     </div>
   );
 }
@@ -78,16 +78,17 @@ const MARKET_ORDER: MarketType[] = ['crypto', 'sports', 'politics', 'other'];
 function MarketRow({ type, stats }: { type: MarketType; stats: MarketStats }) {
   const total = stats.wins + stats.losses;
   const wr = total > 0 ? ((stats.wins / total) * 100).toFixed(0) : '--';
-  const pnlColor = stats.pnl >= 0 ? 'text-matrix glow-text-dim' : 'text-red-accent glow-red';
+  const pnlColor = stats.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
 
   return (
-    <div className="flex items-center gap-2 py-1 border-b border-terminal-border last:border-0">
-      <span className="text-2xs font-mono text-matrix w-[52px] min-w-[52px] shrink-0">{MARKET_ICONS[type]}</span>
-      <span className="text-2xs font-mono text-matrix w-[52px] min-w-[52px] shrink-0 capitalize">{type}</span>
-      <span className="text-2xs font-mono text-matrix w-8 shrink-0">{stats.wins}W</span>
-      <span className="text-2xs font-mono text-red-accent w-6 shrink-0">{stats.losses}L</span>
-      <span className="text-2xs font-mono text-terminal-muted w-14 shrink-0">WR {wr}%</span>
-      <span className={`text-2xs font-mono ml-auto shrink-0 ${pnlColor}`}>
+    <div className="grid items-center py-0.5 border-b border-terminal-border last:border-0 overflow-hidden"
+         style={{ gridTemplateColumns: '34px 1fr 26px 22px 44px 50px', gap: '4px' }}>
+      <span className="text-2xs font-mono text-matrix truncate">{MARKET_ICONS[type]}</span>
+      <span className="text-2xs font-mono text-matrix capitalize truncate">{type}</span>
+      <span className="text-2xs font-mono text-matrix text-right">{stats.wins}W</span>
+      <span className="text-2xs font-mono text-red-accent text-right">{stats.losses}L</span>
+      <span className="text-2xs font-mono text-terminal-muted text-right">{wr}%</span>
+      <span className={`text-2xs font-mono text-right ${pnlColor}`}>
         {stats.pnl >= 0 ? '+' : ''}{stats.pnl.toFixed(2)}
       </span>
     </div>
@@ -163,10 +164,17 @@ export function SessionStats({ heartbeat, logs }: Props) {
         </motion.div>
 
         {/* Market breakdown */}
-        <div className="terminal-border p-2">
-          <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase block mb-1">
-            BY MARKET TYPE
-          </span>
+        <div className="terminal-border p-2 overflow-hidden">
+          {/* column headers */}
+          <div className="grid items-center mb-0.5 overflow-hidden"
+               style={{ gridTemplateColumns: '34px 1fr 26px 22px 44px 50px', gap: '4px' }}>
+            <span className="text-3xs font-mono text-terminal-muted uppercase">TYPE</span>
+            <span></span>
+            <span className="text-3xs font-mono text-terminal-muted text-right">W</span>
+            <span className="text-3xs font-mono text-terminal-muted text-right">L</span>
+            <span className="text-3xs font-mono text-terminal-muted text-right">WR%</span>
+            <span className="text-3xs font-mono text-terminal-muted text-right">PNL</span>
+          </div>
           {MARKET_ORDER.map((type) => (
             <MarketRow key={type} type={type} stats={marketStats[type]} />
           ))}
