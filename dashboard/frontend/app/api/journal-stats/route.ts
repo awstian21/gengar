@@ -148,27 +148,15 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     balance: initial_balance,
   });
 
-  // Deposits: capital injections that aren't trades
-  const DEPOSITS: Array<{ ts: number; amount: number }> = [
-    { ts: 1775705296, amount: 100.96 },  // 2026-04-08 22:28 local — $100 from Polymarket Safe
-  ];
+  // Only include trades BEFORE the deposit in the running sum.
+  // After the deposit, liveBalance (from WS heartbeat) is the truth —
+  // the chart appends it as the final point automatically.
+  const DEPOSIT_TS = 1775705296;  // 2026-04-08 22:28 local
 
-  let depositIdx = 0;
   for (const t of trades) {
-    // Insert any deposits that happened before this trade
-    while (depositIdx < DEPOSITS.length && DEPOSITS[depositIdx].ts <= t.ts) {
-      running += DEPOSITS[depositIdx].amount;
-      balance_history.push({ ts: DEPOSITS[depositIdx].ts, balance: running });
-      depositIdx++;
-    }
+    if (t.ts >= DEPOSIT_TS) break;  // stop — post-deposit balance comes from liveBalance
     running += t.pnl;
     balance_history.push({ ts: t.ts, balance: running });
-  }
-  // Any deposits after last trade
-  while (depositIdx < DEPOSITS.length) {
-    running += DEPOSITS[depositIdx].amount;
-    balance_history.push({ ts: DEPOSITS[depositIdx].ts, balance: running });
-    depositIdx++;
   }
 
   let peak_balance = initial_balance;
