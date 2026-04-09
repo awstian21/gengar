@@ -134,10 +134,11 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     by_type[mt].pnl += t.pnl;
   }
 
-  // FRESH START 2026-04-09 00:00 local — seed = current on-chain value.
-  // Only count trades AFTER reset. Curve grows from new trades + liveBalance.
+  // FRESH START 2026-04-09 00:00 local — seed = CLOB cash + positions at reset.
+  // Only count trades AFTER reset. Curve grows from new trades + liveBalance
+  // (which comes from /api/wallet-value = CLOB cash + open positions).
   const RESET_TS = 1775710800;  // 2026-04-09 00:00 local (epoch)
-  const FRESH_SEED = 35.65;
+  const FRESH_SEED = 170.00;   // CLOB $132.74 + native USDC $0.95 + positions $36.32
 
   const postResetTrades = trades.filter(t => t.ts >= RESET_TS);
 
