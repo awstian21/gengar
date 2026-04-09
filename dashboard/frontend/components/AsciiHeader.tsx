@@ -103,10 +103,18 @@ interface Props {
 }
 
 export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props) {
+  // Gate client-only values (xpState from localStorage, realBalance from fetch)
+  // to avoid hydration mismatch on first render.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+
   const hb = heartbeat;
   const mode = hb?.mode ?? '--';
-  // On-chain wallet value (Data API) is source of truth; heartbeat is fallback
-  const balance = (realBalance && realBalance > 0) ? realBalance : (hb?.balance ?? 0);
+  // On-chain wallet value (Data API) is source of truth; heartbeat is fallback.
+  // Always render 0 on server to match initial client state.
+  const balance = mounted
+    ? (realBalance && realBalance > 0 ? realBalance : (hb?.balance ?? 0))
+    : 0;
   const pnl = hb?.pnl_session ?? 0;
   const isLive = mode === 'LIVE';
 
@@ -164,8 +172,8 @@ export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props
         <StatPill label="LOSSES" value={`[-] ${hb?.losses ?? 0}`} colorClass="text-matrix/50" />
         <StatPill label="STREAK" value={`x${hb?.kill_streak ?? 0}`} colorClass="text-matrix-hi" />
         <StatPill label="OPEN" value={`[>] ${hb?.open_count ?? 0}`} colorClass="text-matrix-mid" />
-        {/* LVL + rank — same row as balance */}
-        {xpState && (
+        {/* LVL + rank — same row as balance. Mounted gate prevents hydration mismatch. */}
+        {mounted && xpState && (
           <div className="flex items-center gap-1.5 border border-matrix/30 px-2 py-0.5 bg-matrix/5">
             <span className="text-2xs font-mono text-terminal-muted">LVL</span>
             <span className="text-sm font-mono font-bold text-matrix" style={{ textShadow: '0 0 6px #00FF41' }}>

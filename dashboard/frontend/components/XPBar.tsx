@@ -20,6 +20,12 @@ const LS_KEY = 'gengar_xp_v1';
 
 // Stand-alone XP bar with passive ticker and level-up animation
 export default function XPBar({ xpState, onLevelUp }: Props) {
+  // Mount gate: xpState is eagerly loaded from localStorage on the client, so
+  // SSR renders E-rank/0 XP and the client immediately diverges. Render the
+  // placeholder until mounted to match the server HTML, then swap in real.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+
   const [flash, setFlash] = useState(false);
   const [floatText, setFloatText] = useState<string | null>(null);
   const prevLevelRef = useRef(xpState.level);
@@ -50,7 +56,9 @@ export default function XPBar({ xpState, onLevelUp }: Props) {
     prevXPRef.current = xpState.totalXP;
   }, [xpState.totalXP, xpState.level]);
 
-  const rankData = RANK_SYSTEM[xpState.rank];
+  // Use default E-rank/0-XP on server + first client render to match SSR.
+  const shown = mounted ? xpState : { rank: 'E' as RankKey, level: 0, totalXP: 0, xpProgress: 0, xpToNextLevel: 0, title: '' };
+  const rankData = RANK_SYSTEM[shown.rank];
 
   return (
     <div
@@ -87,15 +95,15 @@ export default function XPBar({ xpState, onLevelUp }: Props) {
 
       {/* Rank badge */}
       <div
-        className={`rank-badge rank-${xpState.rank}`}
+        className={`rank-badge rank-${shown.rank}`}
         title={`${rankData.label} — ${rankData.title}`}
       >
-        {xpState.rank}
+        {shown.rank}
       </div>
 
       {/* Level pill */}
       <span className="text-2xs font-mono font-bold text-terminal-muted shrink-0">
-        LV{xpState.level}
+        LV{shown.level}
       </span>
 
       {/* XP Bar */}
@@ -103,12 +111,12 @@ export default function XPBar({ xpState, onLevelUp }: Props) {
         <div className="xp-progress-bar flex-1" style={{ height: '4px' }}>
           <div
             className="xp-progress-fill"
-            style={{ width: `${xpState.xpProgress * 100}%` }}
+            style={{ width: `${shown.xpProgress * 100}%` }}
           />
         </div>
         <div className="flex justify-between" style={{ fontSize: '0.45rem', fontFamily: 'monospace', color: 'rgba(0,255,65,0.4)' }}>
-          <span>{xpState.totalXP} XP</span>
-          <span>{xpState.xpToNextLevel > 0 ? `${xpState.xpToNextLevel} to next` : 'MAX'}</span>
+          <span>{shown.totalXP} XP</span>
+          <span>{shown.xpToNextLevel > 0 ? `${shown.xpToNextLevel} to next` : 'MAX'}</span>
         </div>
       </div>
 
@@ -127,26 +135,24 @@ export default function XPBar({ xpState, onLevelUp }: Props) {
 
 export function useXPState() {
   const loadedRef = useRef(false);
-  const [totalXP, setTotalXP] = useState<number>(() => {
-    // Eager load from localStorage to avoid the 0→saved race condition
-    if (typeof window === 'undefined') return 0;
+  // SSR-safe: always start at 0 so server and client first render match.
+  // localStorage is read in a post-mount effect below.
+  const [totalXP, setTotalXP] = useState<number>(0);
+  const passiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Post-mount: hydrate from localStorage first (instant), then from server
+  // (may have a higher value). Both keys checked for v1→v2 migration.
+  useEffect(() => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
     try {
-      // Check BOTH keys and take the max (migration from v1→v2)
       const v1 = localStorage.getItem(LS_KEY);
       const v2 = localStorage.getItem('gengar_xp_v2');
       let best = 0;
       if (v1) { const p = JSON.parse(v1); best = Math.max(best, p.totalXP ?? p.xp ?? 0); }
       if (v2) { const p = JSON.parse(v2); best = Math.max(best, p.xp ?? p.totalXP ?? 0); }
-      // Also check server file on first load
-      return best;
-    } catch { return 0; }
-  });
-  const passiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Load from server API on mount (may have higher XP than localStorage)
-  useEffect(() => {
-    if (loadedRef.current) return;
-    loadedRef.current = true;
+      if (best > 0) setTotalXP(prev => Math.max(prev, best));
+    } catch { /* ignore */ }
     fetch('/api/xp').then(r => r.json()).then((data: { xp?: number }) => {
       if (typeof data.xp === 'number' && data.xp > 0) {
         setTotalXP(prev => Math.max(prev, data.xp!));

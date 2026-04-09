@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
 
-const LOG_PATH = path.join('D:', 'claude', 'polybot', 'logs', 'engine.log');
+// Local dev path first; fall back to a bundled snapshot for Vercel.
+const LOG_PATH_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'engine.log');
+const LOG_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'engine.log');
 
 // Lines to ALWAYS skip (too noisy, no trading decision content)
 const SKIP_PATTERNS = [
@@ -60,13 +62,14 @@ export async function GET(req: Request) {
   const since = searchParams.get('since'); // ISO timestamp — return only newer
 
   try {
-    if (!fs.existsSync(LOG_PATH)) {
+    const logPath = fs.existsSync(LOG_PATH_LOCAL) ? LOG_PATH_LOCAL : LOG_PATH_BUNDLED;
+    if (!fs.existsSync(logPath)) {
       return NextResponse.json({ lines: [], error: 'log not found' });
     }
 
     const lines: EngineLogLine[] = [];
     const rl = readline.createInterface({
-      input: fs.createReadStream(LOG_PATH, { encoding: 'utf8' }),
+      input: fs.createReadStream(logPath, { encoding: 'utf8' }),
       crlfDelay: Infinity,
     });
 

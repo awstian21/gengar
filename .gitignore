@@ -27,6 +27,10 @@ data/
 research/*.parquet
 research/*.json
 
+# Exceptions: bundled dashboard snapshots served on Vercel
+!dashboard/frontend/public/data/
+!dashboard/frontend/public/data/**
+
 # OS
 .DS_Store
 Thumbs.db
