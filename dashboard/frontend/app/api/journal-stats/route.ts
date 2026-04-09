@@ -131,18 +131,12 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     by_type[mt].pnl += t.pnl;
   }
 
-  // Initial balance: read from polybot/.env BANKROLL_USDC (server-side filesystem).
-  // This is the seed capital. Live balance comes from WS heartbeat in the chart.
-  let initialBankroll = 149.84;  // last-known fallback
-  try {
-    const envPath = path.join('D:', 'claude', 'polybot', '.env');
-    if (fs.existsSync(envPath)) {
-      const envText = fs.readFileSync(envPath, 'utf-8');
-      const match = envText.match(/BANKROLL_USDC=['"]?([0-9.]+)['"]?/);
-      if (match) initialBankroll = parseFloat(match[1]);
-    }
-  } catch { /* fallback */ }
-  const initial_balance = initialBankroll - total_pnl;
+  // Original seed capital was $100 USDC. The $100 deposit on 2026-04-08 is NOT
+  // a trade — it shouldn't inflate the historical curve. The chart appends
+  // liveBalance (from WS heartbeat, currently ~$150) as the final point,
+  // which naturally shows the jump from the deposit.
+  const ORIGINAL_SEED = 100.0;
+  const initial_balance = ORIGINAL_SEED;
 
   const balance_history: BalancePoint[] = [];
   let running = initial_balance;
