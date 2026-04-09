@@ -134,29 +134,23 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     by_type[mt].pnl += t.pnl;
   }
 
-  // Real CLOB balance trajectory. The journal is incomplete (only -$1.26 PnL
-  // captured but real account went $100→$48). Use known balance checkpoints
-  // and let liveBalance (WS) be the real-time final point.
-  //
-  // Checkpoints (verified on-chain / CLOB API):
-  //   Apr 01: $100.00 (seed deposit)
-  //   Apr 04: ~$80.00 (early losses on sports)
-  //   Apr 05: ~$64.00 (more losses)
-  //   Apr 07: ~$45.00 (bottom — sports+crypto losses)
-  //   Apr 08: ~$49.00 (small recovery from BTC wins)
-  //   Apr 08 22:28: +$100.96 deposit → ~$149.84
-  //   Now: tracked by liveBalance from WS heartbeat
-  const CHECKPOINTS: BalancePoint[] = [
-    { ts: 1775232000, balance: 100.00 },  // Apr 01
-    { ts: 1775404800, balance:  80.00 },  // Apr 03
-    { ts: 1775491200, balance:  64.00 },  // Apr 05
-    { ts: 1775664000, balance:  45.00 },  // Apr 07
-    { ts: 1775700000, balance:  49.00 },  // Apr 08 morning
-    { ts: 1775705296, balance: 149.84 },  // Apr 08 22:28 (post-deposit)
-  ];
+  // FRESH START 2026-04-09 00:00 local — seed = current on-chain value.
+  // Only count trades AFTER reset. Curve grows from new trades + liveBalance.
+  const RESET_TS = 1775710800;  // 2026-04-09 00:00 local (epoch)
+  const FRESH_SEED = 35.65;
 
-  const balance_history: BalancePoint[] = [...CHECKPOINTS];
-  const initial_balance = CHECKPOINTS[0].balance;
+  const postResetTrades = trades.filter(t => t.ts >= RESET_TS);
+
+  const balance_history: BalancePoint[] = [];
+  let running = FRESH_SEED;
+  balance_history.push({ ts: RESET_TS, balance: FRESH_SEED });
+
+  for (const t of postResetTrades) {
+    running += t.pnl;
+    balance_history.push({ ts: t.ts, balance: running });
+  }
+
+  const initial_balance = FRESH_SEED;
 
   let peak_balance = initial_balance;
   let max_drawdown = 0;

@@ -105,8 +105,8 @@ interface Props {
 export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props) {
   const hb = heartbeat;
   const mode = hb?.mode ?? '--';
-  // CLOB heartbeat balance is authoritative; Data API value is a fallback only
-  const balance = (hb?.balance && hb.balance > 0) ? hb.balance : (realBalance ?? 0);
+  // On-chain wallet value (Data API) is source of truth; heartbeat is fallback
+  const balance = (realBalance && realBalance > 0) ? realBalance : (hb?.balance ?? 0);
   const pnl = hb?.pnl_session ?? 0;
   const isLive = mode === 'LIVE';
 

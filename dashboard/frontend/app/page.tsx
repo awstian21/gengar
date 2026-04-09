@@ -723,11 +723,9 @@ export default function Dashboard() {
   const [tradeThesis, setTradeThesis]     = useState<{ short: string; thesis: string } | null>(null);
   const [realBalance, setRealBalance]     = useState<number | undefined>(undefined);
 
-  // Fetch portfolio value from Data API only as fallback when WS has no balance
+  // Fetch on-chain wallet value every 60s — source of truth
   useEffect(() => {
     const doFetch = async () => {
-      // Skip if heartbeat already has a real CLOB balance
-      if (heartbeat?.balance && heartbeat.balance > 0) return;
       try {
         const r = await fetch('/api/wallet-value');
         if (!r.ok) return;
@@ -738,7 +736,7 @@ export default function Dashboard() {
     doFetch();
     const id = setInterval(doFetch, 60_000);
     return () => clearInterval(id);
-  }, [heartbeat?.balance]);
+  }, []);
 
   // Sync live balance
   useEffect(() => {
@@ -841,13 +839,14 @@ export default function Dashboard() {
   }, []);
 
   const killStreak = heartbeat?.kill_streak ?? 0;
-  // Prefer CLOB balance from heartbeat; fall back to last balance_history point
-  // (which is the real CLOB balance baked into journal-stats), then portfolio API
+  // Prefer on-chain wallet value (/api/wallet-value) — source of truth.
+  // Fallback to heartbeat balance, then last balance_history point.
   const lastHistBalance = balanceHistory.length > 0 ? balanceHistory[balanceHistory.length - 1].balance : null;
   const liveBalance =
+    (realBalance && realBalance > 0) ? realBalance :
     (heartbeat?.balance && heartbeat.balance > 0) ? heartbeat.balance :
-    (lastHistBalance && lastHistBalance > 50) ? lastHistBalance :
-    (realBalance ?? null);
+    (lastHistBalance && lastHistBalance > 0) ? lastHistBalance :
+    null;
   const btcPrice = btcHistory.length > 0 ? btcHistory[btcHistory.length - 1].price : null;
 
   // Volatility factor for SpatialWarpGrid
