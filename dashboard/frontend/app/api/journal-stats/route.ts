@@ -88,14 +88,17 @@ export interface JournalStatsResponse {
   projections: Projections;
 }
 
-const JOURNAL_PATH = path.join('D:', 'claude', 'polybot', 'logs', 'journal.jsonl');
+// Try local engine path first (dev), fall back to bundled snapshot (Vercel)
+const JOURNAL_PATH_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'journal.jsonl');
+const JOURNAL_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'journal.jsonl');
 
 async function readJournal(): Promise<JournalEntry[]> {
-  if (!fs.existsSync(JOURNAL_PATH)) return [];
+  const journalPath = fs.existsSync(JOURNAL_PATH_LOCAL) ? JOURNAL_PATH_LOCAL : JOURNAL_PATH_BUNDLED;
+  if (!fs.existsSync(journalPath)) return [];
 
   const entries: JournalEntry[] = [];
   const rl = readline.createInterface({
-    input: fs.createReadStream(JOURNAL_PATH, { encoding: 'utf8' }),
+    input: fs.createReadStream(journalPath, { encoding: 'utf8' }),
     crlfDelay: Infinity,
   });
 
