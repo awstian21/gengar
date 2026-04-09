@@ -2,18 +2,13 @@
 // Reads/writes D:\claude\polybot\logs\xp_state.json
 
 import { NextResponse } from 'next/server';
-import { promises as fs } from 'fs';
+import { promises as fs, existsSync } from 'fs';
 import path from 'path';
 
 // Local engine path (dev) or bundled snapshot (Vercel)
 const XP_FILE_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'xp_state.json');
 const XP_FILE_BUNDLED = path.join(process.cwd(), 'public', 'data', 'xp_state.json');
-
-function getXPFile(): string {
-  try { if (require('fs').existsSync(XP_FILE_LOCAL)) return XP_FILE_LOCAL; } catch {}
-  return XP_FILE_BUNDLED;
-}
-const XP_FILE = getXPFile();
+const XP_FILE = existsSync(XP_FILE_LOCAL) ? XP_FILE_LOCAL : XP_FILE_BUNDLED;
 
 interface XPPersistState {
   xp: number;
