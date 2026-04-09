@@ -311,7 +311,9 @@ class EliteCopyTrader:
 
     def __init__(self, client: ClobClient, bankroll: float, kill_switch: KillSwitch):
         self.client   = client
-        self.bankroll = bankroll
+        # Mirror CopyTrader pattern: startup value is fallback; read-through
+        # to live_bankroll via the `bankroll` property below.
+        self._static_bankroll = bankroll
         self.ks       = kill_switch
 
         # Cargar wallets desde elite_traders.json
@@ -350,6 +352,18 @@ class EliteCopyTrader:
         self._gas_oracle:  Optional[GasOracle]  = None
 
     # ── Capital management ────────────────────────────────────────────────────
+
+    @property
+    def bankroll(self) -> float:
+        """Live bankroll via core.live_bankroll, falls back to startup value."""
+        try:
+            from core import live_bankroll
+            live = live_bankroll.get_live_bankroll()
+            if live > 0:
+                return live
+        except Exception:
+            pass
+        return self._static_bankroll
 
     def _total_budget_spent(self) -> float:
         return sum(self._spent.values())

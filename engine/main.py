@@ -73,6 +73,7 @@ from py_clob_client.client import ClobClient
 from core.config import CONFIG
 from core.event_bus import bus
 from core.block_monitor import block_monitor
+from core import live_bankroll
 from engine.modules.copy_trader import CopyTrader
 from engine.modules.market_maker import MarketMaker
 from engine.modules.risk_manager import KillSwitch
@@ -193,15 +194,22 @@ async def main():
 
     await bus.connect()
 
+    # Live bankroll: query real on-chain value (CLOB cash + positions) before
+    # any module initializes. Static CONFIG.bankroll_usdc from .env is only a
+    # fallback for when all remote sources are unreachable.
+    live_snap = live_bankroll.refresh()
+    bankroll_effective = live_snap.total
+    logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
+
     kill_switch  = KillSwitch()
-    copy_trader  = CopyTrader(client=client, bankroll=CONFIG.bankroll_usdc,
+    copy_trader  = CopyTrader(client=client, bankroll=bankroll_effective,
                               kill_switch=kill_switch)
-    # market_maker = MarketMaker(client=client, bankroll=CONFIG.bankroll_usdc,
+    # market_maker = MarketMaker(client=client, bankroll=bankroll_effective,
     #                            kill_switch=kill_switch)   # INACTIVO v3: sin pares configurados
     # haunter      = Haunter(client=client, kill_switch=kill_switch)  # INACTIVO v3: nunca ejecuta trades
 
     mode = "SIMULACION" if CONFIG.dry_run else "LIVE"
-    logging.info(f"[ENGINE] Iniciado — modo {mode} | Bankroll: ${CONFIG.bankroll_usdc}")
+    logging.info(f"[ENGINE] Iniciado — modo {mode} | Bankroll: ${bankroll_effective:.2f}")
 
     # ── Módulos opcionales ────────────────────────────────────────────────────
     # Copy Trading v2 — filtro EV-positivo implementado:
@@ -218,6 +226,7 @@ async def main():
         # haunter.run(),           # INACTIVO: señales RSI pero nunca ejecuta
         tg_commands.run(),
         _safe_run("WSBroadcaster", ws_broadcaster.run()),  # Dashboard WebSocket ws://0.0.0.0:8000/ws/stream
+        _safe_run("LiveBankrollRefresh", live_bankroll.start_refresh_loop()),  # Auto-refresh bankroll every 5min
     ]
 
     # MemoryAgent — DESACTIVADO (solo alimentaba haunter que está apagado)

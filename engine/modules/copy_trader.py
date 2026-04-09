@@ -267,7 +267,8 @@ class CopyTrader:
 
     def __init__(self, client: ClobClient, bankroll: float, kill_switch: KillSwitch):
         self.client   = client
-        self.bankroll = bankroll
+        # _static_bankroll is the value at startup (fallback if live query fails)
+        self._static_bankroll = bankroll
         self.ks       = kill_switch
 
         # Gas Oracle (lazy)
@@ -311,6 +312,23 @@ class CopyTrader:
         self._price_snapshots: dict[str, list] = {}   # # PNR_MODEL v2
 
     # ── Capital management ────────────────────────────────────────────────────
+
+    @property
+    def bankroll(self) -> float:
+        """
+        Live bankroll = CLOB cash + open positions, refreshed every 5 min by
+        core.live_bankroll. Falls back to the startup value if the live
+        source is empty (never returns 0 unless both the env default and the
+        live source are truly zero).
+        """
+        try:
+            from core import live_bankroll
+            live = live_bankroll.get_live_bankroll()
+            if live > 0:
+                return live
+        except Exception:
+            pass
+        return self._static_bankroll
 
     def _total_balance(self) -> float:
         return self.bankroll + self._pnl_session
