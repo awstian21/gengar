@@ -473,11 +473,11 @@ pre.ascii-art {
 }
 
 .tab-nav-item {
-  padding: 0.375rem 1rem;
+  padding: 0.375rem 0.5rem;
   font-size: 0.625rem;
   font-family: 'JetBrains Mono', monospace;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #00FF4166;
   background: #000;
@@ -485,6 +485,14 @@ pre.ascii-art {
   cursor: pointer;
   transition: all 0.2s;
   position: relative;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (min-width: 640px) {
+  .tab-nav-item {
+    padding: 0.375rem 1rem;
+    letter-spacing: 0.1em;
+  }
 }
 
 .tab-nav-item:hover {

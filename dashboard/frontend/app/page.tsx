@@ -145,7 +145,7 @@ const TABS: { id: TabId; label: string; key: string }[] = [
 
 function TabNav({ activeTab, onTab }: { activeTab: TabId; onTab: (t: TabId) => void }) {
   return (
-    <div className="tab-nav shrink-0">
+    <div className="tab-nav shrink-0 overflow-x-auto max-w-full scrollbar-thin">
       {TABS.map(tab => (
         <button
           key={tab.id}
@@ -153,7 +153,8 @@ function TabNav({ activeTab, onTab }: { activeTab: TabId; onTab: (t: TabId) => v
           onClick={() => onTab(tab.id)}
         >
           {tab.label}
-          <span className="tab-key-hint">[{tab.key}]</span>
+          {/* Key hint hidden on mobile to save horizontal space */}
+          <span className="tab-key-hint hidden sm:inline">[{tab.key}]</span>
         </button>
       ))}
     </div>
@@ -906,7 +907,7 @@ export default function Dashboard() {
   }, [execLogs, trades]);
 
   return (
-    <div className="scanlines crt-vignette flex flex-col h-screen overflow-hidden bg-terminal-bg">
+    <div className="scanlines crt-vignette flex flex-col min-h-screen md:h-screen md:overflow-hidden overflow-x-hidden bg-terminal-bg w-full max-w-full">
 
       {/* Fixed background layers */}
       <DigitalRain opacity={0.18} intensity={0.4 + volatilityFactor * 0.4} />
@@ -914,32 +915,34 @@ export default function Dashboard() {
       <MouseGlow />
 
       {/* All content z-index 10+ */}
-      <div className="dashboard-content flex flex-col h-full overflow-hidden">
+      <div className="dashboard-content flex flex-col md:h-full md:overflow-hidden">
 
         {/* Header */}
         <AsciiHeader heartbeat={heartbeat} wsStatus={wsStatus} realBalance={realBalance} xpState={xpState} />
 
-        {/* XP Bar + Tab Nav + Controls */}
-        <div className="shrink-0 flex items-center justify-between px-3 py-1 border-b border-terminal-border bg-terminal-bg">
-          <XPBar
-            xpState={xpState}
-            onLevelUp={(lvl) => console.log(`LEVEL UP [>] ${lvl}`)}
-          />
-          <div className="flex items-center gap-2">
+        {/* XP Bar + Tab Nav + Controls — wraps on mobile */}
+        <div className="shrink-0 flex items-center flex-wrap gap-y-1 justify-between gap-x-2 px-2 sm:px-3 py-1 border-b border-terminal-border bg-terminal-bg">
+          <div className="order-2 sm:order-1 w-full sm:w-auto sm:flex-shrink">
+            <XPBar
+              xpState={xpState}
+              onLevelUp={(lvl) => console.log(`LEVEL UP [>] ${lvl}`)}
+            />
+          </div>
+          <div className="order-1 sm:order-2 flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
             <TabNav activeTab={activeTab} onTab={setActiveTab} />
             <MuteButton />
           </div>
         </div>
 
-        {/* TERMINAL: fills remaining space exactly, no scroll */}
+        {/* TERMINAL: desktop grid → mobile single-column scroll */}
         {activeTab === 'TERMINAL' && (
           <div
-            className="flex-1 min-h-0 grid gap-px overflow-hidden"
-            style={{ gridTemplateColumns: '30% 40% 30%', gridTemplateRows: '1fr', background: 'rgba(0,255,65,0.04)' }}
+            className="flex-1 min-h-0 grid gap-px overflow-y-auto md:overflow-hidden grid-cols-1 md:[grid-template-columns:30%_40%_30%] md:[grid-template-rows:1fr]"
+            style={{ background: 'rgba(0,255,65,0.04)' }}
           >
 
             {/* LEFT: Portfolio → Open Positions (flex) → Achievements (fixed bottom) */}
-            <div className="flex flex-col gap-px bg-terminal-border overflow-hidden h-full">
+            <div className="flex flex-col gap-px bg-terminal-border md:overflow-hidden md:h-full">
               <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '120px' }}>
                 <PortfolioChart balanceHistory={balanceHistory} trades={trades} liveBalance={liveBalance} />
               </div>
@@ -955,7 +958,7 @@ export default function Dashboard() {
             </div>
 
             {/* CENTER: Signal Cascade → Risk Radar + Bayesian P → Live Logs (flex) */}
-            <div className="flex flex-col gap-px overflow-hidden h-full" style={{ background: 'rgba(0,255,65,0.03)' }}>
+            <div className="flex flex-col gap-px md:overflow-hidden md:h-full" style={{ background: 'rgba(0,255,65,0.03)' }}>
               <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '55px' }}>
                 <CascadeVisualizer analyser={musicAnalyser} playing={musicPlaying} tradeFlash={tradeFlash} />
               </div>
@@ -983,7 +986,7 @@ export default function Dashboard() {
             </div>
 
             {/* RIGHT: GamificationStrip → CompactLeagueBar → Session Stats → Signal Flow + Execution Radar → Gamification */}
-            <div className="flex flex-col gap-px bg-terminal-border overflow-hidden h-full">
+            <div className="flex flex-col gap-px bg-terminal-border md:overflow-hidden md:h-full">
               <div className="bg-terminal-bg overflow-hidden shrink-0">
                 <GamificationStrip heartbeat={heartbeat} xpState={xpState} />
               </div>

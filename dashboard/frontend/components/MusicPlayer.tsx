@@ -129,22 +129,22 @@ export default function MusicPlayer({ tracks = [], defaultVolume = 0.4, onAnalys
           </div>
         )}
 
-        {/* Player bar */}
-        <div className="flex items-center gap-3 px-3 py-1.5">
+        {/* Player bar — compact on mobile, larger tap targets */}
+        <div className="flex items-center gap-2 sm:gap-3 px-2 sm:px-3 py-1.5 min-w-0">
           {/* List toggle */}
           <button onClick={() => setExpanded(e => !e)}
-            className="text-2xs font-mono text-matrix-mid hover:text-matrix transition-colors shrink-0">
+            className="text-2xs font-mono text-matrix-mid hover:text-matrix transition-colors shrink-0 min-w-[32px] min-h-[32px] flex items-center justify-center">
             {expanded ? '[▼]' : '[♫]'}
           </button>
 
-          {/* Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button onClick={prev} className="text-2xs font-mono text-terminal-muted hover:text-matrix transition-colors">[◀◀]</button>
-            <button onClick={togglePlay} className="text-sm font-mono font-bold text-matrix shrink-0 w-8 text-center"
+          {/* Controls — ≥36px tap targets on mobile */}
+          <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+            <button onClick={prev} className="text-2xs font-mono text-terminal-muted hover:text-matrix transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center">[◀◀]</button>
+            <button onClick={togglePlay} className="text-base font-mono font-bold text-matrix shrink-0 min-w-[38px] min-h-[38px] flex items-center justify-center"
               style={{ textShadow: playing ? '0 0 8px #00FF41' : 'none' }}>
               {playing ? '▐▐' : '▶'}
             </button>
-            <button onClick={next} className="text-2xs font-mono text-terminal-muted hover:text-matrix transition-colors">[▶▶]</button>
+            <button onClick={next} className="text-2xs font-mono text-terminal-muted hover:text-matrix transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center">[▶▶]</button>
           </div>
 
           {/* Track + progress */}
@@ -152,19 +152,19 @@ export default function MusicPlayer({ tracks = [], defaultVolume = 0.4, onAnalys
             <div className="flex items-center gap-2">
               <span className={`text-2xs font-mono truncate flex-1 ${playing ? 'text-matrix' : 'text-terminal-muted'}`}
                 style={{ textShadow: playing ? '0 0 6px #00FF4166' : 'none' }}>
-                {String(trackIdx + 1).padStart(2, '0')}
+                {String(trackIdx + 1).padStart(2, '0')} {current?.title ?? ''}
               </span>
-              <span className="text-3xs font-mono text-terminal-muted shrink-0">{fmt(curTime)}/{fmt(duration)}</span>
+              <span className="text-3xs font-mono text-terminal-muted shrink-0 hidden sm:inline">{fmt(curTime)}/{fmt(duration)}</span>
             </div>
             {/* Seek bar */}
-            <div className="mt-1 h-1 bg-terminal-border/60 relative cursor-pointer rounded-none" onClick={seek}>
+            <div className="mt-1 h-1.5 bg-terminal-border/60 relative cursor-pointer rounded-none" onClick={seek}>
               <div className="absolute top-0 left-0 h-full bg-matrix transition-none rounded-none"
                 style={{ width: `${progress * 100}%`, boxShadow: playing ? '0 0 4px #00FF41' : 'none' }} />
             </div>
           </div>
 
-          {/* Volume */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Volume — hidden on mobile (<sm) to save horizontal space */}
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             <span className="text-3xs font-mono text-terminal-muted">VOL</span>
             <input type="range" min={0} max={1} step={0.01} value={volume}
               onChange={e => setVolume(parseFloat(e.target.value))}

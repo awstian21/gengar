@@ -126,42 +126,44 @@ export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props
   return (
     <header className="shrink-0 border-b border-terminal-border bg-terminal-bg">
       {/* ASCII art row */}
-      <div className="flex items-start gap-3 px-4 pt-2 pb-1">
-        {/* Left: ASCII + GENGAR OS title */}
-        <div className="flex flex-col gap-0.5">
-          <pre className="ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
+      <div className="flex items-start gap-2 sm:gap-3 px-2 sm:px-4 pt-2 pb-1 min-w-0">
+        {/* Left: ASCII (hidden on mobile) + GENGAR OS title */}
+        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+          <pre className="hidden sm:block ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
             {GENGAR_ASCII}
           </pre>
-          <div className="flex items-center gap-2 pl-0.5">
+          <div className="flex items-center gap-2 pl-0.5 flex-wrap">
             <span
               className="font-mono font-black tracking-[0.25em] text-matrix glow-text"
-              style={{ fontSize: '9px', textShadow: '0 0 8px #00FF41, 0 0 16px #00FF4155' }}
+              style={{ fontSize: '11px', textShadow: '0 0 8px #00FF41, 0 0 16px #00FF4155' }}
             >
               GENGAR OS
             </span>
-            <span className="text-3xs font-mono text-terminal-muted tracking-widest">v2.1 // POLYMARKET ENGINE</span>
+            <span className="text-3xs font-mono text-terminal-muted tracking-widest truncate">v2.1 // POLYMARKET</span>
           </div>
         </div>
 
-        {/* Mini rain columns between ASCII and controls */}
-        <div className="flex items-end self-stretch pb-1 gap-1 opacity-70">
+        {/* Mini rain columns — hidden on mobile */}
+        <div className="hidden md:flex items-end self-stretch pb-1 gap-1 opacity-70">
           <MiniRain cols={5} rows={7} />
         </div>
 
         {/* Right: clock + badges */}
-        <div className="flex flex-col gap-1 mt-1 ml-auto text-right shrink-0">
+        <div className="flex flex-col gap-1 mt-0 ml-auto text-right shrink-0">
           <DualClock />
-          <span className={`text-2xs font-mono px-2 py-0.5 border font-bold tracking-widest ${isLive ? 'badge-live' : 'badge-sim'}`}>
-            {mode}
-          </span>
-          <span className={`text-2xs font-mono px-2 py-0.5 border tracking-wider ${wsColor}`}>
-            WS {wsStatus.toUpperCase()}
-          </span>
+          <div className="flex gap-1 justify-end">
+            <span className={`text-2xs font-mono px-1.5 py-0.5 border font-bold tracking-wider ${isLive ? 'badge-live' : 'badge-sim'}`}>
+              {mode}
+            </span>
+            <span className={`text-2xs font-mono px-1.5 py-0.5 border tracking-wider ${wsColor}`}>
+              {wsStatus === 'connected' ? 'WS [+]' : wsStatus === 'connecting' ? 'WS ...' : 'WS [x]'}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Stats bar */}
-      <div className="flex items-center gap-4 px-4 py-1.5 border-t border-terminal-border">
+      {/* Stats bar — wraps on mobile */}
+      <div className="flex items-center flex-wrap gap-x-3 gap-y-1 sm:gap-4 px-2 sm:px-4 py-1.5 border-t border-terminal-border">
         <StatPill label="BALANCE" value={`$${balance.toFixed(2)}`} colorClass="text-matrix glow-text-dim" />
         <StatPill
           label="P&L"
@@ -179,11 +181,12 @@ export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props
             <span className="text-sm font-mono font-bold text-matrix" style={{ textShadow: '0 0 6px #00FF41' }}>
               {xpState.level}
             </span>
-            <span className="text-2xs font-mono text-matrix-mid tracking-widest">{xpState.title.toUpperCase()}</span>
+            <span className="hidden sm:inline text-2xs font-mono text-matrix-mid tracking-widest">{xpState.title.toUpperCase()}</span>
             <span className="text-3xs font-mono text-terminal-muted ml-1">{xpState.totalXP.toLocaleString()} XP</span>
           </div>
         )}
-        <div className="ml-auto">
+        {/* BankrollBar: hidden on mobile (<md) to save space; visible from md up */}
+        <div className="ml-auto hidden md:block">
           <BankrollBar
             balance={balance}
             dailyPnl={hb?.daily_pnl ?? 0}
