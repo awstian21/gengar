@@ -6,11 +6,28 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
-  height: 100%;
   background: #000000;
   color: #00FF41;
   font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
-  overflow: hidden;
+  overflow-x: hidden;
+}
+
+/* Mobile (<768px): allow vertical scroll with content-driven height. */
+@media (max-width: 767px) {
+  html, body {
+    min-height: 100%;
+    height: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Desktop (≥768px): keep the fit-in-viewport terminal layout. */
+@media (min-width: 768px) {
+  html, body {
+    height: 100%;
+    overflow-y: hidden;
+  }
 }
 
 /* ── Scrollbars ── */
