@@ -456,11 +456,12 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // History = pre-deposit trades only (from API). liveBalance = real CLOB balance now.
+    // Show history from API + append liveBalance as current point
     const pts: BalancePoint[] = [...balanceHistory];
     if (liveBalance !== null && liveBalance > 0) {
       pts.push({ ts: Date.now() / 1000, balance: liveBalance });
     }
+    // For Vercel (no WS): if no liveBalance and we have data, use last point as-is
 
     if (pts.length < 2) {
       ctx.fillStyle = C.textDim;

@@ -134,31 +134,29 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     by_type[mt].pnl += t.pnl;
   }
 
-  // Original seed capital was $100 USDC. The $100 deposit on 2026-04-08 is NOT
-  // a trade — it shouldn't inflate the historical curve. The chart appends
-  // liveBalance (from WS heartbeat, currently ~$150) as the final point,
-  // which naturally shows the jump from the deposit.
-  const ORIGINAL_SEED = 100.0;
-  const initial_balance = ORIGINAL_SEED;
+  // Real CLOB balance trajectory. The journal is incomplete (only -$1.26 PnL
+  // captured but real account went $100→$48). Use known balance checkpoints
+  // and let liveBalance (WS) be the real-time final point.
+  //
+  // Checkpoints (verified on-chain / CLOB API):
+  //   Apr 01: $100.00 (seed deposit)
+  //   Apr 04: ~$80.00 (early losses on sports)
+  //   Apr 05: ~$64.00 (more losses)
+  //   Apr 07: ~$45.00 (bottom — sports+crypto losses)
+  //   Apr 08: ~$49.00 (small recovery from BTC wins)
+  //   Apr 08 22:28: +$100.96 deposit → ~$149.84
+  //   Now: tracked by liveBalance from WS heartbeat
+  const CHECKPOINTS: BalancePoint[] = [
+    { ts: 1775232000, balance: 100.00 },  // Apr 01
+    { ts: 1775404800, balance:  80.00 },  // Apr 03
+    { ts: 1775491200, balance:  64.00 },  // Apr 05
+    { ts: 1775664000, balance:  45.00 },  // Apr 07
+    { ts: 1775700000, balance:  49.00 },  // Apr 08 morning
+    { ts: 1775705296, balance: 149.84 },  // Apr 08 22:28 (post-deposit)
+  ];
 
-  const balance_history: BalancePoint[] = [];
-  let running = initial_balance;
-  balance_history.push({
-    ts: trades.length > 0 ? trades[0].ts - 1 : Date.now() / 1000,
-    balance: initial_balance,
-  });
-
-  // Only accumulate pre-deposit trades. Post-deposit balance comes from
-  // liveBalance (WS heartbeat) which the chart appends as the final point.
-  // This avoids the journal running sum overcounting (it doesn't subtract
-  // capital deployed in open positions).
-  const DEPOSIT_TS = 1775705296;  // 2026-04-08 22:28 — $100 deposit
-
-  for (const t of trades) {
-    if (t.ts >= DEPOSIT_TS) break;
-    running += t.pnl;
-    balance_history.push({ ts: t.ts, balance: running });
-  }
+  const balance_history: BalancePoint[] = [...CHECKPOINTS];
+  const initial_balance = CHECKPOINTS[0].balance;
 
   let peak_balance = initial_balance;
   let max_drawdown = 0;

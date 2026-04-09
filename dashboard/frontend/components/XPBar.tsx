@@ -126,25 +126,46 @@ export default function XPBar({ xpState, onLevelUp }: Props) {
 // ── Standalone XP persistence hook ───────────────────────────────────────────
 
 export function useXPState() {
-  const [totalXP, setTotalXP] = useState<number>(0);
+  const loadedRef = useRef(false);
+  const [totalXP, setTotalXP] = useState<number>(() => {
+    // Eager load from localStorage to avoid the 0→saved race condition
+    if (typeof window === 'undefined') return 0;
+    try {
+      // Check BOTH keys and take the max (migration from v1→v2)
+      const v1 = localStorage.getItem(LS_KEY);
+      const v2 = localStorage.getItem('gengar_xp_v2');
+      let best = 0;
+      if (v1) { const p = JSON.parse(v1); best = Math.max(best, p.totalXP ?? p.xp ?? 0); }
+      if (v2) { const p = JSON.parse(v2); best = Math.max(best, p.xp ?? p.totalXP ?? 0); }
+      // Also check server file on first load
+      return best;
+    } catch { return 0; }
+  });
   const passiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Load from localStorage on mount
+  // Load from server API on mount (may have higher XP than localStorage)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as { totalXP: number };
-        setTotalXP(saved.totalXP ?? 0);
+    if (loadedRef.current) return;
+    loadedRef.current = true;
+    fetch('/api/xp').then(r => r.json()).then((data: { xp?: number }) => {
+      if (typeof data.xp === 'number' && data.xp > 0) {
+        setTotalXP(prev => Math.max(prev, data.xp!));
       }
-    } catch { /* ignore */ }
+    }).catch(() => {});
   }, []);
 
-  // Persist whenever XP changes
+  // Persist whenever XP changes (but only after initial load)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !loadedRef.current) return;
+    // Save to BOTH keys for compat
     localStorage.setItem(LS_KEY, JSON.stringify({ totalXP }));
+    localStorage.setItem('gengar_xp_v2', JSON.stringify({ xp: totalXP, level: computeXPState(totalXP).level, wins: 0, losses: 0, streak: 0, achievements: [] }));
+    // Sync to server (fire-and-forget)
+    fetch('/api/xp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ xp: totalXP, level: computeXPState(totalXP).level, wins: 0, losses: 0, streak: 0, achievements: [] }),
+    }).catch(() => {});
   }, [totalXP]);
 
   // Passive XP ticker: +2 XP per minute
