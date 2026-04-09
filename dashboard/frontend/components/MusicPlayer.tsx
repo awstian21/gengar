@@ -123,7 +123,7 @@ export default function MusicPlayer({ tracks = [], defaultVolume = 0.4, onAnalys
                   i === trackIdx ? 'text-matrix bg-matrix/10' : 'text-terminal-muted hover:text-matrix hover:bg-matrix/5'
                 }`}
               >
-                {i === trackIdx && playing ? '[▶] ' : '    '}{i + 1}. {t.title}
+                {i === trackIdx && playing ? '[▶] ' : '    '}{String(i + 1).padStart(2, '0')}
               </button>
             ))}
           </div>
@@ -152,7 +152,7 @@ export default function MusicPlayer({ tracks = [], defaultVolume = 0.4, onAnalys
             <div className="flex items-center gap-2">
               <span className={`text-2xs font-mono truncate flex-1 ${playing ? 'text-matrix' : 'text-terminal-muted'}`}
                 style={{ textShadow: playing ? '0 0 6px #00FF4166' : 'none' }}>
-                {current?.title ?? '---'}
+                {String(trackIdx + 1).padStart(2, '0')}
               </span>
               <span className="text-3xs font-mono text-terminal-muted shrink-0">{fmt(curTime)}/{fmt(duration)}</span>
             </div>

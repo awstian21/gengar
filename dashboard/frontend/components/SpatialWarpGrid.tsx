@@ -196,17 +196,16 @@ export default function SpatialWarpGrid({ volatilityFactor = 0.3 }: Props) {
     };
   }, [volatilityFactor, buildGrid]);
 
-  const W = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const H = typeof window !== 'undefined' ? window.innerHeight : 800;
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
 
   return (
     <svg
       ref={svgRef}
       className="spatial-warp-grid"
-      viewBox={`0 0 ${W} ${H}`}
+      viewBox="0 0 1280 800"
       preserveAspectRatio="none"
       aria-hidden="true"
+      suppressHydrationWarning
     >
       {/* Base grid lines — dim matrix green */}
       <path

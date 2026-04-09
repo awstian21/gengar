@@ -1,0 +1,99 @@
+import { NextResponse } from 'next/server';
+import fs from 'fs';
+import path from 'path';
+import readline from 'readline';
+
+const LOG_PATH = path.join('D:', 'claude', 'polybot', 'logs', 'engine.log');
+
+// Lines to ALWAYS skip (too noisy, no trading decision content)
+const SKIP_PATTERNS = [
+  /\[BLOCK\]/,
+  /ARB_SCAN\] REST scan:/,        // "REST scan: 9 pares en 0.7s" — no decision
+  /sigma_\w+=0\.00000/,           // flat sigma updates
+  /LAT_ARB\] sigma_/,             // sigma calibration spam
+];
+
+// Lines to ALWAYS include (meaningful decisions/events)
+const INCLUDE_PATTERNS = [
+  /\[AUTO_BTC\]/,
+  /\[WEEKLY_CRYPTO\]/,
+  /\[ELITE_COPY\]/,
+  /\[COPY\]/,
+  /\[HAUNTER\]/,
+  /\[KELLY\]/,
+  /\[CAPITAL\]/,
+  /\[TRADE\]/,
+  /\[ARB_SCAN\](?!.*REST scan)/,  // ARB_SCAN but NOT the routine scan line
+  /\[LAT_ARB\](?!.*sigma_)/,      // LAT_ARB but NOT sigma lines
+  /WIN|LOSS|SKIP|REJECT|FILL|ENTRY|EXIT|ORDER|BUY|SELL/,
+  /TRADE_OPEN|TRADE_CLOSE/,
+  /edge=|gap=|Evaluando|indicators/,
+  /skip:/i,
+  /Razones skip/i,
+];
+
+export interface EngineLogLine {
+  ts: string;       // ISO timestamp
+  level: string;    // INFO / WARNING / ERROR
+  tag: string;      // [AUTO_BTC], [COPY], etc.
+  message: string;  // rest of message
+  raw: string;
+}
+
+function parseLine(raw: string): EngineLogLine | null {
+  // Format: "2026-04-08 16:17:15,772 INFO     [TAG] message"
+  const m = raw.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ (\w+)\s+(\[\w+\])\s*(.*)$/);
+  if (!m) return null;
+  const [, dateStr, level, tag, message] = m;
+  return {
+    ts: new Date(dateStr.replace(' ', 'T') + 'Z').toISOString(),
+    level,
+    tag,
+    message: message.trim(),
+    raw,
+  };
+}
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const n = Math.min(200, parseInt(searchParams.get('n') ?? '50'));
+  const since = searchParams.get('since'); // ISO timestamp — return only newer
+
+  try {
+    if (!fs.existsSync(LOG_PATH)) {
+      return NextResponse.json({ lines: [], error: 'log not found' });
+    }
+
+    const lines: EngineLogLine[] = [];
+    const rl = readline.createInterface({
+      input: fs.createReadStream(LOG_PATH, { encoding: 'utf8' }),
+      crlfDelay: Infinity,
+    });
+
+    for await (const raw of rl) {
+      // Skip noisy patterns first
+      if (SKIP_PATTERNS.some(p => p.test(raw))) continue;
+
+      const parsed = parseLine(raw);
+      if (!parsed) continue;
+
+      // Only include meaningful decision lines
+      if (!INCLUDE_PATTERNS.some(p => p.test(raw))) continue;
+
+      // Dedupe CAPITAL lines: only show if P&L changed from previous
+      if (raw.includes('[CAPITAL]')) {
+        const lastCapital = lines.filter(l => l.tag === '[CAPITAL]').at(-1);
+        if (lastCapital && lastCapital.message === parsed.message) continue;
+      }
+
+      // Filter by since timestamp
+      if (since && parsed.ts <= since) continue;
+      lines.push(parsed);
+    }
+
+    // Return last n lines
+    return NextResponse.json({ lines: lines.slice(-n) });
+  } catch (e) {
+    return NextResponse.json({ lines: [], error: String(e) });
+  }
+}

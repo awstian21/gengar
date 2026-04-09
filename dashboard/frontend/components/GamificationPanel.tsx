@@ -1,4 +1,5 @@
 'use client';
+import { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Heartbeat } from '@/hooks/useGengarWS';
 import type { JournalEntry } from '@/hooks/useJournalStats';
@@ -14,8 +15,8 @@ interface KillstreakTier {
 
 const KILLSTREAK_TIERS: KillstreakTier[] = [
   { min: 10, label: 'GODLIKE',      symbol: '[*]',     color: '#00FF88' },
-  { min: 5,  label: 'RAMPAGE',      symbol: '[X]',     color: '#FF0040' },
-  { min: 4,  label: 'ULTRA KILL',   symbol: '[X][X]',  color: '#FF0040' },
+  { min: 5,  label: 'RAMPAGE',      symbol: '[X]',     color: '#00CC33' },
+  { min: 4,  label: 'ULTRA KILL',   symbol: '[X][X]',  color: '#00CC33' },
   { min: 3,  label: 'TRIPLE KILL',  symbol: '[~][~]',  color: '#00CC33' },
   { min: 2,  label: 'DOUBLE KILL',  symbol: '[!][!]',  color: '#00FF88' },
   { min: 1,  label: 'FIRST BLOOD',  symbol: '[>]',     color: '#00FF41' },
@@ -151,6 +152,73 @@ const ACHIEVEMENTS: Achievement[] = [
     symbol: '[X]',
     check: (trades) => trades.some(t => t.won && t.entry_price >= 0.72),
   },
+  {
+    id: 'crypto_master',
+    label: 'Crypto Master',
+    desc: 'Won 3 crypto/BTC trades',
+    req: '3 crypto wins',
+    symbol: '[BTC]',
+    check: (trades) => trades.filter(t => t.won && t.leader?.includes('HAUNTER')).length >= 3,
+  },
+  {
+    id: 'sports_prophet',
+    label: 'Sports Prophet',
+    desc: 'Won 5 sports copy trades',
+    req: '5 sports wins',
+    symbol: '[SP]',
+    check: (trades) => trades.filter(t => t.won && t.leader?.includes('COPY')).length >= 5,
+  },
+  {
+    id: 'whale_rider',
+    label: 'Whale Rider',
+    desc: 'Followed a whale signal to victory',
+    req: '1 whale win',
+    symbol: '[W]',
+    check: (trades) => trades.some(t => t.won && t.leader?.includes('WHALE')),
+  },
+  {
+    id: 'arb_master',
+    label: 'Arb Master',
+    desc: 'Completed a risk-free arb trade',
+    req: '1 arb trade',
+    symbol: '[=]',
+    check: (trades) => trades.some(t => t.leader?.includes('ARB')),
+  },
+  {
+    id: 'century_club',
+    label: 'Century Club',
+    desc: '100 total trades executed',
+    req: '100 trades',
+    symbol: '[C]',
+    check: (trades) => trades.length >= 100,
+  },
+  {
+    id: 'precision',
+    label: 'Precision',
+    desc: 'Won at entry price >= 0.85',
+    req: 'Win at price >= 0.85',
+    symbol: '[P]',
+    check: (trades) => trades.some(t => t.won && t.entry_price >= 0.85),
+  },
+  {
+    id: 'daily_grinder',
+    label: 'Daily Grinder',
+    desc: 'Traded for 7 consecutive days',
+    req: '7 active days',
+    symbol: '[7]',
+    check: (trades) => {
+      const days = new Set(trades.map(t => new Date(t.ts * 1000).toISOString().slice(0, 10)));
+      return days.size >= 7;
+    },
+  },
+  {
+    id: 'pnl_master',
+    label: 'PnL Master',
+    desc: 'Total PnL exceeds $10',
+    req: 'Total PnL > $10',
+    symbol: '[$]',
+    check: (trades, hb) => (hb?.daily_pnl ?? 0) >= 10 || trades.reduce((a, t) => a + t.pnl, 0) >= 10,
+  },
 ];
 
 // ── Win/Loss sparkline ────────────────────────────────────────────────────────
@@ -163,7 +231,7 @@ function WinLossSparkline({ trades }: { trades: JournalEntry[] }) {
 
   if (last20.length === 0) {
     return (
-      <div className="flex items-center justify-center h-7 text-3xs font-mono text-terminal-muted">
+      <div className="flex items-center justify-center h-7 text-2xs font-mono text-terminal-muted">
         NO DATA
       </div>
     );
@@ -174,7 +242,7 @@ function WinLossSparkline({ trades }: { trades: JournalEntry[] }) {
       {last20.map((t, i) => {
         const barH = Math.max(4, Math.min(H, Math.abs(t.pnl) * 2.5));
         const x = i * (barW + 1);
-        const fill = t.won ? '#00FF41' : '#FF0040';
+        const fill = t.won ? '#00FF41' : '#004411';
         const opacity = t.won ? 0.85 : 0.7;
         return (
           <rect
@@ -216,21 +284,21 @@ function AchievementCard({
       }`}
     >
       <div className="flex items-center gap-2">
-        <span className={`text-2xs font-mono font-black tracking-widest ${unlocked ? 'text-matrix' : 'text-terminal-muted'}`}>
+        <span className={`text-xs font-mono font-black tracking-widest ${unlocked ? 'text-matrix' : 'text-terminal-muted'}`}>
           {achievement.symbol}
         </span>
         <div className="flex-1 min-w-0">
-          <div className={`text-2xs font-mono font-bold truncate ${
+          <div className={`text-xs font-mono font-bold truncate ${
             unlocked ? 'text-matrix' : 'text-terminal-muted'
           }`}>
             {achievement.label}
           </div>
-          <div className="text-3xs font-mono text-terminal-muted truncate">
+          <div className="text-2xs font-mono text-terminal-muted truncate">
             {unlocked ? achievement.desc : achievement.req}
           </div>
         </div>
         {unlocked && (
-          <span className="text-3xs font-mono text-matrix shrink-0">[+]</span>
+          <span className="text-2xs font-mono text-matrix shrink-0">[+]</span>
         )}
       </div>
     </motion.div>
@@ -246,7 +314,7 @@ function KillstreakBadge({ streak }: { streak: number }) {
     return (
       <div className="flex flex-col items-center justify-center h-16 gap-1">
         <span className="text-xl text-terminal-muted font-mono">---</span>
-        <span className="text-3xs font-mono text-terminal-muted tracking-widest">NO STREAK</span>
+        <span className="text-2xs font-mono text-terminal-muted tracking-widest">NO STREAK</span>
       </div>
     );
   }
@@ -268,8 +336,8 @@ function KillstreakBadge({ streak }: { streak: number }) {
           textShadow: `0 0 6px ${tier.color}`,
         }}
       >
-        <div className="text-xs font-mono font-black tracking-widest">{tier.symbol} {tier.label}</div>
-        <div className="text-2xs font-mono opacity-70">x{streak} KILLS</div>
+        <div className="text-sm font-mono font-black tracking-widest">{tier.symbol} {tier.label}</div>
+        <div className="text-xs font-mono opacity-70">x{streak} KILLS</div>
       </div>
     </motion.div>
   );
@@ -304,92 +372,130 @@ export function GamificationPanel({ heartbeat, trades, loading = false }: Props)
   if (loading) return <Skeleton />;
 
   const streak = heartbeat?.kill_streak ?? 0;
-  const killsToday = heartbeat?.kills_today ?? 0;
 
-  const unlockedIds = new Set(
-    ACHIEVEMENTS.filter(a => a.check(trades, heartbeat)).map(a => a.id)
-  );
-
-  const wins = trades.filter(t => t.won).length;
+  const wins   = trades.filter(t => t.won).length;
   const losses = trades.filter(t => !t.won).length;
-  const total = wins + losses;
-  const wr = total > 0 ? ((wins / total) * 100).toFixed(1) : '--';
+  const total  = wins + losses;
+  const wr     = total > 0 ? ((wins / total) * 100).toFixed(1) : '--';
+
+  // Today's trades
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayTs    = todayStart.getTime() / 1000;
+  const todayT     = trades.filter(t => t.ts >= todayTs);
+  const todayWins  = todayT.filter(t => t.won).length;
+  const todayLoss  = todayT.filter(t => !t.won).length;
+  const todayPnl   = todayT.reduce((a, t) => a + t.pnl, 0);
+
+  // Best historical streak
+  let bestStreak = 0; let curStr = 0;
+  for (const t of trades) {
+    if (t.won) { curStr++; if (curStr > bestStreak) bestStreak = curStr; }
+    else curStr = 0;
+  }
+
+  const unlockedIds = new Set(ACHIEVEMENTS.filter(a => a.check(trades, heartbeat)).map(a => a.id));
 
   return (
     <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
-      {/* Header — no emoji, ASCII prefix */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-terminal-border shrink-0">
-        <span className="text-2xs font-mono text-matrix">[G]</span>
-        <span className="text-2xs font-mono text-matrix tracking-widest uppercase">GAMIFICATION</span>
-        <span className="ml-auto text-2xs font-mono text-terminal-muted">
-          {unlockedIds.size}/{ACHIEVEMENTS.length} UNLOCKED
-        </span>
+      {/* Active killstreak — no GAMIFICATION title */}
+      <div className="px-2 pt-2 pb-1 shrink-0">
+        <div className="text-2xs font-mono text-terminal-muted tracking-widest mb-1 px-1">
+          ACTIVE KILLSTREAK
+        </div>
+        <AnimatePresence mode="wait">
+          <KillstreakBadge key={streak} streak={streak} />
+        </AnimatePresence>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
-
-        {/* Killstreak badge */}
-        <div className="terminal-border p-1">
-          <div className="text-3xs font-mono text-terminal-muted tracking-widest mb-1 px-1">
-            ACTIVE KILLSTREAK
-          </div>
-          <AnimatePresence mode="wait">
-            <KillstreakBadge key={streak} streak={streak} />
-          </AnimatePresence>
-        </div>
-
-        {/* Stats row — matrix greens, no forbidden colors */}
-        <div className="grid grid-cols-3 gap-1">
-          <div className="terminal-border p-1.5 text-center">
-            <div className="text-3xs font-mono text-terminal-muted">KILLS TODAY</div>
-            <div className="text-sm font-mono font-bold text-matrix-hi" style={{ textShadow: '0 0 6px #00FF88' }}>
-              {killsToday}
+      {/* TODAY vs ALL TIME records */}
+      <div className="grid grid-cols-2 gap-px bg-terminal-border mx-2 mb-2 shrink-0">
+        <div className="bg-terminal-bg p-2">
+          <div className="text-2xs font-mono text-matrix tracking-widest mb-1.5">TODAY</div>
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">W/L</span>
+              <span className="text-2xs font-mono text-matrix font-bold">{todayWins}W/{todayLoss}L</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">PnL</span>
+              <span className="text-2xs font-mono font-bold" style={{ color: todayPnl >= 0 ? '#00FF41' : '#009922' }}>
+                {todayPnl >= 0 ? '+' : ''}{todayPnl.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">STREAK</span>
+              <span className="text-2xs font-mono text-matrix-hi font-bold">{streak}x</span>
             </div>
           </div>
-          <div className="terminal-border p-1.5 text-center">
-            <div className="text-3xs font-mono text-terminal-muted">WIN RATE</div>
-            <div className={`text-sm font-mono font-bold ${parseFloat(wr) >= 50 ? 'text-matrix' : 'text-red-accent'}`}>
-              {wr}%
+        </div>
+        <div className="bg-terminal-bg p-2">
+          <div className="text-2xs font-mono text-matrix tracking-widest mb-1.5">ALL TIME</div>
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">W/L</span>
+              <span className="text-2xs font-mono text-matrix font-bold">{wins}W/{losses}L</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">WR</span>
+              <span className="text-2xs font-mono font-bold text-matrix">{wr}%</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-2xs font-mono text-terminal-muted">BEST</span>
+              <span className="text-2xs font-mono text-matrix-hi font-bold">{bestStreak}x</span>
             </div>
           </div>
-          <div className="terminal-border p-1.5 text-center">
-            <div className="text-3xs font-mono text-terminal-muted">TRADES</div>
-            <div className="text-sm font-mono font-bold text-matrix-mid">{total}</div>
-          </div>
         </div>
+      </div>
 
-        {/* Win/Loss sparkline */}
-        <div className="terminal-border p-2">
-          <div className="text-3xs font-mono text-terminal-muted tracking-widest mb-1.5">
-            LAST 20 TRADES
-          </div>
-          <div className="flex justify-center">
-            <WinLossSparkline trades={trades} />
-          </div>
-          <div className="flex justify-between mt-1">
-            <span className="text-3xs font-mono text-matrix">{wins}W</span>
-            <span className="text-3xs font-mono text-terminal-muted">W/L</span>
-            <span className="text-3xs font-mono text-red-accent">{losses}L</span>
-          </div>
+      {/* Unlocked count */}
+      <div className="px-3 pb-2 shrink-0">
+        <span className="text-2xs font-mono text-terminal-muted">
+          LOGROS {unlockedIds.size}/{ACHIEVEMENTS.length} UNLOCKED
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ── Achievements Panel (standalone, for LEFT column) ──────────────────────────
+
+export function AchievementsPanel({ heartbeat, trades }: { heartbeat: Heartbeat | null; trades: JournalEntry[] }) {
+  const achRef = useRef<HTMLDivElement>(null);
+  const [canScrollAch, setCanScrollAch] = useState(false);
+
+  useEffect(() => {
+    const el = achRef.current;
+    if (!el) return;
+    const check = () => setCanScrollAch(el.scrollHeight > el.clientHeight + el.scrollTop + 4);
+    check();
+    el.addEventListener('scroll', check);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
+  }, []);
+
+  const unlockedIds = new Set(ACHIEVEMENTS.filter(a => a.check(trades, heartbeat)).map(a => a.id));
+
+  return (
+    <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
+        <span className="text-2xs font-mono text-terminal-muted tracking-widest">ACHIEVEMENTS</span>
+        <span className="ml-auto text-2xs font-mono text-matrix">{unlockedIds.size}/{ACHIEVEMENTS.length}</span>
+        {canScrollAch && (
+          <button
+            onClick={() => achRef.current?.scrollBy({ top: 120, behavior: 'smooth' })}
+            className="text-2xs font-mono text-matrix ml-1 hover:text-matrix-hi"
+          >
+            [v]
+          </button>
+        )}
+      </div>
+      <div ref={achRef} className="flex-1 overflow-y-auto p-2">
+        <div className="grid grid-cols-2 gap-1">
+          {ACHIEVEMENTS.map((a, i) => (
+            <AchievementCard key={a.id} achievement={a} unlocked={unlockedIds.has(a.id)} index={i} />
+          ))}
         </div>
-
-        {/* Achievements */}
-        <div className="terminal-border p-2">
-          <div className="text-3xs font-mono text-terminal-muted tracking-widest mb-1.5">
-            ACHIEVEMENTS
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {ACHIEVEMENTS.map((a, i) => (
-              <AchievementCard
-                key={a.id}
-                achievement={a}
-                unlocked={unlockedIds.has(a.id)}
-                index={i}
-              />
-            ))}
-          </div>
-        </div>
-
       </div>
     </div>
   );

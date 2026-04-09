@@ -153,11 +153,14 @@ export default function MusicVisualizer({ analyser, playing, tradeFlash = null }
         ctx.shadowColor = barColor;
         ctx.shadowBlur  = normH > H * 0.4 ? 10 : 4;
 
-        // Bar
+        // Bar with top-fade gradient
+        const dimColor = barColor.startsWith('#')
+          ? barColor + '66'
+          : barColor.replace('rgb(', 'rgba(').replace(')', ',0.4)');
         const grad = ctx.createLinearGradient(0, H, 0, H - normH);
         grad.addColorStop(0, barColor);
-        grad.addColorStop(1, barColor.replace(')', ', 0.4)').replace('rgb(', 'rgba(').replace('#', 'rgba(').replace('0)', '0,0.3)'));
-        ctx.fillStyle = barColor;
+        grad.addColorStop(1, dimColor);
+        ctx.fillStyle = grad;
         ctx.fillRect(x, H - normH, bw, normH);
 
         ctx.shadowBlur = 0;

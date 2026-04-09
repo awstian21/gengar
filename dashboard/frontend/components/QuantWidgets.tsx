@@ -224,45 +224,42 @@ export function BayesGauge({ trades, heartbeat }: BayesGaugeProps) {
   };
 
   return (
-    <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
+    <div className="flex flex-col h-full terminal-border overflow-hidden" style={{ background: 'rgba(0,0,0,0.65)' }}>
       <SectionHeader title="BAYESIAN P(WIN)" sub="per strategy" />
-      <div className="flex-1 p-2 space-y-2">
+      <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
         {STRATEGIES.map(strat => {
           const { wins, total } = statsByStrat[strat];
           const pWin = bayesianWR(wins, total);
           const pct = pWin * 100;
           const color = pct >= 60 ? C.green : pct >= 45 ? C.matHi : C.red;
           return (
-            <div key={strat} className="space-y-0.5">
+            <div key={strat}>
               <div className="flex justify-between items-center">
-                <span className="text-2xs font-mono text-matrix">{strat}</span>
-                <span className="text-2xs font-mono font-bold" style={{ color }}>
-                  {pct.toFixed(1)}%
+                <span className="text-3xs font-mono text-matrix">{strat}</span>
+                <span className="text-3xs font-mono font-bold" style={{ color }}>
+                  {pct.toFixed(0)}% [{total}]
                 </span>
               </div>
-              <div className="h-1.5 bg-terminal-muted relative overflow-hidden">
+              <div className="h-1 bg-terminal-muted relative overflow-hidden mt-0.5">
                 <motion.div
                   className="h-full"
-                  style={{ background: color, boxShadow: `0 0 6px ${color}66` }}
+                  style={{ background: color }}
                   initial={{ width: 0 }}
                   animate={{ width: `${pct}%` }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                 />
                 <div className="absolute top-0 left-1/2 w-px h-full bg-white/20" />
               </div>
-              <div className="text-3xs font-mono text-terminal-muted">
-                {wins}W / {total - wins}L [n={total}]
-              </div>
             </div>
           );
         })}
 
         {heartbeat && (
-          <div className="mt-2 border-t border-terminal-border pt-2">
+          <div className="border-t border-terminal-border pt-1 mt-1">
             <div className="flex justify-between">
-              <span className="text-2xs font-mono text-terminal-muted">SESSION (live)</span>
-              <span className="text-2xs font-mono text-matrix-hi">
-                {heartbeat.wins}W / {heartbeat.losses}L
+              <span className="text-3xs font-mono text-terminal-muted">SESSION</span>
+              <span className="text-3xs font-mono text-matrix-hi">
+                {heartbeat.wins}W/{heartbeat.losses}L
               </span>
             </div>
           </div>
@@ -359,18 +356,18 @@ function RadarRiskMonitor({ heartbeat, trades }: { heartbeat: Heartbeat | null; 
   const allSafe = axes.every(a => a.value > 0.5);
   const anyCritical = axes.some(a => a.value < 0.25);
   const statusLabel = anyCritical ? 'CRITICAL' : allSafe ? 'SAFE' : 'CAUTION';
-  const statusColor = anyCritical ? C.red : allSafe ? C.green : C.matHi;
+  const statusColor = anyCritical ? C.green : allSafe ? C.green : C.matHi;
 
   return (
-    <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
+    <div className="flex flex-col h-full terminal-border overflow-hidden" style={{ background: 'rgba(0,0,0,0.65)' }}>
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-2xs font-mono text-matrix tracking-widest uppercase">RISK RADAR</span>
         <span className="text-2xs font-mono font-bold tracking-widest" style={{ color: statusColor }}>
           {statusLabel}
         </span>
       </div>
-      <div className="flex-1 flex flex-col items-center justify-center p-2">
-        <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+      <div className="flex-1 flex flex-col items-center justify-center p-1 overflow-hidden">
+        <svg width="100%" height="100%" viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ maxHeight: '90px' }}>
           {/* Reference rings */}
           {rings.map((r, ri) => (
             <polygon
@@ -454,11 +451,11 @@ function RadarRiskMonitor({ heartbeat, trades }: { heartbeat: Heartbeat | null; 
         </svg>
 
         {/* Values row */}
-        <div className="grid grid-cols-5 gap-1 w-full text-center mt-1">
+        <div className="grid grid-cols-5 gap-0.5 w-full text-center mt-0.5 shrink-0">
           {axes.map(ax => (
             <div key={ax.label}>
-              <div className="text-3xs font-mono text-terminal-muted truncate">{ax.label.split(' ')[0]}</div>
-              <div className="text-2xs font-mono font-bold text-matrix">{(ax.value * 100).toFixed(0)}%</div>
+              <div className="text-3xs font-mono text-terminal-muted truncate" style={{ fontSize: '8px' }}>{ax.label.split(' ')[0]}</div>
+              <div className="text-3xs font-mono font-bold text-matrix">{(ax.value * 100).toFixed(0)}%</div>
             </div>
           ))}
         </div>
