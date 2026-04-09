@@ -841,8 +841,13 @@ export default function Dashboard() {
   }, []);
 
   const killStreak = heartbeat?.kill_streak ?? 0;
-  // Prefer CLOB balance from heartbeat; fall back to portfolio API value
-  const liveBalance = (heartbeat?.balance && heartbeat.balance > 0) ? heartbeat.balance : (realBalance ?? null);
+  // Prefer CLOB balance from heartbeat; fall back to last balance_history point
+  // (which is the real CLOB balance baked into journal-stats), then portfolio API
+  const lastHistBalance = balanceHistory.length > 0 ? balanceHistory[balanceHistory.length - 1].balance : null;
+  const liveBalance =
+    (heartbeat?.balance && heartbeat.balance > 0) ? heartbeat.balance :
+    (lastHistBalance && lastHistBalance > 50) ? lastHistBalance :
+    (realBalance ?? null);
   const btcPrice = btcHistory.length > 0 ? btcHistory[btcHistory.length - 1].price : null;
 
   // Volatility factor for SpatialWarpGrid
