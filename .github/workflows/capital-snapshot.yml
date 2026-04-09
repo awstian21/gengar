@@ -1,0 +1,55 @@
+name: Capital snapshot
+
+# Periodically queries on-chain capital (CLOB USDC + open positions) and
+# commits an updated snapshot to dashboard/frontend/public/data/capital.json.
+# The dashboard reads this file as a baseline if the live API is rate-limited
+# or unavailable. Live API is still /api/wallet-value (refreshed every request).
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6h at :17
+  workflow_dispatch: {}       # manual run from Actions tab
+  push:
+    paths:
+      - "scripts/check_capital.py"
+      - ".github/workflows/capital-snapshot.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install python-dotenv py-clob-client web3
+
+      - name: Query capital sources
+        id: cap
+        env:
+          POLY_PRIVATE_KEY: ${{ secrets.POLY_PRIVATE_KEY }}
+          POLYGON_RPC_URL: ${{ secrets.POLYGON_RPC_URL }}
+        run: |
+          python scripts/check_capital.py --json > /tmp/capital.json
+          cat /tmp/capital.json
+          mkdir -p dashboard/frontend/public/data
+          cp /tmp/capital.json dashboard/frontend/public/data/capital.json
+
+      - name: Commit snapshot if changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet dashboard/frontend/public/data/capital.json; then
+            echo "No change"
+            exit 0
+          fi
+          git add dashboard/frontend/public/data/capital.json
+          TOTAL=$(python -c "import json; print(json.load(open('/tmp/capital.json'))['total'])")
+          git commit -m "chore(capital): snapshot \$${TOTAL}"
+          git push
