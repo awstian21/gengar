@@ -112,11 +112,10 @@ WALLET = Account.from_key(CONFIG.poly_private_key).address
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────
 # 20% of bankroll for elite copy, capped at $15, min $2
-_raw_bankroll = float(getattr(CONFIG, 'bankroll_usdc', 45.0))
-ELITE_TOTAL_BUDGET   = max(2.0, min(15.0, _raw_bankroll * 0.20))
-ELITE_MAX_PER_WALLET = 5.0    # máximo $5 por wallet individual
-ELITE_MAX_TRADE_USDC = 2.00   # CAP por trade
-ELITE_MAX_WALLETS    = 20     # top-20 → $10/20=$0.50 per wallet (usable)
+ELITE_TOTAL_BUDGET   = 10.00  # $10 fixed — elite untested, keep small
+ELITE_MAX_PER_WALLET = 2.0    # max $2 per wallet
+ELITE_MAX_TRADE_USDC = 1.50   # CAP per trade
+ELITE_MAX_WALLETS    = 20     # top-20 → $10/20=$0.50 per wallet
 
 # ── Parámetros de riesgo (idénticos a copy_trader.py excepto caps) ─────────────
 RISK = {

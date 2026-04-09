@@ -151,7 +151,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,          # 30 min — mercados de partido en curso
         "max_slippage": 0.18,
-        "budget_override": 1.50,
+        "budget_override": 3.50,
     },
     {
         "name":        "rank89",      # WR=100% | $111K PNL | Champions League ManCity/Liverpool | avg $611
@@ -159,7 +159,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.15,
-        "budget_override": 1.50,
+        "budget_override": 3.50,
     },
     {
         "name":        "rank97",      # WR=100% | $95K PNL | Serie A + EPL (Fiorentina/Milan/MU) | avg $228
@@ -167,7 +167,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.18,
-        "budget_override": 1.50,
+        "budget_override": 3.50,
     },
     {
         "name":        "swisstony",   # WR=67% observado | no en leaderboard actual — monitoreando
@@ -175,7 +175,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.18,
-        "budget_override": 1.50,     # reducido $15→$10 hasta confirmar performance
+        "budget_override": 3.50,     # reducido $15→$10 hasta confirmar performance
     },
     {
         "name":        "rank450",     # WR=95.8% | $34K PNL | EU lower-leagues + spreads | genera señales reales
@@ -183,7 +183,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 1.50,
+        "budget_override": 3.50,
     },
     {
         "name":        "rank435",     # WR=97.6% | $32K PNL | NBA + EU lower-leagues | mejor WR del grupo
@@ -191,7 +191,7 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 1.50,
+        "budget_override": 3.50,
     },
 ]
 
@@ -203,39 +203,51 @@ LEADERS = [
 #   - Cada hito desbloquea $20 extra al líder con mejor P&L
 #   - Reserva mínima: max(30% del balance, floor por hito)
 #
+# ── Capital allocation v9 ─────────────────────────────────────────────────────
+#
+#  Total bankroll: $149.84
+#  AUTO_BTC:  $100.00 (67%) — best performer, 83% WR, +$2.73 PnL
+#  Remaining: $49.84 split below based on backtest performance:
+#
+#  Sports copy:    15W/10L WR=60% PnL=-$4.69 → REDUCED, $2/trade, $20 total
+#  Elite copy:     untested → minimal $10 total ($0.50/wallet)
+#  ARB/WHALE:      zero-risk or high-edge → $10
+#  WEEKLY_CRYPTO:  0 trades so far → $5
+#  Reserve:        ~$5 buffer for gas
+#
 CAPITAL_PLAN = {
-    "base_budget": 10,
-    "unlock_per_milestone":  10.0,
-    "milestones":            [100, 200, 300, 400, 500, 1000, 10000],
-    "reserve_pct":           0.20,    # 20% hard reserve — nunca se deploya
-    "reserve_floors":        [],      # floors activos solo al alcanzar hitos
+    "base_budget": 3.50,       # $3.50 per leader (6 leaders = $21 max)
+    "unlock_per_milestone":  5.0,
+    "milestones":            [200, 300, 500, 1000],
+    "reserve_pct":           0.10,    # 10% reserve on copy budget only
+    "reserve_floors":        [],
 }
 
 # ── Reglas de protección de capital ───────────────────────────────────────────
 CAPITAL_RULES = {
-    "hard_reserve_pct":   0.20,   # 20% del bankroll bloqueado siempre
-    "max_deployed_pct":   0.80,   # max 80% en juego simultáneamente
-    "per_trade_max_pct":  0.04,   # max 4% por trade individual (~$2.57 sobre $64)
-    "stop_loss_balance":  0.50,   # bajo balance real ($3.40) — stop solo si < $0.50
-    "max_open_positions": 8,      # v6: subido de 5 (solo 13% deployed con 3 pos)
-    "max_per_type":       5,      # v6: subido de 3 → más oportunidades sports (WR=67%)
-    "max_per_leader":     2,      # v6: NUEVO — max 2 pos simultáneas por líder (diversificación)
-    "drawdown_pause":     0.15,   # pausa si P&L sesión < -15% del balance
+    "hard_reserve_pct":   0.10,   # 10% of copy budget reserved
+    "max_deployed_pct":   0.90,   # 90% deployable
+    "per_trade_max_pct":  0.05,   # 5% of copy budget per trade (~$2.50)
+    "stop_loss_balance":  5.00,   # stop copy if copy-budget drops below $5
+    "max_open_positions": 5,      # max 5 copy positions at once
+    "max_per_type":       3,      # max 3 of same type (sports losing, limit it)
+    "max_per_leader":     1,      # 1 position per leader (no averaging down)
+    "drawdown_pause":     0.20,   # pause if session PnL < -20% of copy budget
 }
 
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
 RISK = {
-    "max_trade_usdc":      1.50,      # calibrado para balance real $3.40
-    "min_price":           0.55,      # parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 trades insuficientes para calibrar este rango.
-    "max_price":           0.92,      # raised: O/U sports at 0.80-0.92 have ~100% WR per parquet
-    "max_slippage":        0.25,
+    "max_trade_usdc":      2.00,      # $2 max per copy trade (sports EV negative, stay small)
+    "min_price":           0.55,      # only copy when leader price 0.55-0.92
+    "max_price":           0.92,
+    "max_slippage":        0.20,
     "min_size":            5.0,
     "poll_s":              2,
     "data_api":            "https://data-api.polymarket.com",
     "gamma_api":           "https://gamma-api.polymarket.com",
     "monitor_interval_s":  30,
     # Kelly
-    "kelly_max_fraction":  0.10,      # raised 0.06→0.10: allows larger trades to pass min_size check
+    "kelly_max_fraction":  0.08,      # conservative — sports has negative EV historically
     "stop_loss_fraction":  0.50,
 }
 

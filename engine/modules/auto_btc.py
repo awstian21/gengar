@@ -95,14 +95,14 @@ ENTRY_DELAY_S       = 120    # 2min minimum before expiry (secs_remaining >= ENT
 MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
 MAX_ENTRY_PRICE_5M  = 0.55   # 5m más estricto — edge se estrecha antes
 MIN_ENTRY_PRICE     = 0.35
-STAKE_NORMAL        = 1.50   # 15m stake base
-STAKE_HIGH_CONV     = 2.50   # 15m dual-TF confirmado (reducido 3.00→2.50: ratio riesgo/recompensa)
-STAKE_5M            = 0.75   # 5m: mitad — WR 57% vs 71% en 15m (backtest API)
-STAKE_SMA5          = 0.75   # SMA5: unproven live — half stake until 20+ trades
-STAKE_RSI           = 0.75   # RSI standalone: new signal — half stake
-MAX_LOSS_PER_ASSET  = 6.00   # si un asset acumula pérdidas > $6 hoy, skip señales nuevas
-TOTAL_BUDGET    = 2.50    # calibrado para balance real $3.40 (BTC $1.50 + ETH $1.00)
-MAX_OPEN_POS    = 4       # v8: 2→4 (2 por asset × 2 assets)
+STAKE_NORMAL        = 8.00   # 15m stake base (v9: 90% of $149 bankroll, scaled)
+STAKE_HIGH_CONV     = 15.00  # 15m dual-TF confirmado — high conviction
+STAKE_5M            = 5.00   # 5m: WR 57% — above $5 min order size
+STAKE_SMA5          = 5.00   # SMA5: above min order size
+STAKE_RSI           = 5.00   # RSI standalone — above min order size
+MAX_LOSS_PER_ASSET  = 25.00  # max daily loss per asset (scaled for $149 bankroll)
+TOTAL_BUDGET    = 100.00 # $100 fixed budget — best performer (83% WR, +$2.73)
+MAX_OPEN_POS    = 4       # max 4 concurrent positions
 FEE_RATE        = 0.020
 MIN_EV_USDC     = 0.03
 
