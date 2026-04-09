@@ -7,16 +7,17 @@ export interface OnChainPosition {
   size: number;
   avgPrice: number;
   curPrice: number;
-  value: number;      // size * curPrice
-  cost: number;       // size * avgPrice
-  pnl: number;        // value - cost (unrealized)
-  pnlPct: number;     // pnl / cost * 100
+  value: number;
+  cost: number;
+  pnl: number;
+  pnlPct: number;
   redeemable: boolean;
-  resolved: boolean;  // curPrice === 0 or 1 and redeemable
+  resolved: boolean;
+  isOpen: boolean;   // curPrice > 0.01
 }
 
 export function usePolyPositions(intervalMs = 30_000) {
-  const [positions, setPositions] = useState<OnChainPosition[]>([]);
+  const [allPositions, setAllPositions] = useState<OnChainPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -27,36 +28,37 @@ export function usePolyPositions(intervalMs = 30_000) {
       const data: Record<string, unknown>[] = await r.json();
 
       const mapped: OnChainPosition[] = data
-        .filter(p => {
-          const cur = parseFloat(String(p.curPrice ?? 0));
-          // Only show open (non-fully-resolved-to-zero) positions
-          return cur > 0.01;
-        })
         .map(p => {
-          const size = parseFloat(String(p.size ?? 0));
-          const avg = parseFloat(String(p.avgPrice ?? 0));
-          const cur = parseFloat(String(p.curPrice ?? 0));
-          const value = size * cur;
-          const cost = size * avg;
-          const pnl = value - cost;
+          const size   = parseFloat(String(p.size ?? 0));
+          const avg    = parseFloat(String(p.avgPrice ?? 0));
+          const cur    = parseFloat(String(p.curPrice ?? p.price ?? 0));
+          const cost   = parseFloat(String(p.initialValue ?? size * avg));
+          const value  = size * cur;
+          const pnl    = value - cost;
           const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0;
+          const isOpen = cur > 0.01;
           return {
-            tokenId: String(p.asset ?? p.tokenId ?? ''),
-            title: String(p.title ?? p.market ?? ''),
+            tokenId:   String(p.conditionId ?? ''),
+            title:     String(p.title ?? p.market ?? ''),
             size,
-            avgPrice: avg,
-            curPrice: cur,
+            avgPrice:  avg,
+            curPrice:  cur,
             value,
             cost,
             pnl,
             pnlPct,
             redeemable: Boolean(p.redeemable),
-            resolved: Boolean(p.redeemable) && (cur >= 0.99 || cur <= 0.01),
+            resolved:   Boolean(p.redeemable) && (cur >= 0.99 || cur <= 0.01),
+            isOpen,
           };
         })
-        .sort((a, b) => b.value - a.value);
+        .sort((a, b) => {
+          // Open positions first, then closed; within each group sort by value desc
+          if (a.isOpen !== b.isOpen) return a.isOpen ? -1 : 1;
+          return b.value - a.value;
+        });
 
-      setPositions(mapped);
+      setAllPositions(mapped);
       setLastUpdated(new Date());
     } catch {
       // silently ignore
@@ -71,10 +73,18 @@ export function usePolyPositions(intervalMs = 30_000) {
     return () => clearInterval(id);
   }, [fetch_, intervalMs]);
 
-  const totalValue = positions.reduce((s, p) => s + p.value, 0);
-  const totalCost = positions.reduce((s, p) => s + p.cost, 0);
-  const totalPnl = positions.reduce((s, p) => s + p.pnl, 0);
-  const redeemableValue = positions.filter(p => p.redeemable).reduce((s, p) => s + p.value, 0);
+  const positions       = allPositions.filter(p => p.isOpen);
+  const closedPositions = allPositions.filter(p => !p.isOpen);
 
-  return { positions, loading, lastUpdated, totalValue, totalCost, totalPnl, redeemableValue };
+  const totalValue       = positions.reduce((s, p) => s + p.value, 0);
+  const totalCost        = positions.reduce((s, p) => s + p.cost, 0);
+  const totalPnl         = positions.reduce((s, p) => s + p.pnl, 0);
+  const redeemableValue  = positions.filter(p => p.redeemable).reduce((s, p) => s + p.value, 0);
+  const closedPnl        = closedPositions.reduce((s, p) => s + p.pnl, 0);
+
+  return {
+    positions, closedPositions, allPositions,
+    loading, lastUpdated,
+    totalValue, totalCost, totalPnl, redeemableValue, closedPnl,
+  };
 }
