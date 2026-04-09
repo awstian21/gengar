@@ -16,8 +16,6 @@ from eth_account import Account
 import redis.asyncio as aioredis
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 
 from core.config import CONFIG
 
@@ -62,13 +60,11 @@ app = FastAPI(title="POLYBOT Dashboard", docs_url=None, redoc_url=None)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"],
-    allow_credentials=True,
-    allow_methods=["GET"],
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.mount("/static", StaticFiles(directory="dashboard/static"), name="static")
 
 _clients: Set[WebSocket] = set()
 
@@ -330,18 +326,6 @@ async def _fetch_wallet_positions(session: aiohttp.ClientSession, wallet: dict) 
 
 
 # ── HTTP Routes ───────────────────────────────────────────────
-@app.get("/", response_class=HTMLResponse)
-async def root():
-    with open("dashboard/static/index.html", encoding="utf-8") as f:
-        return f.read()
-
-
-@app.get("/positions", response_class=HTMLResponse)
-async def positions_page():
-    with open("dashboard/static/positions.html", encoding="utf-8") as f:
-        return f.read()
-
-
 @app.get("/api/state")
 async def get_state():
     return _snapshot()
@@ -361,6 +345,21 @@ async def all_positions():
         _positions_cache["ts"]   = now
         _positions_cache["data"] = flat
         return flat
+
+
+@app.post("/api/redeem")
+async def trigger_redeem():
+    """Trigger the profit-monitor redeem scan without stopping trading."""
+    try:
+        from engine.modules.tg_commands import TG_STATE
+        fn = TG_STATE.get("redeem_fn")
+        if fn is None:
+            return {"ok": False, "error": "Redeem function not available — engine may still be initializing"}
+        import asyncio
+        asyncio.create_task(fn())
+        return {"ok": True, "message": "Redeem scan triggered — checking redeemable positions"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 # ── WebSocket ─────────────────────────────────────────────────

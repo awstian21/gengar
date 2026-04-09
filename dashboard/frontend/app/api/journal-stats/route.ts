@@ -131,8 +131,18 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     by_type[mt].pnl += t.pnl;
   }
 
-  const INFERRED_LIVE_BALANCE = 9.83;
-  const initial_balance = INFERRED_LIVE_BALANCE - total_pnl;
+  // Initial balance: read from polybot/.env BANKROLL_USDC (server-side filesystem).
+  // This is the seed capital. Live balance comes from WS heartbeat in the chart.
+  let initialBankroll = 149.84;  // last-known fallback
+  try {
+    const envPath = path.join('D:', 'claude', 'polybot', '.env');
+    if (fs.existsSync(envPath)) {
+      const envText = fs.readFileSync(envPath, 'utf-8');
+      const match = envText.match(/BANKROLL_USDC=['"]?([0-9.]+)['"]?/);
+      if (match) initialBankroll = parseFloat(match[1]);
+    }
+  } catch { /* fallback */ }
+  const initial_balance = initialBankroll - total_pnl;
 
   const balance_history: BalancePoint[] = [];
   let running = initial_balance;

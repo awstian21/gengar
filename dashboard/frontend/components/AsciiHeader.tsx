@@ -1,6 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import type { Heartbeat, WsStatus } from '@/hooks/useGengarWS';
+
+const MiniRain = dynamic(() => import('@/components/MiniRain'), { ssr: false });
 
 const GENGAR_ASCII = `
  ██████╗ ███████╗███╗   ██╗ ██████╗  █████╗ ██████╗
@@ -9,6 +12,7 @@ const GENGAR_ASCII = `
 ██║   ██║██╔══╝  ██║╚██╗██║██║   ██║██╔══██║██╔══██╗
 ╚██████╔╝███████╗██║ ╚████║╚██████╔╝██║  ██║██║  ██║
  ╚═════╝ ╚══════╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝`.trim();
+
 
 // ── Timezone abbreviation helper ─────────────────────────────────────────────
 
@@ -94,12 +98,15 @@ function BankrollBar({ balance, dailyPnl, dailyGoal }: { balance: number; dailyP
 interface Props {
   heartbeat: Heartbeat | null;
   wsStatus: WsStatus;
+  realBalance?: number;
+  xpState?: { level: number; totalXP: number; title: string };
 }
 
-export function AsciiHeader({ heartbeat, wsStatus }: Props) {
+export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props) {
   const hb = heartbeat;
   const mode = hb?.mode ?? '--';
-  const balance = hb?.balance ?? 0;
+  // CLOB heartbeat balance is authoritative; Data API value is a fallback only
+  const balance = (hb?.balance && hb.balance > 0) ? hb.balance : (realBalance ?? 0);
   const pnl = hb?.pnl_session ?? 0;
   const isLive = mode === 'LIVE';
 
@@ -111,10 +118,29 @@ export function AsciiHeader({ heartbeat, wsStatus }: Props) {
   return (
     <header className="shrink-0 border-b border-terminal-border bg-terminal-bg">
       {/* ASCII art row */}
-      <div className="flex items-start gap-6 px-4 pt-2 pb-1">
-        <pre className="ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
-          {GENGAR_ASCII}
-        </pre>
+      <div className="flex items-start gap-3 px-4 pt-2 pb-1">
+        {/* Left: ASCII + GENGAR OS title */}
+        <div className="flex flex-col gap-0.5">
+          <pre className="ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
+            {GENGAR_ASCII}
+          </pre>
+          <div className="flex items-center gap-2 pl-0.5">
+            <span
+              className="font-mono font-black tracking-[0.25em] text-matrix glow-text"
+              style={{ fontSize: '9px', textShadow: '0 0 8px #00FF41, 0 0 16px #00FF4155' }}
+            >
+              GENGAR OS
+            </span>
+            <span className="text-3xs font-mono text-terminal-muted tracking-widest">v2.1 // POLYMARKET ENGINE</span>
+          </div>
+        </div>
+
+        {/* Mini rain columns between ASCII and controls */}
+        <div className="flex items-end self-stretch pb-1 gap-1 opacity-70">
+          <MiniRain cols={5} rows={7} />
+        </div>
+
+        {/* Right: clock + badges */}
         <div className="flex flex-col gap-1 mt-1 ml-auto text-right shrink-0">
           <DualClock />
           <span className={`text-2xs font-mono px-2 py-0.5 border font-bold tracking-widest ${isLive ? 'badge-live' : 'badge-sim'}`}>
@@ -126,18 +152,29 @@ export function AsciiHeader({ heartbeat, wsStatus }: Props) {
         </div>
       </div>
 
-      {/* Stats bar — no emojis */}
-      <div className="flex items-center gap-6 px-4 py-1.5 border-t border-terminal-border">
+      {/* Stats bar */}
+      <div className="flex items-center gap-4 px-4 py-1.5 border-t border-terminal-border">
         <StatPill label="BALANCE" value={`$${balance.toFixed(2)}`} colorClass="text-matrix glow-text-dim" />
         <StatPill
-          label="SESSION P&L"
+          label="P&L"
           value={`${pnl >= 0 ? '[+]' : '[-]'}$${Math.abs(pnl).toFixed(2)}`}
           colorClass={pnl >= 0 ? 'text-matrix glow-text-dim' : 'text-red-accent glow-red'}
         />
         <StatPill label="WINS" value={`[+] ${hb?.wins ?? 0}`} colorClass="text-matrix" />
-        <StatPill label="LOSSES" value={`[-] ${hb?.losses ?? 0}`} colorClass="text-red-accent" />
+        <StatPill label="LOSSES" value={`[-] ${hb?.losses ?? 0}`} colorClass="text-matrix/50" />
         <StatPill label="STREAK" value={`x${hb?.kill_streak ?? 0}`} colorClass="text-matrix-hi" />
         <StatPill label="OPEN" value={`[>] ${hb?.open_count ?? 0}`} colorClass="text-matrix-mid" />
+        {/* LVL + rank — same row as balance */}
+        {xpState && (
+          <div className="flex items-center gap-1.5 border border-matrix/30 px-2 py-0.5 bg-matrix/5">
+            <span className="text-2xs font-mono text-terminal-muted">LVL</span>
+            <span className="text-sm font-mono font-bold text-matrix" style={{ textShadow: '0 0 6px #00FF41' }}>
+              {xpState.level}
+            </span>
+            <span className="text-2xs font-mono text-matrix-mid tracking-widest">{xpState.title.toUpperCase()}</span>
+            <span className="text-3xs font-mono text-terminal-muted ml-1">{xpState.totalXP.toLocaleString()} XP</span>
+          </div>
+        )}
         <div className="ml-auto">
           <BankrollBar
             balance={balance}

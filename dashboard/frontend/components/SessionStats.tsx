@@ -1,15 +1,16 @@
 'use client';
 import { motion } from 'framer-motion';
 import type { Heartbeat, ExecutionLog } from '@/hooks/useGengarWS';
+import type { JournalEntry } from '@/hooks/useJournalStats';
 
 // ── Market type classification ────────────────────────────────────────────────
 
 type MarketType = 'sports' | 'crypto' | 'politics' | 'other';
 
 const MARKET_KEYWORDS: Record<MarketType, string[]> = {
-  sports:   ['nfl', 'nba', 'mlb', 'nhl', 'soccer', 'fifa', 'super bowl', 'playoff', 'championship', 'match', 'game', 'team', 'player'],
-  crypto:   ['btc', 'eth', 'bitcoin', 'ethereum', 'crypto', 'solana', 'price', 'usd', 'usdc', 'token'],
-  politics: ['trump', 'biden', 'election', 'president', 'congress', 'senate', 'vote', 'poll', 'political', 'democrat', 'republican'],
+  sports:   ['nfl', 'nba', 'mlb', 'nhl', 'soccer', 'fifa', 'super bowl', 'playoff', 'championship', 'match', 'game', 'team', 'player', 'league', 'cup', 'score', 'goal', 'basketball', 'football', 'baseball'],
+  crypto:   ['btc', 'eth', 'bitcoin', 'ethereum', 'crypto', 'solana', 'price', 'usd', 'usdc', 'token', 'xrp', 'bnb', 'above', 'below'],
+  politics: ['trump', 'biden', 'election', 'president', 'congress', 'senate', 'vote', 'poll', 'political', 'democrat', 'republican', 'iran', 'war', 'forces'],
   other:    [],
 };
 
@@ -28,7 +29,32 @@ interface MarketStats {
   pnl: number;
 }
 
-function deriveMarketStats(logs: ExecutionLog[]): Record<MarketType, MarketStats> {
+function deriveMarketStatsFromTrades(trades: JournalEntry[]): Record<MarketType, MarketStats> {
+  const base: Record<MarketType, MarketStats> = {
+    sports:   { wins: 0, losses: 0, pnl: 0 },
+    crypto:   { wins: 0, losses: 0, pnl: 0 },
+    politics: { wins: 0, losses: 0, pnl: 0 },
+    other:    { wins: 0, losses: 0, pnl: 0 },
+  };
+
+  for (const t of trades) {
+    // Use pre-classified market_type from journal, fallback to classify from title
+    const raw = (t.market_type ?? '').toLowerCase();
+    const mt: MarketType =
+      raw === 'sports'   ? 'sports' :
+      raw === 'crypto'   ? 'crypto' :
+      raw === 'crypto_5m' ? 'crypto' :
+      raw === 'politics' ? 'politics' :
+      classifyMarket(t.title || t.leader || '');
+    const s = base[mt];
+    if (t.won) s.wins++; else s.losses++;
+    s.pnl += t.pnl;
+  }
+
+  return base;
+}
+
+function deriveMarketStatsFromLogs(logs: ExecutionLog[]): Record<MarketType, MarketStats> {
   const base: Record<MarketType, MarketStats> = {
     sports:   { wins: 0, losses: 0, pnl: 0 },
     crypto:   { wins: 0, losses: 0, pnl: 0 },
@@ -37,6 +63,7 @@ function deriveMarketStats(logs: ExecutionLog[]): Record<MarketType, MarketStats
   };
 
   for (const log of logs) {
+    if (!log.action_type?.match(/WIN|LOSS/)) continue;
     const mt = classifyMarket(log.market_name);
     const s = base[mt];
     if (log.action_type?.includes('WIN')) s.wins++;
@@ -100,27 +127,46 @@ function MarketRow({ type, stats }: { type: MarketType; stats: MarketStats }) {
 interface Props {
   heartbeat: Heartbeat | null;
   logs: ExecutionLog[];
+  trades?: JournalEntry[];
 }
 
-export function SessionStats({ heartbeat, logs }: Props) {
+export function SessionStats({ heartbeat, logs, trades = [] }: Props) {
   const hb = heartbeat;
-  const marketStats = deriveMarketStats(logs);
 
-  const wins = hb?.wins ?? 0;
-  const losses = hb?.losses ?? 0;
+  // Use journal trades for market breakdown if available, fallback to logs
+  const marketStats = trades.length > 0
+    ? deriveMarketStatsFromTrades(trades)
+    : deriveMarketStatsFromLogs(logs);
+
+  // Session totals: use journal for all-time, heartbeat for live session delta
+  const journalWins   = trades.filter(t => t.won).length;
+  const journalLosses = trades.filter(t => !t.won).length;
+  const liveWins   = hb?.wins ?? 0;
+  const liveLosses = hb?.losses ?? 0;
+  // Show journal totals + live session additions
+  const wins   = journalWins + liveWins;
+  const losses = journalLosses + liveLosses;
   const total = wins + losses;
   const wr = total > 0 ? ((wins / total) * 100).toFixed(1) : '--';
-  const sessionPnl = hb?.pnl_session ?? 0;
+
+  // Session P&L = today's journal trades + live heartbeat delta
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayTs = todayStart.getTime() / 1000;
+  const todayTrades = trades.filter(t => t.ts >= todayTs);
+  const todayPnl = todayTrades.reduce((s, t) => s + t.pnl, 0);
+  const sessionPnl = todayPnl + (hb?.pnl_session ?? 0);
+
   const bestTradeObj = hb?.best_trade;
   const bestTrade =
     typeof bestTradeObj === 'number'
       ? bestTradeObj
-      : (bestTradeObj?.pnl ?? 0);
+      : (bestTradeObj?.pnl ?? (trades.length > 0 ? Math.max(...trades.map(t => t.pnl)) : 0));
   const bestTradeTitle =
     typeof bestTradeObj === 'object' && bestTradeObj !== null
       ? bestTradeObj.title
-      : '';
-  const killsToday = hb?.kills_today ?? 0;
+      : (trades.find(t => t.pnl === bestTrade)?.title ?? '');
+
+  const killsToday = journalWins + (hb?.kills_today ?? 0);
 
   return (
     <div className="flex flex-col terminal-border bg-terminal-bg">
@@ -128,6 +174,9 @@ export function SessionStats({ heartbeat, logs }: Props) {
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-xs font-mono text-gold-accent">★</span>
         <span className="text-2xs font-mono text-matrix tracking-widest uppercase">SESSION STATS</span>
+        {trades.length > 0 && (
+          <span className="ml-auto text-3xs font-mono text-terminal-muted">{trades.length} journal trades</span>
+        )}
       </div>
 
       <div className="p-2">

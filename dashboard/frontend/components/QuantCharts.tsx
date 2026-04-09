@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useEffect, useMemo } from 'react';
+import { useRef, useEffect, useMemo, useState } from 'react';
 import type { Heartbeat } from '@/hooks/useGengarWS';
 import type { JournalEntry, BalancePoint } from '@/hooks/useJournalStats';
 
@@ -67,11 +67,14 @@ function ChartSkeleton({ label }: { label: string }) {
 
 // ── Chart header row ──────────────────────────────────────────────────────────
 
-function ChartHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+function ChartHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-3 py-1.5 border-b border-terminal-border shrink-0">
       <span className="text-2xs font-mono text-matrix tracking-widest uppercase">{title}</span>
-      {subtitle && <span className="text-3xs font-mono text-terminal-muted">{subtitle}</span>}
+      <div className="flex items-center gap-2">
+        {action}
+        {subtitle && <span className="text-3xs font-mono text-terminal-muted">{subtitle}</span>}
+      </div>
     </div>
   );
 }
@@ -351,7 +354,7 @@ export function PnlDistribution({ trades }: PnlDistributionProps) {
       const y = PAD.top + cH - h;
       const binMid = minP + (i + 0.5) * binW;
       const isWin = binMid > 0;
-      ctx.fillStyle = isWin ? 'rgba(0,255,65,0.6)' : 'rgba(255,0,64,0.6)';
+      ctx.fillStyle = isWin ? '#00FF41' : '#004411';
       ctx.fillRect(x + 0.5, y, barW - 1, h);
     });
 
@@ -453,10 +456,14 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Append live balance point
+    // Show full history — all trades
     const pts: BalancePoint[] = [...balanceHistory];
-    if (liveBalance !== null && pts.length > 0) {
-      pts.push({ ts: Date.now() / 1000, balance: liveBalance });
+    if (liveBalance !== null) {
+      // Append current live balance as final point
+      const last = pts[pts.length - 1];
+      if (!last || Math.abs(last.balance - liveBalance) > 0.01) {
+        pts.push({ ts: Date.now() / 1000, balance: liveBalance });
+      }
     }
 
     if (pts.length < 2) {
@@ -516,8 +523,8 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.closePath();
     ctx.clip();
     const gradRed = ctx.createLinearGradient(0, clampedZeroY, 0, PAD.top + cH);
-    gradRed.addColorStop(0, 'rgba(255,0,64,0.02)');
-    gradRed.addColorStop(1, 'rgba(255,0,64,0.25)');
+    gradRed.addColorStop(0, 'rgba(0,100,30,0.15)');
+    gradRed.addColorStop(1, 'rgba(0,50,15,0.02)');
     ctx.fillStyle = gradRed;
     ctx.fillRect(PAD.left, clampedZeroY, cW, PAD.top + cH - clampedZeroY);
     ctx.restore();
@@ -543,9 +550,9 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
           const x1 = toX(ddStart);
           const x2 = toX(i);
           const grad = ctx.createLinearGradient(x1, 0, x2, 0);
-          grad.addColorStop(0, 'rgba(255,0,64,0.0)');
-          grad.addColorStop(0.5, 'rgba(255,0,64,0.08)');
-          grad.addColorStop(1, 'rgba(255,0,64,0.0)');
+          grad.addColorStop(0, 'rgba(0,100,30,0.0)');
+          grad.addColorStop(0.5, 'rgba(0,100,30,0.08)');
+          grad.addColorStop(1, 'rgba(0,100,30,0.0)');
           ctx.fillStyle = grad;
           ctx.fillRect(x1, PAD.top, x2 - x1, cH);
           ddStart = -1;
@@ -556,18 +563,43 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
       }
     });
 
-    // Main portfolio line
+    // Main portfolio line — smooth bezier (organic finance curve)
     ctx.beginPath();
     ctx.strokeStyle = C.green;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.8;
     ctx.shadowColor = C.green;
-    ctx.shadowBlur = 4;
-    pts.forEach((p, i) => {
-      const x = toX(i); const y = toY(p.balance);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    });
+    ctx.shadowBlur = 6;
+    if (pts.length === 2) {
+      ctx.moveTo(toX(0), toY(pts[0].balance));
+      ctx.lineTo(toX(1), toY(pts[1].balance));
+    } else {
+      ctx.moveTo(toX(0), toY(pts[0].balance));
+      for (let i = 1; i < pts.length; i++) {
+        const x0 = toX(i - 1), y0 = toY(pts[i - 1].balance);
+        const x1 = toX(i),     y1 = toY(pts[i].balance);
+        const cpX = (x0 + x1) / 2;
+        ctx.bezierCurveTo(cpX, y0, cpX, y1, x1, y1);
+      }
+    }
     ctx.stroke();
     ctx.shadowBlur = 0;
+
+    // Mini volume bars at bottom (trade activity per bucket)
+    const BUCKETS = 20;
+    const bucketSize = Math.ceil(pts.length / BUCKETS);
+    const tradeTimes = new Set(trades.map(t => t.ts));
+    const barH = 10;
+    for (let b = 0; b < BUCKETS; b++) {
+      const start = b * bucketSize;
+      const end = Math.min(start + bucketSize, pts.length);
+      const count = pts.slice(start, end).filter(p => tradeTimes.has(p.ts)).length;
+      if (count === 0) continue;
+      const x = toX(start);
+      const bW = toX(end - 1) - x;
+      const bH = Math.min(barH, count * 3);
+      ctx.fillStyle = 'rgba(0,255,65,0.18)';
+      ctx.fillRect(x, PAD.top + cH - bH + 2, Math.max(1, bW), bH);
+    }
 
     // Trade dots
     const tradeMap = new Map<number, JournalEntry>();
@@ -580,7 +612,7 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
       const y = toY(p.balance);
       ctx.beginPath();
       ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = trade.won ? C.green : C.red;
+      ctx.fillStyle = '#00FF41';
       ctx.fill();
       ctx.strokeStyle = C.bg;
       ctx.lineWidth = 0.5;
@@ -596,7 +628,7 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
       ctx.fillText(`$${val.toFixed(1)}`, W - PAD.right + 4, PAD.top + (k / 4) * cH + 3);
     }
 
-    // X-axis labels
+    // X-axis labels (date range)
     ctx.textAlign = 'center';
     [0, Math.floor(pts.length / 2), pts.length - 1].forEach(i => {
       if (i < pts.length) {
@@ -605,6 +637,17 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
         ctx.fillText(label, toX(i), H - 6);
       }
     });
+    // Range label
+    if (pts.length >= 2) {
+      const d0 = new Date(pts[0].ts * 1000);
+      const d1 = new Date(pts[pts.length - 1].ts * 1000);
+      const days = Math.round((d1.getTime() - d0.getTime()) / 86400000);
+      if (days > 0) {
+        ctx.fillStyle = C.textDim;
+        ctx.textAlign = 'left';
+        ctx.fillText(`${days}d`, PAD.left + 2, PAD.top + 10);
+      }
+    }
 
     // Current balance label
     const last = pts[pts.length - 1];
@@ -621,15 +664,14 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
   }, [balanceHistory, trades, liveBalance]);
 
   const current = liveBalance ?? (balanceHistory.length > 0 ? balanceHistory[balanceHistory.length - 1].balance : null);
-  const pnl = current !== null && balanceHistory.length > 0
-    ? current - balanceHistory[0].balance
-    : null;
+  const first = balanceHistory.length > 0 ? balanceHistory[0].balance : null;
+  const pnl = current !== null && first !== null ? current - first : null;
 
   return (
     <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
       <ChartHeader
         title="PORTFOLIO CURVE"
-        subtitle={pnl !== null ? `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} all-time` : undefined}
+        subtitle={pnl !== null ? `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} today` : undefined}
       />
       <div ref={containerRef} className="flex-1 relative">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />

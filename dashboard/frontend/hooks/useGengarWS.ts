@@ -85,6 +85,8 @@ export function useGengarWS(): GengarState {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connect = useCallback(() => {
+    // Engine WS broadcaster runs on port 8000/ws/stream
+    // Fallback to dashboard server on 8080/ws
     const url =
       process.env.NEXT_PUBLIC_GENGAR_WS_URL || 'ws://localhost:8000/ws/stream';
 
@@ -219,12 +221,185 @@ export function useGengarWS(): GengarState {
             }
             break;
           }
+
+          // ── Bot server native format: {type, data, state} ──────────────────
+          case 'INIT':
+          case 'TICK':
+          case 'TRADE_OPENED':
+          case 'TRADE_CLOSED':
+          case 'ALERT':
+          case 'PRICE_UPDATE':
+          case 'BLOCK_UPDATE':
+          case 'KILL_SWITCH': {
+            const s = msg.state as Record<string, unknown> | undefined;
+            const d = msg.data as Record<string, unknown> | undefined;
+
+            // Update heartbeat from state snapshot
+            if (s) {
+              const openPositions = s.open_positions as unknown[] ?? [];
+              setHeartbeat(prev => ({
+                ...(prev ?? DEFAULT_HEARTBEAT),
+                balance:     (s.bankroll_current as number) ?? prev?.balance ?? 0,
+                daily_pnl:   (s.pnl_today       as number) ?? prev?.daily_pnl ?? 0,
+                wins:        (s.wins             as number) ?? prev?.wins ?? 0,
+                losses:      (s.losses           as number) ?? prev?.losses ?? 0,
+                open_count:  openPositions.length,
+                mode:        (s.mode             as string) ?? prev?.mode ?? '--',
+                kill_streak: (s.wins             as number) ?? prev?.kill_streak ?? 0,
+                kills_today: (s.wins             as number) ?? prev?.kills_today ?? 0,
+                daily_goal:  prev?.daily_goal ?? 5,
+                pnl_session: (s.pnl_today        as number) ?? prev?.pnl_session ?? 0,
+                best_trade:  prev?.best_trade ?? { title: '', pnl: 0 },
+                ts:          Date.now() / 1000,
+              }));
+
+              // Update positions from array
+              const posArr = s.open_positions as Array<Record<string, unknown>>;
+              if (Array.isArray(posArr) && posArr.length >= 0) {
+                const normalized: Record<string, Position> = {};
+                for (const p of posArr) {
+                  const tid = (p.token_id as string) ?? '';
+                  normalized[tid] = {
+                    token_id: tid,
+                    title:    (p.asset as string) || tid,
+                    leader:   (p.strategy as string) ?? undefined,
+                    size_usdc:    (p.size_usdc    as number) ?? 0,
+                    entry_price:  (p.entry_price  as number) ?? 0,
+                    ts:           (p.open_ts      as number) ?? Date.now() / 1000,
+                  };
+                }
+                setPositions(normalized);
+              }
+            }
+
+            // Add execution log entry
+            if (msg.type === 'TRADE_OPENED') {
+              const entry: ExecutionLog = {
+                id: ++logIdCounter,
+                action_type: 'COPY',
+                pnl_usdc:    undefined,
+                market_name: (d?.asset as string) ?? '',
+                severity:    'info',
+                message:     `${d?.strategy ?? '?'} ${d?.direction ?? '?'} $${d?.size_usdc ?? 0} @ ${d?.entry_price ?? 0}`,
+                timestamp:   new Date().toISOString(),
+              };
+              setExecLogs(prev => [...prev.slice(-(MAX_LOGS - 1)), entry]);
+            } else if (msg.type === 'TRADE_CLOSED') {
+              const pnl = (d?.pnl_usdc as number) ?? 0;
+              const entry: ExecutionLog = {
+                id: ++logIdCounter,
+                action_type: pnl >= 0 ? 'WIN' : 'LOSS',
+                pnl_usdc:    pnl,
+                market_name: (d?.asset as string) ?? '',
+                severity:    pnl >= 0 ? 'success' : 'error',
+                message:     `${d?.strategy ?? '?'} closed ${d?.direction ?? '?'} | entry ${d?.entry_price ?? 0} → exit ${d?.exit_price ?? 0}`,
+                timestamp:   new Date().toISOString(),
+              };
+              setExecLogs(prev => [...prev.slice(-(MAX_LOGS - 1)), entry]);
+              // Update heartbeat stats immediately on trade close
+              setHeartbeat(prev => {
+                const base = prev ?? DEFAULT_HEARTBEAT;
+                const newWins   = pnl >= 0 ? base.wins + 1   : base.wins;
+                const newLosses = pnl < 0  ? base.losses + 1 : base.losses;
+                const newStreak = pnl >= 0 ? base.kill_streak + 1 : 0;
+                const newKills  = pnl >= 0 ? base.kills_today + 1 : base.kills_today;
+                const newPnl    = base.pnl_session + pnl;
+                const bestTrade = pnl > (base.best_trade?.pnl ?? 0)
+                  ? { title: (d?.asset as string) ?? '', pnl }
+                  : base.best_trade;
+                return {
+                  ...base,
+                  wins: newWins,
+                  losses: newLosses,
+                  kill_streak: newStreak,
+                  kills_today: newKills,
+                  pnl_session: newPnl,
+                  best_trade: bestTrade,
+                };
+              });
+            } else if (msg.type === 'ALERT') {
+              const entry: ExecutionLog = {
+                id: ++logIdCounter,
+                action_type: 'ALERT',
+                pnl_usdc:    undefined,
+                market_name: undefined,
+                severity:    (d?.level as string) ?? 'info',
+                message:     (d?.message as string) ?? '',
+                timestamp:   new Date().toISOString(),
+              };
+              setExecLogs(prev => [...prev.slice(-(MAX_LOGS - 1)), entry]);
+            }
+            break;
+          }
         }
       } catch {
         // silently ignore parse errors
       }
     };
   }, []);
+
+  // ── REST polling fallback when WS is disconnected ────────────────────────────
+  const wsStatusRef = useRef<WsStatus>('connecting');
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const applyState = useCallback((s: Record<string, unknown>) => {
+    const posArr = s.open_positions as Array<Record<string, unknown>> ?? [];
+    setHeartbeat(prev => ({
+      ...(prev ?? DEFAULT_HEARTBEAT),
+      balance:     (s.bankroll_current as number) ?? prev?.balance ?? 0,
+      pnl_session: (s.pnl_today        as number) ?? prev?.pnl_session ?? 0,
+      daily_pnl:   (s.pnl_today        as number) ?? prev?.daily_pnl ?? 0,
+      wins:        (s.wins             as number) ?? prev?.wins ?? 0,
+      losses:      (s.losses           as number) ?? prev?.losses ?? 0,
+      open_count:  posArr.length,
+      mode:        (s.mode             as string) ?? prev?.mode ?? '--',
+      kill_streak: prev?.kill_streak ?? 0,
+      kills_today: prev?.kills_today ?? 0,
+      daily_goal:  prev?.daily_goal ?? 5,
+      best_trade:  prev?.best_trade ?? { title: '', pnl: 0 },
+      ts:          Date.now() / 1000,
+    }));
+    if (Array.isArray(posArr)) {
+      const normalized: Record<string, Position> = {};
+      for (const p of posArr) {
+        const tid = (p.token_id as string) ?? '';
+        if (!tid) continue;
+        normalized[tid] = {
+          token_id:    tid,
+          title:       (p.asset as string) || (p.title as string) || tid,
+          leader:      (p.strategy as string) ?? undefined,
+          size_usdc:   (p.size_usdc   as number) ?? 0,
+          entry_price: (p.entry_price as number) ?? 0,
+          ts:          (p.open_ts     as number) ?? Date.now() / 1000,
+        };
+      }
+      setPositions(normalized);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Poll REST every 5s when WS is not connected
+    pollTimerRef.current = setInterval(async () => {
+      if (wsStatusRef.current === 'connected') return;
+      try {
+        const r = await fetch('/bot/api/state');
+        if (!r.ok) return;
+        const data = await r.json() as Record<string, unknown>;
+        applyState(data);
+        // Mark as connected via polling so badge shows correctly
+        if (wsStatusRef.current === 'disconnected') {
+          setWsStatus('connected');
+          wsStatusRef.current = 'connected';
+        }
+      } catch { /* bot offline */ }
+    }, 5000);
+    return () => { if (pollTimerRef.current) clearInterval(pollTimerRef.current); };
+  }, [applyState]);
+
+  // Track wsStatus in ref so polling interval can read it without stale closure
+  useEffect(() => {
+    wsStatusRef.current = wsStatus;
+  }, [wsStatus]);
 
   useEffect(() => {
     connect();

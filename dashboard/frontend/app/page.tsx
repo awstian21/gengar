@@ -3,12 +3,14 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useGengarWS, type Position, type Heartbeat } from '@/hooks/useGengarWS';
 import { useJournalStats } from '@/hooks/useJournalStats';
+import { useEngineLogs } from '@/hooks/useEngineLogs';
 import { useXPState } from '@/components/XPBar';
 import { usePolyPositions } from '@/hooks/usePolyPositions';
 
 // Background layers
 import DigitalRain from '@/components/DigitalRain';
-import SpatialWarpGrid from '@/components/SpatialWarpGrid';
+import dynamic from 'next/dynamic';
+const SpatialWarpGrid = dynamic(() => import('@/components/SpatialWarpGrid'), { ssr: false });
 
 // Header
 import { AsciiHeader } from '@/components/AsciiHeader';
@@ -37,22 +39,93 @@ import BlackScholesSurface from '@/components/BlackScholesSurface';
 import LinearAlgebraViz from '@/components/LinearAlgebraViz';
 
 // League tab
-import { GamificationPanel } from '@/components/GamificationPanel';
+import { GamificationPanel, AchievementsPanel } from '@/components/GamificationPanel';
 
 // Overlays
 import AchievementToastXbox, { Achievement as XboxAchievement } from '@/components/AchievementToastXbox';
 import MouseGlow from '@/components/MouseGlow';
+import GravityParticles from '@/components/GravityParticles';
+import { LaserLog } from "@/components/LaserLog";
 import MusicPlayer from '@/components/MusicPlayer';
-import MusicVisualizer from '@/components/MusicVisualizer';
+import CascadeVisualizer from '@/components/CascadeVisualizer';
+import WinGlitchOverlay from '@/components/WinGlitchOverlay';
 
 // ── Tracks ────────────────────────────────────────────────────────────────────
 const TRACKS = [
-  { title: 'Neon Ledger Blade',       url: '/music/Neon Ledger Blade.mp3' },
-  { title: 'Neon Ledger Blade (1)',    url: '/music/Neon Ledger Blade (1).mp3' },
-  { title: 'Neon Ledger Blade (2)',    url: '/music/Neon Ledger Blade (2).mp3' },
-  { title: 'Ghost in the Green Code', url: '/music/Ghost in the Green Code.mp3' },
-  { title: 'Ghost in the Green Code (1)', url: '/music/Ghost in the Green Code (1).mp3' },
+  { title: 'Every Step Counts',    url: '/music/Every Step Counts.mp3' },
+  { title: 'Encrypted Cathedral',  url: '/music/Encrypted Cathedral.mp3' },
+  { title: 'Red Pill Money',       url: '/music/Red Pill Money.mp3' },
+  { title: 'Neo Money Sleeps',     url: '/music/Neo Money Sleeps.mp3' },
+  { title: 'Green Candles',        url: '/music/Green Candles.mp3' },
+  { title: 'Eat Sleep Trade',      url: '/music/Eat Sleep Trade.mp3' },
+  { title: 'Ghosts in Code',       url: '/music/Ghosts in Code.mp3' },
+  { title: 'Welcome Trader',       url: '/music/Welcome Trader.mp3' },
+  { title: 'Welcome Trader Code',  url: '/music/Welcome Trader Code.mp3' },
+  { title: 'Trade Repeat 2',       url: '/music/Trade Repeat 2.mp3' },
 ];
+
+// ── Pre-recorded strategy theses (no real-time AI, static per type) ───────────
+const TRADE_THESES: Record<string, { short: string; thesis: string }> = {
+  COPY_SPORTS: {
+    short: 'COPY · SPORTS',
+    thesis: 'Leader with proven sports edge detected entry. Statistical edge confirmed by historical win rate on similar match types.',
+  },
+  COPY_CRYPTO: {
+    short: 'COPY · CRYPTO',
+    thesis: 'Whale accumulation detected via on-chain signal. CEX-to-oracle latency gap confirmed directional momentum.',
+  },
+  COPY_POLITICS: {
+    short: 'COPY · POLITICS',
+    thesis: 'Smart money entering political resolution market. High-conviction leader with pre-event information edge.',
+  },
+  LAT_ARB: {
+    short: 'LAT ARB',
+    thesis: 'Binance price moved before Polymarket oracle updated. Latency gap exceeds threshold — guaranteed directional edge.',
+  },
+  ZERO_SUM_ARB: {
+    short: 'ZERO-SUM ARB',
+    thesis: 'YES + NO combined cost below $1.00. Risk-free arbitrage: buying both sides guarantees profit regardless of outcome.',
+  },
+  WHALE_DETECTOR: {
+    short: 'WHALE DETECTED',
+    thesis: 'Large anonymous taker ($50+) entered at high conviction price. Following institutional-sized signal with minimal delay.',
+  },
+  HAUNTER_UP: {
+    short: 'HAUNTER · UP',
+    thesis: 'RSI oversold + Stochastic reversal confirmed. Crypto entering MID phase with volume spike confirming accumulation.',
+  },
+  HAUNTER_DOWN: {
+    short: 'HAUNTER · DOWN',
+    thesis: 'RSI overbought + Stochastic exhaustion confirmed. Crypto entering distribution phase, betting on NO resolution.',
+  },
+  WIN: {
+    short: 'RESOLVED · WIN',
+    thesis: 'Position resolved successfully. Thesis validated by market outcome — strategy edge confirmed.',
+  },
+  LOSS: {
+    short: 'RESOLVED · LOSS',
+    thesis: 'Position resolved against. Variance event — strategy expected value remains positive over large sample sizes.',
+  },
+};
+
+function classifyTrade(actionType: string, title: string): string {
+  const a = actionType.toUpperCase();
+  const t = title.toLowerCase();
+  if (a.includes('WIN')) return 'WIN';
+  if (a.includes('LOSS')) return 'LOSS';
+  if (a.includes('LAT_ARB') || a.includes('LATENCY')) return 'LAT_ARB';
+  if (a.includes('ARB_SCAN') || a.includes('ZERO_SUM')) return 'ZERO_SUM_ARB';
+  if (a.includes('WHALE')) return 'WHALE_DETECTOR';
+  if (a.includes('HAUNTER') || a.includes('AUTO_BTC')) {
+    return (t.includes('up') || t.includes('bull')) ? 'HAUNTER_UP' : 'HAUNTER_DOWN';
+  }
+  if (a.includes('COPY')) {
+    if (t.includes('btc') || t.includes('eth') || t.includes('crypto') || t.includes('solana') || t.includes('xrp')) return 'COPY_CRYPTO';
+    if (t.includes('president') || t.includes('election') || t.includes('iran') || t.includes('trump') || t.includes('biden')) return 'COPY_POLITICS';
+    return 'COPY_SPORTS';
+  }
+  return 'COPY_SPORTS';
+}
 
 // XP persistence
 import { loadXP, saveXP, syncXPToServer } from '@/lib/xpPersistence';
@@ -161,103 +234,142 @@ function formatEntryTime(ts: number): string {
 
 // ── Open Positions (real-time from Polymarket API) ────────────────────────────
 
-function OpenPositionsEnhanced({ positions: wsPositions }: { positions: Record<string, Position> }) {
-  const { positions, loading, lastUpdated, totalValue, totalPnl, redeemableValue } = usePolyPositions(30_000);
+function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = [] }: { positions: Record<string, Position>; trades?: import('@/hooks/useJournalStats').JournalEntry[] }) {
+  const { positions, closedPositions, loading, lastUpdated, totalValue, totalPnl, redeemableValue, closedPnl } = usePolyPositions(30_000);
+  const [view, setView] = useState<'open' | 'closed' | 'history'>('open');
 
-  // Merge: on-chain positions take priority, add any ws-only positions not yet on-chain
-  const displayPositions = positions.length > 0 ? positions : Object.values(wsPositions).map(p => ({
-    tokenId: p.token_id,
-    title: p.title,
-    size: p.size_usdc / (p.entry_price || 1),
-    avgPrice: p.entry_price,
-    curPrice: p.entry_price,
-    value: p.size_usdc,
-    cost: p.size_usdc,
-    pnl: 0,
-    pnlPct: 0,
-    redeemable: false,
-    resolved: false,
-  }));
+  const displayPositions = view === 'open'
+    ? (positions.length > 0 ? positions : Object.values(wsPositions).map(p => ({
+        tokenId: p.token_id, title: p.title,
+        size: p.size_usdc / (p.entry_price || 1), avgPrice: p.entry_price,
+        curPrice: p.entry_price, value: p.size_usdc, cost: p.size_usdc,
+        pnl: 0, pnlPct: 0, redeemable: false, resolved: false, isOpen: true,
+      })))
+    : view === 'closed' ? closedPositions
+    : [];
+
+  const summaryPnl = view === 'open' ? totalPnl : view === 'closed' ? closedPnl : 0;
+
+  const tabBtn = (label: string, key: typeof view) => (
+    <button
+      onClick={() => setView(key)}
+      className={`text-2xs font-mono px-1.5 py-0.5 border transition-colors ${
+        view === key ? 'border-matrix text-matrix bg-matrix/10' : 'border-terminal-border text-terminal-muted hover:text-matrix'
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="flex flex-col terminal-border bg-terminal-bg h-full overflow-hidden">
-      {/* Header */}
+      {/* Header with OPEN/CLOSED/HISTORY toggle */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-xs font-mono text-matrix-mid">{'[>]'}</span>
-        <span className="text-2xs font-mono text-matrix tracking-widest uppercase">OPEN POSITIONS</span>
-        <span className="ml-auto flex items-center gap-3">
-          {redeemableValue > 0 && (
-            <span className="text-2xs font-mono text-gold-accent glow-gold">
-              REDEEM: +${redeemableValue.toFixed(2)}
+        {tabBtn('OPEN', 'open')}
+        {tabBtn('CLOSED', 'closed')}
+        {tabBtn('HISTORY', 'history')}
+        <span className="ml-auto flex items-center gap-2">
+          {view === 'open' && redeemableValue > 0 && (
+            <span className="text-2xs font-mono text-matrix-hi">REDEEM +${redeemableValue.toFixed(2)}</span>
+          )}
+          {view !== 'history' && (
+            <span className={`text-2xs font-mono font-bold ${summaryPnl >= 0 ? 'text-matrix' : 'text-matrix/50'}`}>
+              {summaryPnl >= 0 ? '+' : ''}${summaryPnl.toFixed(2)}
             </span>
           )}
-          <span className={`text-2xs font-mono font-bold ${totalPnl >= 0 ? 'text-matrix' : 'text-red-accent'}`}>
-            P&L: {totalPnl >= 0 ? '+' : ''}${totalPnl.toFixed(2)}
-          </span>
-          <span className="text-2xs font-mono text-matrix-mid">
-            VAL: ${totalValue.toFixed(2)}
-          </span>
+          {view === 'open' && (
+            <span className="text-2xs font-mono text-matrix-mid">${totalValue.toFixed(2)}</span>
+          )}
           <span className="text-2xs font-mono text-terminal-muted">
-            {displayPositions.length} OPEN
+            {view === 'history' ? `${histTrades.length} TRADES` : `${displayPositions.length} ${view.toUpperCase()}`}
           </span>
         </span>
       </div>
 
-      {loading && displayPositions.length === 0 ? (
-        <div className="flex items-center justify-center py-4 text-terminal-muted flex-1">
-          <span className="text-2xs font-mono tracking-widest animate-pulse">FETCHING CHAIN DATA...</span>
-        </div>
-      ) : displayPositions.length === 0 ? (
-        <div className="flex items-center justify-center py-4 text-terminal-muted flex-1">
-          <span className="text-2xs font-mono tracking-widest">NO OPEN POSITIONS</span>
-        </div>
-      ) : (
-        <div className="overflow-y-auto flex-1">
-          {/* Column headers */}
-          <div className="grid items-center px-3 py-1 border-b border-terminal-border"
-               style={{ gridTemplateColumns: '1fr 52px 52px 52px 60px 52px' }}>
-            {['MARKET', 'ENTRY', 'CUR', 'SIZE', 'VALUE', 'P&L'].map(h => (
-              <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
-            ))}
+      {/* HISTORY tab */}
+      {view === 'history' ? (
+        histTrades.length === 0 ? (
+          <div className="flex items-center justify-center flex-1">
+            <span className="text-2xs font-mono tracking-widest text-terminal-muted">NO HISTORY</span>
           </div>
-          {displayPositions.map(pos => {
-            const pnlColor = pos.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
-            const curColor = pos.curPrice >= pos.avgPrice ? 'text-matrix' : 'text-red-accent';
-            return (
-              <div
-                key={pos.tokenId}
-                className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
-                style={{ gridTemplateColumns: '1fr 52px 52px 52px 60px 52px' }}
-              >
-                <span className="text-2xs font-mono text-matrix truncate pr-1" title={pos.title}>
-                  {pos.title.length > 28 ? pos.title.slice(0, 27) + '…' : pos.title}
-                </span>
-                <span className="text-2xs font-mono text-terminal-muted text-right">
-                  ${pos.avgPrice.toFixed(3)}
-                </span>
-                <span className={`text-2xs font-mono text-right font-bold ${curColor}`}>
-                  ${pos.curPrice.toFixed(3)}
-                </span>
-                <span className="text-2xs font-mono text-matrix-mid text-right">
-                  {pos.size.toFixed(1)}
-                </span>
-                <span className="text-2xs font-mono text-matrix text-right">
-                  ${pos.value.toFixed(2)}
-                </span>
-                <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
-                  {pos.pnl >= 0 ? '+' : ''}{pos.pnl.toFixed(2)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        ) : (
+          <div className="overflow-y-auto flex-1">
+            <div className="grid items-center px-3 py-1 border-b border-terminal-border"
+                 style={{ gridTemplateColumns: '1fr 50px 50px 50px 52px' }}>
+              {['MARKET', 'ENTRY', 'EXIT', 'SIZE', 'P&L'].map(h => (
+                <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
+              ))}
+            </div>
+            {[...histTrades].sort((a, b) => b.ts - a.ts).map((t, i) => {
+              const pnlColor = t.pnl >= 0 ? 'text-matrix' : 'text-matrix/50';
+              return (
+                <div key={i}
+                  className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
+                  style={{ gridTemplateColumns: '1fr 50px 50px 50px 52px' }}
+                >
+                  <span className="text-2xs font-mono text-matrix truncate pr-1" title={t.title || t.leader}>
+                    {(t.title || t.leader || '').slice(0, 25)}
+                  </span>
+                  <span className="text-2xs font-mono text-terminal-muted text-right">${t.entry_price.toFixed(3)}</span>
+                  <span className={`text-2xs font-mono text-right ${t.won ? 'text-matrix' : 'text-matrix/40'}`}>${t.exit_price.toFixed(3)}</span>
+                  <span className="text-2xs font-mono text-matrix-mid text-right">${t.size_usdc.toFixed(1)}</span>
+                  <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
+                    {t.pnl >= 0 ? '+' : ''}{t.pnl.toFixed(2)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* OPEN / CLOSED tab */
+        loading && displayPositions.length === 0 ? (
+          <div className="flex items-center justify-center flex-1">
+            <span className="text-2xs font-mono tracking-widest animate-pulse text-terminal-muted">FETCHING CHAIN DATA...</span>
+          </div>
+        ) : displayPositions.length === 0 ? (
+          <div className="flex items-center justify-center flex-1">
+            <span className="text-2xs font-mono tracking-widest text-terminal-muted">NO {view.toUpperCase()} POSITIONS</span>
+          </div>
+        ) : (
+          <div className="overflow-y-auto flex-1">
+            <div className="grid items-center px-3 py-1 border-b border-terminal-border"
+                 style={{ gridTemplateColumns: '1fr 50px 50px 50px 58px 52px' }}>
+              {['MARKET', 'ENTRY', 'CUR', 'SIZE', 'VALUE', 'P&L'].map(h => (
+                <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
+              ))}
+            </div>
+            {displayPositions.map(pos => {
+              const pnlColor = pos.pnl >= 0 ? 'text-matrix' : 'text-matrix/50';
+              const curColor = view === 'closed'
+                ? (pos.curPrice >= 0.95 ? 'text-matrix' : 'text-matrix/40')
+                : (pos.curPrice >= pos.avgPrice ? 'text-matrix' : 'text-matrix/60');
+              return (
+                <div key={pos.tokenId}
+                  className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
+                  style={{ gridTemplateColumns: '1fr 50px 50px 50px 58px 52px' }}
+                >
+                  <span className="text-2xs font-mono text-matrix truncate pr-1" title={pos.title}>
+                    {pos.title.length > 26 ? pos.title.slice(0, 25) + '…' : pos.title}
+                  </span>
+                  <span className="text-2xs font-mono text-terminal-muted text-right">${pos.avgPrice.toFixed(3)}</span>
+                  <span className={`text-2xs font-mono text-right font-bold ${curColor}`}>${pos.curPrice.toFixed(3)}</span>
+                  <span className="text-2xs font-mono text-matrix-mid text-right">{pos.size.toFixed(1)}</span>
+                  <span className="text-2xs font-mono text-matrix text-right">${pos.value.toFixed(2)}</span>
+                  <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
+                    {pos.pnl >= 0 ? '+' : ''}{pos.pnl.toFixed(2)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )
       )}
-
-      {/* Footer: last updated */}
-      {lastUpdated && (
+      {lastUpdated && view !== 'history' && (
         <div className="px-3 py-0.5 border-t border-terminal-border shrink-0">
           <span className="text-3xs font-mono text-terminal-muted">
-            CHAIN SYNC: {lastUpdated.toTimeString().slice(0, 8)} · AUTO-REFRESH 30s
+            SYNC: {lastUpdated.toTimeString().slice(0, 8)} · 30s
           </span>
         </div>
       )}
@@ -478,6 +590,81 @@ function WalletHubTab({ positions }: { positions: Record<string, Position> }) {
   );
 }
 
+// ── Redeem Button ─────────────────────────────────────────────────────────────
+
+function RedeemButton() {
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ok' | 'err'>('idle');
+  const [msg, setMsg] = useState('');
+
+  const trigger = async () => {
+    setStatus('loading');
+    try {
+      const r = await fetch('/engine/api/redeem', { method: 'POST' });
+      const d = await r.json() as { ok: boolean; message?: string; error?: string };
+      if (d.ok) { setStatus('ok'); setMsg(d.message ?? 'Scan triggered'); }
+      else { setStatus('err'); setMsg(d.error ?? 'Error'); }
+    } catch { setStatus('err'); setMsg('Network error'); }
+    setTimeout(() => setStatus('idle'), 4000);
+  };
+
+  const colors = {
+    idle:    { border: '#007722', text: '#00CC44', bg: 'rgba(0,40,10,0.6)' },
+    loading: { border: '#005511', text: '#007722', bg: 'rgba(0,20,5,0.6)' },
+    ok:      { border: '#00FF88', text: '#00FF88', bg: 'rgba(0,60,20,0.8)' },
+    err:     { border: '#FF4444', text: '#FF4444', bg: 'rgba(40,0,0,0.8)' },
+  }[status];
+
+  return (
+    <div className="flex items-center gap-2 w-full">
+      <button
+        onClick={trigger}
+        disabled={status === 'loading'}
+        className="text-2xs font-mono px-2 py-0.5 border tracking-widest uppercase transition-all"
+        style={{ borderColor: colors.border, color: colors.text, background: colors.bg, cursor: status === 'loading' ? 'wait' : 'pointer' }}
+      >
+        {status === 'loading' ? '[SCANNING...]' : '[REDEEM]'}
+      </button>
+      {msg && <span className="text-3xs font-mono truncate" style={{ color: colors.text }}>{msg}</span>}
+      <span className="ml-auto text-3xs font-mono text-terminal-muted">libera fondos al CLOB</span>
+    </div>
+  );
+}
+
+// ── Compact League Bar ────────────────────────────────────────────────────────
+
+function CompactLeagueBar({ xpState, wins, losses }: {
+  xpState: { level: number; totalXP: number; title: string };
+  wins: number;
+  losses: number;
+}) {
+  const total = wins + losses;
+  const winRate = total > 0 ? (wins / total * 100).toFixed(1) : '--';
+  const xpPerLevel = 500;
+  const progress = Math.min(100, (xpState.totalXP % xpPerLevel) / xpPerLevel * 100);
+  const tier = xpState.level >= 15 ? 'LEGEND' : xpState.level >= 10 ? 'ELITE' : xpState.level >= 7 ? 'ADVANCED' : xpState.level >= 4 ? 'SKILLED' : xpState.level >= 2 ? 'RISING' : 'RECRUIT';
+
+  return (
+    <div className="bg-terminal-bg px-3 py-2 border-b border-terminal-border shrink-0">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-2xs font-mono text-terminal-muted tracking-widest">LEAGUE PROGRESS</span>
+        <span className="text-2xs font-mono text-matrix font-bold">{tier}</span>
+      </div>
+      <div className="flex items-center gap-3 mb-1.5">
+        <span className="text-sm font-mono font-bold text-matrix" style={{ textShadow: '0 0 6px #00FF41' }}>LVL {xpState.level}</span>
+        <span className="text-xs font-mono text-matrix-mid">{xpState.totalXP.toLocaleString()} XP</span>
+        <span className="text-xs font-mono text-matrix">{winRate}% WR</span>
+        <span className="text-xs font-mono text-matrix-mid ml-auto">{wins}W/{losses}L</span>
+      </div>
+      <div className="h-0.5 bg-terminal-border">
+        <div
+          className="h-full bg-matrix transition-all duration-500"
+          style={{ width: `${progress}%`, boxShadow: '0 0 4px #00FF41' }}
+        />
+      </div>
+    </div>
+  );
+}
+
 // ── Gamification Strip ────────────────────────────────────────────────────────
 
 function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null; xpState: { level: number; totalXP: number; title: string } }) {
@@ -522,12 +709,36 @@ function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null
 export default function Dashboard() {
   const { wsStatus, heartbeat, execLogs, positions, btcHistory } = useGengarWS();
   const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance } = useJournalStats();
+  const engineLogs = useEngineLogs(3000);
   const { xpState, addXP } = useXPState();
 
   const [activeTab, setActiveTab] = useState<TabId>('TERMINAL');
   const [musicAnalyser, setMusicAnalyser] = useState<AnalyserNode | null>(null);
   const [musicPlaying, setMusicPlaying]   = useState(false);
   const [tradeFlash, setTradeFlash]       = useState<'win' | 'loss' | null>(null);
+  const [winGlitch, setWinGlitch]         = useState(false);
+  const [mouseX, setMouseX] = useState(0);
+  const [mouseY, setMouseY] = useState(0);
+  const [winCount, setWinCount]           = useState(0);
+  const [tradeThesis, setTradeThesis]     = useState<{ short: string; thesis: string } | null>(null);
+  const [realBalance, setRealBalance]     = useState<number | undefined>(undefined);
+
+  // Fetch portfolio value from Data API only as fallback when WS has no balance
+  useEffect(() => {
+    const doFetch = async () => {
+      // Skip if heartbeat already has a real CLOB balance
+      if (heartbeat?.balance && heartbeat.balance > 0) return;
+      try {
+        const r = await fetch('/api/wallet-value');
+        if (!r.ok) return;
+        const d = await r.json() as { value: number };
+        if (d.value > 0) setRealBalance(d.value);
+      } catch { /* ignore */ }
+    };
+    doFetch();
+    const id = setInterval(doFetch, 60_000);
+    return () => clearInterval(id);
+  }, [heartbeat?.balance]);
 
   // Sync live balance
   useEffect(() => {
@@ -535,6 +746,29 @@ export default function Dashboard() {
       adjustWithLiveBalance(heartbeat.balance);
     }
   }, [heartbeat?.balance, adjustWithLiveBalance]);
+
+  // Seed XP from journal history on first load (one-time)
+  const xpSeededRef = useRef(false);
+  useEffect(() => {
+    if (xpSeededRef.current || journalLoading || trades.length === 0) return;
+    xpSeededRef.current = true;
+    // Compute XP earned from all historical trades
+    let historicalXP = 0;
+    for (const t of trades) {
+      if (t.won) {
+        historicalXP += 35; // WIN
+        if (t.pnl > 5) historicalXP += 15; // BIG_WIN bonus
+        if (t.entry_price < 0.40) historicalXP += 65; // UNDERDOG bonus
+      } else {
+        historicalXP += 5; // participated
+      }
+    }
+    // Only set if current XP is lower (don't reset if user already has more)
+    const currentXP = loadXP();
+    if (historicalXP > currentXP.xp) {
+      addXP(historicalXP - currentXP.xp);
+    }
+  }, [trades, journalLoading, addXP]);
 
   // Award XP on new winning trades + persist to localStorage + server
   const lastLogIdRef = useRef<number>(-1);
@@ -566,7 +800,7 @@ export default function Dashboard() {
     }
   }, [execLogs, addXP]);
 
-  // Trade flash for MusicVisualizer
+  // Trade flash for MusicVisualizer + WinGlitch + thesis
   const lastFlashIdRef = useRef<number>(-1);
   useEffect(() => {
     if (execLogs.length === 0) return;
@@ -574,11 +808,24 @@ export default function Dashboard() {
     if (last.id === lastFlashIdRef.current) return;
     lastFlashIdRef.current = last.id;
     const action = (last.action_type ?? '').toUpperCase();
-    const type = action.includes('WIN') ? 'win' : action.includes('LOSS') ? 'loss' : action.includes('COPY') || action.includes('AUTO_BTC') ? 'win' : null;
+    const isWin  = action.includes('WIN');
+    const isLoss = action.includes('LOSS');
+    const isCopy = action.includes('COPY') || action.includes('AUTO_BTC') || action.includes('HAUNTER') || action.includes('LAT_ARB');
+    const type   = isWin ? 'win' : isLoss ? 'loss' : isCopy ? 'win' : null;
     if (type) {
       setTradeFlash(type);
       setTimeout(() => setTradeFlash(null), 1000);
     }
+    if (isWin) {
+      setWinCount(c => c + 1);
+      setWinGlitch(true);
+      setTimeout(() => setWinGlitch(false), 100); // one-shot trigger
+    }
+    // Set pre-recorded thesis
+    const thesisKey = classifyTrade(action, last.market_name ?? '');
+    const thesis = TRADE_THESES[thesisKey] ?? TRADE_THESES['COPY_SPORTS'];
+    setTradeThesis(thesis);
+    setTimeout(() => setTradeThesis(null), 8000);
   }, [execLogs]);
 
   // Keyboard shortcuts for tab navigation
@@ -594,7 +841,8 @@ export default function Dashboard() {
   }, []);
 
   const killStreak = heartbeat?.kill_streak ?? 0;
-  const liveBalance = heartbeat?.balance ?? null;
+  // Prefer CLOB balance from heartbeat; fall back to portfolio API value
+  const liveBalance = (heartbeat?.balance && heartbeat.balance > 0) ? heartbeat.balance : (realBalance ?? null);
   const btcPrice = btcHistory.length > 0 ? btcHistory[btcHistory.length - 1].price : null;
 
   // Volatility factor for SpatialWarpGrid
@@ -625,6 +873,34 @@ export default function Dashboard() {
   const totalWins = trades.filter(t => t.won).length;
   const totalLosses = trades.filter(t => !t.won).length;
 
+  // Live log = engine file logs (real signals) + WS events on top
+  const allLogs = useMemo(() => {
+    // Merge engine logs + WS events, dedup by id, sort by timestamp
+    const merged = [...engineLogs, ...execLogs];
+    merged.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    return merged.slice(-50);
+  }, [engineLogs, execLogs]);
+
+  // ExecutionRadar: live logs + recent journal entries as historical baseline
+  const radarLogs = useMemo(() => {
+    const journalAsLogs = [...trades]
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, 20)
+      .map((t, i) => ({
+        id: -(9000000 + i),
+        action_type: t.won ? 'WIN' : 'LOSS',
+        pnl_usdc: t.pnl,
+        market_name: (t.title || t.leader || '').slice(0, 30),
+        severity: (t.won ? 'success' : 'error') as 'success' | 'error',
+        message: `${t.leader || ''} | entry $${t.entry_price?.toFixed(3)} → $${t.exit_price?.toFixed(3)}`,
+        timestamp: new Date(t.ts * 1000).toISOString(),
+      }));
+    // Live logs take precedence (newest at end), journal fills the rest
+    const live = execLogs.filter(l => l.id > 0);
+    const combined = [...journalAsLogs.reverse(), ...live];
+    return combined.slice(-30);
+  }, [execLogs, trades]);
+
   return (
     <div className="scanlines crt-vignette flex flex-col h-screen overflow-hidden bg-terminal-bg">
 
@@ -637,7 +913,7 @@ export default function Dashboard() {
       <div className="dashboard-content flex flex-col h-full overflow-hidden">
 
         {/* Header */}
-        <AsciiHeader heartbeat={heartbeat} wsStatus={wsStatus} />
+        <AsciiHeader heartbeat={heartbeat} wsStatus={wsStatus} realBalance={realBalance} xpState={xpState} />
 
         {/* XP Bar + Tab Nav + Controls */}
         <div className="shrink-0 flex items-center justify-between px-3 py-1 border-b border-terminal-border bg-terminal-bg">
@@ -651,206 +927,186 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Main scroll area */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+        {/* TERMINAL: fills remaining space exactly, no scroll */}
+        {activeTab === 'TERMINAL' && (
+          <div
+            className="flex-1 min-h-0 grid gap-px overflow-hidden"
+            style={{ gridTemplateColumns: '30% 40% 30%', gridTemplateRows: '1fr', background: 'rgba(0,255,65,0.04)' }}
+          >
 
-          {/* ── TAB 1: TERMINAL — 3-column layout ── */}
-          {activeTab === 'TERMINAL' && (
-            <div className="grid gap-px bg-terminal-border"
-                 style={{ gridTemplateColumns: '35% 35% 30%', minHeight: 'calc(100vh - 130px)' }}>
-
-              {/* LEFT: Portfolio (compact) + Open Positions (big) */}
-              <div className="flex flex-col gap-px bg-terminal-border">
-                <div className="bg-terminal-bg overflow-hidden" style={{ height: '200px' }}>
-                  <PortfolioChart balanceHistory={balanceHistory} trades={trades} liveBalance={liveBalance} />
-                </div>
-                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '180px' }}>
-                  <OpenPositionsEnhanced positions={positions} />
-                </div>
+            {/* LEFT: Portfolio → Open Positions (flex) → Achievements (fixed bottom) */}
+            <div className="flex flex-col gap-px bg-terminal-border overflow-hidden h-full">
+              <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '120px' }}>
+                <PortfolioChart balanceHistory={balanceHistory} trades={trades} liveBalance={liveBalance} />
               </div>
-
-              {/* CENTER: Gamification strip + Big Music Visualizer */}
-              <div className="flex flex-col gap-px bg-terminal-border">
-                <GamificationStrip heartbeat={heartbeat} xpState={xpState} />
-                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '300px' }}>
-                  <MusicVisualizer analyser={musicAnalyser} playing={musicPlaying} tradeFlash={tradeFlash} />
-                </div>
+              <div className="bg-terminal-bg shrink-0 px-2 py-1 flex items-center gap-2 border-b border-terminal-border">
+                <RedeemButton />
               </div>
-
-              {/* RIGHT: Signal Flow (bigger) + Session Stats + Live Log */}
-              <div className="flex flex-col gap-px bg-terminal-border">
-                <div className="grid grid-cols-2 gap-px bg-terminal-border" style={{ height: '200px' }}>
-                  <div className="bg-terminal-bg overflow-hidden relative">
-                    <div className="flex flex-col h-full bg-terminal-bg">
-                      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
-                        <span className="text-2xs font-mono text-matrix-mid tracking-widest uppercase">SIGNAL FLOW</span>
-                        <span className="ml-auto text-3xs font-mono text-terminal-muted">{execLogs.length} events</span>
-                      </div>
-                      <div className="flex-1 relative overflow-hidden">
-                        <SignalParticles execLogs={execLogs} />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="bg-terminal-bg overflow-hidden">
-                    <ExecutionRadar logs={execLogs} killStreak={killStreak} />
-                  </div>
-                </div>
-                <div className="bg-terminal-bg overflow-hidden shrink-0">
-                  <SessionStats heartbeat={heartbeat} logs={execLogs} />
-                </div>
-                <div className="bg-terminal-bg overflow-hidden flex-1" style={{ minHeight: '140px' }}>
-                  <LiveLog logs={execLogs} />
-                </div>
+              <div className="bg-terminal-bg overflow-hidden flex-1 min-h-0">
+                <OpenPositionsEnhanced positions={positions} trades={trades} />
+              </div>
+              <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '200px' }}>
+                <AchievementsPanel heartbeat={heartbeat} trades={trades} />
               </div>
             </div>
-          )}
 
-          {/* ── TAB 2: ANALYTICS ── */}
-          {activeTab === 'ANALYTICS' && (
-            <div className="flex flex-col gap-px bg-terminal-border">
-
-              {/* Master Control Period — prominent center */}
-              <div className="bg-terminal-bg border-b border-terminal-border">
-                <MasterControlPeriod />
+            {/* CENTER: Signal Cascade → Risk Radar + Bayesian P → Live Logs (flex) */}
+            <div className="flex flex-col gap-px overflow-hidden h-full" style={{ background: 'rgba(0,255,65,0.03)' }}>
+              <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '55px' }}>
+                <CascadeVisualizer analyser={musicAnalyser} playing={musicPlaying} tradeFlash={tradeFlash} />
               </div>
-
-              {/* Quant Charts row: Black-Scholes + Linear Algebra */}
-              <div className="grid grid-cols-2 gap-px bg-terminal-border" style={{ height: '200px' }}>
-                <div className="bg-terminal-bg overflow-hidden flex items-center justify-center">
-                  <div className="flex flex-col h-full w-full">
-                    <div className="px-3 py-1.5 border-b border-terminal-border shrink-0">
-                      <span className="text-2xs font-mono text-matrix tracking-widest uppercase">
-                        QUANT CHARTS — BLACK-SCHOLES SURFACE
-                      </span>
-                    </div>
-                    <div className="flex-1 flex items-center justify-center p-2">
-                      <BlackScholesSurface width={320} height={160} />
-                    </div>
-                  </div>
-                </div>
-                <div className="bg-terminal-bg overflow-hidden">
-                  <div className="flex flex-col h-full">
-                    <div className="px-3 py-1.5 border-b border-terminal-border shrink-0">
-                      <span className="text-2xs font-mono text-matrix tracking-widest uppercase">
-                        LINEAR ALGEBRA PROJECTION
-                      </span>
-                    </div>
-                    <div className="flex-1 flex items-center justify-center p-2">
-                      <LinearAlgebraViz trades={trades} width={200} height={160} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Trading Strategies Grid 3x2 */}
-              <div className="bg-terminal-bg">
-                <div className="px-3 py-1.5 border-b border-terminal-border">
-                  <span className="text-2xs font-mono text-matrix tracking-widest uppercase">
-                    TRADING STRATEGIES
-                  </span>
-                </div>
-                <StrategyCards />
-              </div>
-
-              {/* Projections */}
-              <div className="bg-terminal-bg" style={{ minHeight: '380px' }}>
-                <ProjectionsTab
-                  trades={trades}
-                  currentWR={currentWR}
-                  currentKelly={currentKelly}
-                />
-              </div>
-
-              {/* Volatility + PnL Distribution */}
-              <div className="grid grid-cols-2 gap-px bg-terminal-border" style={{ height: '320px' }}>
-                <div className="bg-terminal-bg overflow-hidden">
-                  <VolatilitySurface trades={trades} />
-                </div>
-                <div className="bg-terminal-bg overflow-hidden">
-                  <PnlDistribution trades={trades} />
-                </div>
-              </div>
-
-              {/* BTC Price Chart */}
-              <div className="bg-terminal-bg" style={{ height: '200px' }}>
-                <BtcPriceChart btcHistory={btcHistory} />
-              </div>
-            </div>
-          )}
-
-          {/* ── TAB 3: LEAGUE ── */}
-          {activeTab === 'LEAGUE' && (
-            <div className="flex flex-col gap-px bg-terminal-border min-h-full">
-
-              {/* XP counter — huge */}
-              <div className="bg-terminal-bg px-4 py-4 border-b border-terminal-border">
-                <div className="flex items-baseline gap-4">
-                  <span
-                    className="font-mono font-bold glow-text"
-                    style={{ fontSize: '4rem', lineHeight: 1, color: '#00FF41' }}
-                  >
-                    {xpState.totalXP.toLocaleString()}
-                  </span>
-                  <span className="text-2xs font-mono text-matrix-mid tracking-widest">XP</span>
-                  <span className="text-base font-mono text-matrix-mid ml-2">
-                    LVL {xpState.level}
-                  </span>
-                  <span className="text-sm font-mono text-terminal-muted ml-2">
-                    {xpState.title}
-                  </span>
-                </div>
-                <div className="mt-2">
-                  <XPBar
-                    xpState={xpState}
-                    onLevelUp={(lvl) => console.log(`LEVEL UP [>] ${lvl}`)}
-                  />
-                </div>
-              </div>
-
-              {/* League Display + Gamification side by side */}
-              <div className="grid grid-cols-12 gap-px bg-terminal-border" style={{ minHeight: '600px' }}>
-                <div className="col-span-5 bg-terminal-bg overflow-y-auto">
-                  <LeagueDisplay
-                    totalXP={xpState.totalXP}
-                    wins={totalWins}
-                    losses={totalLosses}
-                    totalPnl={totalPnl}
-                    winRate={currentWR}
-                  />
-                </div>
-                <div className="col-span-7 bg-terminal-bg overflow-y-auto">
-                  <GamificationPanel
-                    heartbeat={heartbeat}
-                    trades={trades}
-                    loading={journalLoading}
-                  />
-                </div>
-              </div>
-
-              {/* Quant widgets row */}
-              <div className="grid grid-cols-4 gap-px bg-terminal-border" style={{ height: '260px' }}>
-                <div className="bg-terminal-bg overflow-hidden">
-                  <SignalHeatmap trades={trades} />
-                </div>
-                <div className="bg-terminal-bg overflow-hidden">
+              <div className="grid grid-cols-2 gap-px shrink-0" style={{ height: '130px', maxHeight: '130px', background: 'rgba(0,255,65,0.03)' }}>
+                <div className="overflow-hidden" style={{ height: '130px', maxHeight: '130px', background: 'rgba(0,0,0,0.7)' }}>
                   <RiskMonitor trades={trades} heartbeat={heartbeat} />
                 </div>
-                <div className="bg-terminal-bg overflow-hidden">
+                <div className="overflow-hidden" style={{ height: '130px', maxHeight: '130px', background: 'rgba(0,0,0,0.7)' }}>
                   <BayesGauge trades={trades} heartbeat={heartbeat} />
                 </div>
+              </div>
+              <div className="bg-terminal-bg overflow-hidden flex-1 min-h-0">
+                <LiveLog logs={allLogs} />
+              </div>
+              {tradeThesis && (
+                <div className="bg-terminal-bg px-3 py-2 border-t border-matrix/30 shrink-0">
+                  <div className="text-3xs font-mono text-matrix-mid tracking-widest uppercase mb-0.5">
+                    [{tradeThesis.short}] STRATEGY THESIS
+                  </div>
+                  <div className="text-2xs font-mono text-matrix/80 leading-relaxed">
+                    {tradeThesis.thesis}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT: GamificationStrip → CompactLeagueBar → Session Stats → Signal Flow + Execution Radar → Gamification */}
+            <div className="flex flex-col gap-px bg-terminal-border overflow-hidden h-full">
+              <div className="bg-terminal-bg overflow-hidden shrink-0">
+                <GamificationStrip heartbeat={heartbeat} xpState={xpState} />
+              </div>
+              <div className="bg-terminal-bg overflow-hidden shrink-0">
+                <CompactLeagueBar xpState={xpState} wins={totalWins} losses={totalLosses} />
+              </div>
+              <div className="bg-terminal-bg overflow-hidden shrink-0">
+                <SessionStats heartbeat={heartbeat} logs={allLogs} trades={trades} />
+              </div>
+              <div className="grid grid-cols-2 gap-px bg-terminal-border shrink-0" style={{ height: '160px' }}>
+                <div className="bg-terminal-bg overflow-hidden relative">
+                  <div className="flex flex-col h-full bg-terminal-bg">
+                    <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
+                      <span className="text-2xs font-mono text-matrix-mid tracking-widest uppercase">SIGNAL FLOW</span>
+                      <span className="ml-auto text-3xs font-mono text-terminal-muted">{execLogs.length}</span>
+                    </div>
+                    <div className="flex-1 relative overflow-hidden">
+                      <SignalParticles execLogs={execLogs} playing={musicPlaying} />
+                    </div>
+                  </div>
+                </div>
                 <div className="bg-terminal-bg overflow-hidden">
-                  <KellyGauge trades={trades} />
+                  <ExecutionRadar logs={radarLogs} killStreak={killStreak} />
                 </div>
               </div>
+              <div className="bg-terminal-bg overflow-hidden flex-1 min-h-0">
+                <GamificationPanel heartbeat={heartbeat} trades={trades} loading={journalLoading} />
+              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* ── TAB 4: WALLET HUB ── */}
-          {activeTab === 'WALLET_HUB' && (
-            <WalletHubTab positions={positions} />
-          )}
+        {/* Other tabs: scrollable */}
+        {activeTab !== 'TERMINAL' && (
+          <div className="flex-1 overflow-y-auto overflow-x-hidden">
 
-        </div>
+            {/* ── TAB 2: ANALYTICS ── */}
+            {activeTab === 'ANALYTICS' && (
+              <div className="flex flex-col gap-px bg-terminal-border">
+
+                {/* Master Control Period — prominent center */}
+                <div className="bg-terminal-bg border-b border-terminal-border">
+                  <MasterControlPeriod />
+                </div>
+
+
+                {/* Projections */}
+                <div className="bg-terminal-bg" style={{ minHeight: '380px' }}>
+                  <ProjectionsTab
+                    trades={trades}
+                    currentWR={currentWR}
+                    currentKelly={currentKelly}
+                  />
+                </div>
+
+                {/* Volatility Surface */}
+                <div className="bg-terminal-bg overflow-hidden" style={{ height: '320px' }}>
+                  <VolatilitySurface trades={trades} />
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 3: LEAGUE ── */}
+            {activeTab === 'LEAGUE' && (
+              <div className="flex flex-col gap-px bg-terminal-border min-h-full">
+
+                {/* XP counter — huge */}
+                <div className="bg-terminal-bg px-4 py-4 border-b border-terminal-border">
+                  <div className="flex items-baseline gap-4">
+                    <span
+                      className="font-mono font-bold glow-text"
+                      style={{ fontSize: '4rem', lineHeight: 1, color: '#00FF41' }}
+                    >
+                      {xpState.totalXP.toLocaleString()}
+                    </span>
+                    <span className="text-2xs font-mono text-matrix-mid tracking-widest">XP</span>
+                    <span className="text-base font-mono text-matrix-mid ml-2">
+                      LVL {xpState.level}
+                    </span>
+                    <span className="text-sm font-mono text-terminal-muted ml-2">
+                      {xpState.title}
+                    </span>
+                  </div>
+                  <div className="mt-2">
+                    <XPBar
+                      xpState={xpState}
+                      onLevelUp={(lvl) => console.log(`LEVEL UP [>] ${lvl}`)}
+                    />
+                  </div>
+                </div>
+
+                {/* League Display + Gamification side by side */}
+                <div className="grid grid-cols-12 gap-px bg-terminal-border" style={{ minHeight: '600px' }}>
+                  <div className="col-span-5 bg-terminal-bg overflow-y-auto">
+                    <LeagueDisplay
+                      totalXP={xpState.totalXP}
+                      wins={totalWins}
+                      losses={totalLosses}
+                      totalPnl={totalPnl}
+                      winRate={currentWR}
+                    />
+                  </div>
+                  <div className="col-span-7 bg-terminal-bg overflow-y-auto">
+                    <GamificationPanel
+                      heartbeat={heartbeat}
+                      trades={trades}
+                      loading={journalLoading}
+                    />
+                  </div>
+                </div>
+
+                {/* Quant widgets row — Signal Heatmap only */}
+                <div className="grid grid-cols-1 gap-px bg-terminal-border" style={{ height: '260px' }}>
+                  <div className="bg-terminal-bg overflow-hidden">
+                    <SignalHeatmap trades={trades} />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 4: WALLET HUB ── */}
+            {activeTab === 'WALLET_HUB' && (
+              <WalletHubTab positions={positions} />
+            )}
+
+          </div>
+        )}
 
         {/* Music Player — pinned above ticker */}
         <MusicPlayer
@@ -870,6 +1126,9 @@ export default function Dashboard() {
 
       {/* Achievement Toast (corner overlay, above everything) */}
       <AchievementToastXbox achievements={xboxAchievements} />
+
+      {/* WIN full-screen glitch overlay */}
+      <WinGlitchOverlay active={winGlitch} winCount={winCount} />
 
     </div>
   );

@@ -111,10 +111,12 @@ _CTF_ABI = [
 WALLET = Account.from_key(CONFIG.poly_private_key).address
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────
-ELITE_TOTAL_BUDGET   = 2.00   # calibrado para balance real $3.40 (2 trades × $1.00)
+# 20% of bankroll for elite copy, capped at $15, min $2
+_raw_bankroll = float(getattr(CONFIG, 'bankroll_usdc', 45.0))
+ELITE_TOTAL_BUDGET   = max(2.0, min(15.0, _raw_bankroll * 0.20))
 ELITE_MAX_PER_WALLET = 5.0    # máximo $5 por wallet individual
-ELITE_MAX_TRADE_USDC = 2.00   # CAP por trade: aumentado $1→$2 (usuario: "aumenta el fondo")
-ELITE_MAX_WALLETS    = 30     # v2: top-30 → más señales
+ELITE_MAX_TRADE_USDC = 2.00   # CAP por trade
+ELITE_MAX_WALLETS    = 20     # top-20 → $10/20=$0.50 per wallet (usable)
 
 # ── Parámetros de riesgo (idénticos a copy_trader.py excepto caps) ─────────────
 RISK = {

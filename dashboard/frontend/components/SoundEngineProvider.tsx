@@ -235,7 +235,8 @@ export function SoundEngineProvider({ children }: { children: ReactNode }) {
   }, [isMuted, volume]);
 
   const playSound = useCallback((id: SoundId) => {
-    if (!audioUnlocked.current) return;
+    // Howler.js handles its own auto-unlock — we don't gate on audioUnlocked
+    // since the music player creates a separate AudioContext that won't trip our flag
     if (isMutedRef.current)     return;
     if (isMajorPlaying.current && !MAJOR_SOUNDS.has(id)) return;
 
@@ -257,12 +258,12 @@ export function SoundEngineProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const playLevelUp = useCallback(() => {
-    if (!audioUnlocked.current || isMutedRef.current) return;
+    if (isMutedRef.current) return;
     try { playLevelUpSnd({ volume: 0.85 * volumeRef.current }); } catch { /* silent */ }
   }, [playLevelUpSnd]);
 
   const playAchievement = useCallback(() => {
-    if (!audioUnlocked.current || isMutedRef.current) return;
+    if (isMutedRef.current) return;
     try { playAchievementSnd({ volume: 0.90 * volumeRef.current }); } catch { /* silent */ }
   }, [playAchievementSnd]);
 

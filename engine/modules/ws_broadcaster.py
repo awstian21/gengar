@@ -302,6 +302,21 @@ async def run(host: str = "0.0.0.0", port: int = 8000) -> None:
         })
     app.router.add_route("OPTIONS", "/ws/stream", _options_handler)
 
+    async def _redeem_handler(request: web.Request) -> web.Response:
+        """REST endpoint so dashboard can trigger redeem scan."""
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            fn = TG_STATE.get("redeem_fn")
+            if fn is None:
+                return web.json_response({"ok": False, "error": "Redeem not available — engine initializing"})
+            asyncio.create_task(fn())
+            return web.json_response({"ok": True, "message": "Redeem scan triggered"})
+        except Exception as e:
+            return web.json_response({"ok": False, "error": str(e)})
+
+    app.router.add_post("/api/redeem", _redeem_handler)
+    app.router.add_route("OPTIONS", "/api/redeem", _options_handler)
+
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, host, port)
