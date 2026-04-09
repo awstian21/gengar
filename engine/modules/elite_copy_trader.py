@@ -112,7 +112,7 @@ WALLET = Account.from_key(CONFIG.poly_private_key).address
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────
 # 20% of bankroll for elite copy, capped at $15, min $2
-ELITE_TOTAL_BUDGET   = 10.00  # $10 fixed — elite untested, keep small
+ELITE_TOTAL_BUDGET   = 26.00  # $1.30/wallet × 20 wallets
 ELITE_MAX_PER_WALLET = 2.0    # max $2 per wallet
 ELITE_MAX_TRADE_USDC = 1.50   # CAP per trade
 ELITE_MAX_WALLETS    = 20     # top-20 → $10/20=$0.50 per wallet

@@ -38,7 +38,7 @@ CLOB_WS_URL      = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
 # ── Parámetros ────────────────────────────────────────────────────────────────
 TAKER_FEE        = 0.020        # 2% por pata
 MIN_NET_EDGE     = 0.010        # mínimo 1% neto después de 2×fee + gas
-MAX_ARB_USDC = 8.0
+MAX_ARB_USDC = 3.0   # $3 per arb trade (zero-risk when it hits)
 MIN_ARB_USDC     = 0.50
 SCAN_INTERVAL_S  = 20           # REST fallback cada 20s (vs 90s anterior)
 MARKET_TTL_S     = 600          # refrescar lista de mercados cada 10 min

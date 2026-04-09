@@ -27,10 +27,10 @@ _ORDER_FILLED = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfec
 _USDC_ASSET_ID = 0
 
 # ── Parámetros del detector ───────────────────────────────────────────────────
-MIN_WHALE_USDC  = 50.0    # compra mínima para considerar "whale"
-MIN_PRICE       = 0.55    # solo rango mid-high (estadística favorece YES)
-MAX_PRICE       = 0.88    # near-certain no vale la pena seguir
-MAX_COPY_USDC = 2.33    # nuestro tamaño máximo por trade (4% de $64)
+MIN_WHALE_USDC  = 20.0    # lowered from $50 → more signals (whale = $20+ single buy)
+MIN_PRICE       = 0.50    # widened range — $0.50 still has edge per backtest
+MAX_PRICE       = 0.90    # near-certain cutoff
+MAX_COPY_USDC = 3.00    # $3 per whale trade
 COOLDOWN_S      = 120     # segundos de cooldown por token después de copiar
 GAMMA_API       = "https://gamma-api.polymarket.com"
 CLOB_API        = "https://clob.polymarket.com"
