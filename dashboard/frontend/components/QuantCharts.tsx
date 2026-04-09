@@ -529,8 +529,9 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillRect(PAD.left, clampedZeroY, cW, PAD.top + cH - clampedZeroY);
     ctx.restore();
 
-    // High-water mark line
-    const peakBalance = Math.max(...balances);
+    // High-water mark — use liveBalance as the real peak since journal running
+    // sum overcounts (doesn't subtract capital in open positions)
+    const peakBalance = liveBalance !== null ? liveBalance : Math.max(...balances);
     const peakY = toY(peakBalance);
     ctx.strokeStyle = C.gold;
     ctx.lineWidth = 0.75;
