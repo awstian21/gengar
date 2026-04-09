@@ -148,13 +148,14 @@ function computeStats(trades: JournalEntry[]): JournalStats {
     balance: initial_balance,
   });
 
-  // Only include trades BEFORE the deposit in the running sum.
-  // After the deposit, liveBalance (from WS heartbeat) is the truth —
-  // the chart appends it as the final point automatically.
-  const DEPOSIT_TS = 1775705296;  // 2026-04-08 22:28 local
+  // Only accumulate pre-deposit trades. Post-deposit balance comes from
+  // liveBalance (WS heartbeat) which the chart appends as the final point.
+  // This avoids the journal running sum overcounting (it doesn't subtract
+  // capital deployed in open positions).
+  const DEPOSIT_TS = 1775705296;  // 2026-04-08 22:28 — $100 deposit
 
   for (const t of trades) {
-    if (t.ts >= DEPOSIT_TS) break;  // stop — post-deposit balance comes from liveBalance
+    if (t.ts >= DEPOSIT_TS) break;
     running += t.pnl;
     balance_history.push({ ts: t.ts, balance: running });
   }

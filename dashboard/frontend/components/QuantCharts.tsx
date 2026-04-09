@@ -456,14 +456,10 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Show full history — all trades
+    // History = pre-deposit trades only (from API). liveBalance = real CLOB balance now.
     const pts: BalancePoint[] = [...balanceHistory];
-    if (liveBalance !== null) {
-      // Append current live balance as final point
-      const last = pts[pts.length - 1];
-      if (!last || Math.abs(last.balance - liveBalance) > 0.01) {
-        pts.push({ ts: Date.now() / 1000, balance: liveBalance });
-      }
+    if (liveBalance !== null && liveBalance > 0) {
+      pts.push({ ts: Date.now() / 1000, balance: liveBalance });
     }
 
     if (pts.length < 2) {
@@ -529,9 +525,7 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillRect(PAD.left, clampedZeroY, cW, PAD.top + cH - clampedZeroY);
     ctx.restore();
 
-    // High-water mark — use liveBalance as the real peak since journal running
-    // sum overcounts (doesn't subtract capital in open positions)
-    const peakBalance = liveBalance !== null ? liveBalance : Math.max(...balances);
+    const peakBalance = Math.max(...balances);
     const peakY = toY(peakBalance);
     ctx.strokeStyle = C.gold;
     ctx.lineWidth = 0.75;
