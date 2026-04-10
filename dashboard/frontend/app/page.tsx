@@ -43,6 +43,7 @@ import { GamificationPanel, AchievementsPanel } from '@/components/GamificationP
 
 // Overlays
 import AchievementToastXbox, { Achievement as XboxAchievement } from '@/components/AchievementToastXbox';
+import { useGamification, type Achievement as GamiAchievement } from '@/lib/useGamification';
 import MouseGlow from '@/components/MouseGlow';
 import GravityParticles from '@/components/GravityParticles';
 import { LaserLog } from "@/components/LaserLog";
@@ -818,7 +819,11 @@ export default function Dashboard() {
     if (isWin) {
       setWinCount(c => c + 1);
       setWinGlitch(true);
-      setTimeout(() => setWinGlitch(false), 100); // one-shot trigger
+      // NOTE: the overlay stays visible until the user clicks (or presses
+      // Esc/Space/Enter). Dismissal is owned by the overlay's internal state,
+      // so we only pulse `winGlitch` true once here and clear it so the next
+      // win can re-trigger the hero animation.
+      setTimeout(() => setWinGlitch(false), 200);
     }
     // Set pre-recorded thesis
     const thesisKey = classifyTrade(action, last.market_name ?? '');
@@ -872,7 +877,31 @@ export default function Dashboard() {
     return { currentKelly: kelly, currentWR: p };
   }, [trades]);
 
-  const xboxAchievements: XboxAchievement[] = [];
+  // ── Gamification pipeline ─────────────────────────────────────────────
+  // Convert the context's `recentlyUnlocked` achievements into the Xbox toast
+  // shape. The Xbox component treats each new entry as a toast to show, so we
+  // accumulate a monotonically growing list keyed by unlock timestamp.
+  const gami = useGamification();
+  const xboxAchievements: XboxAchievement[] = useMemo(() => {
+    const rarityMap: Record<GamiAchievement['rarity'], XboxAchievement['rarity']> = {
+      common:    'COMMON',
+      rare:      'RARE',
+      epic:      'EPIC',
+      legendary: 'LEGENDARY',
+    };
+    const xpMap: Record<GamiAchievement['rarity'], number> = {
+      common: 50, rare: 125, epic: 300, legendary: 750,
+    };
+    // Reverse so oldest unlock fires first in the toast stream
+    return [...gami.recentlyUnlocked].reverse().map((a) => ({
+      id: `${a.id}-${a.unlockedAt ?? 0}`,
+      title: a.title,
+      description: a.description,
+      icon: a.icon,
+      rarity: rarityMap[a.rarity],
+      xp: xpMap[a.rarity],
+    }));
+  }, [gami.recentlyUnlocked]);
 
   const totalPnl = stats?.total_pnl ?? 0;
   const totalWins = trades.filter(t => t.won).length;
@@ -1134,8 +1163,12 @@ export default function Dashboard() {
       {/* Achievement Toast (corner overlay, above everything) */}
       <AchievementToastXbox achievements={xboxAchievements} />
 
-      {/* WIN full-screen glitch overlay */}
-      <WinGlitchOverlay active={winGlitch} winCount={winCount} />
+      {/* WIN full-screen glitch overlay — persists until user clicks / Esc / Space / Enter */}
+      <WinGlitchOverlay
+        active={winGlitch}
+        winCount={winCount}
+        onDismiss={() => setWinGlitch(false)}
+      />
 
     </div>
   );

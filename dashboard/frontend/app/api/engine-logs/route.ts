@@ -19,14 +19,18 @@ const SKIP_PATTERNS = [
 const INCLUDE_PATTERNS = [
   /\[AUTO_BTC\]/,
   /\[WEEKLY_CRYPTO\]/,
-  /\[ELITE_COPY\]/,
-  /\[COPY\]/,
+  /\[GENGAR\]/,
+  /\[GENGAR_ELITE\]/,
+  /\[GENGAR_BTC\]/,
+  /\[ELITE_COPY\]/,                // legacy, pre-rename
+  /\[COPY\]/,                      // legacy, pre-rename
   /\[HAUNTER\]/,
   /\[KELLY\]/,
   /\[CAPITAL\]/,
   /\[TRADE\]/,
   /\[ARB_SCAN\](?!.*REST scan)/,  // ARB_SCAN but NOT the routine scan line
   /\[LAT_ARB\](?!.*sigma_)/,      // LAT_ARB but NOT sigma lines
+  /ORDER FILLED/,
   /WIN|LOSS|SKIP|REJECT|FILL|ENTRY|EXIT|ORDER|BUY|SELL/,
   /TRADE_OPEN|TRADE_CLOSE/,
   /edge=|gap=|Evaluando|indicators/,

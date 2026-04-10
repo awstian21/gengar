@@ -37,7 +37,10 @@ const config: Config = {
           'border-active': '#00FF4155',
           text: '#00FF41',
           'text-dim': '#00FF4199',
-          muted: '#1a3a1a',
+          // Brightened from #1a3a1a so labels (v2.1 // POLYMARKET, UTC, LOCAL,
+          // StatPill labels) are clearly readable on black backgrounds.
+          muted: '#5FD279',
+          'muted-low': '#3C8A4C',
           dark: '#0a0a0a',
         },
         // Legacy - keep for existing components

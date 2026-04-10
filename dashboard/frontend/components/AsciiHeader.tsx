@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { Heartbeat, WsStatus } from '@/hooks/useGengarWS';
 
 const MiniRain = dynamic(() => import('@/components/MiniRain'), { ssr: false });
+const RainStrip = dynamic(() => import('@/components/RainStrip'), { ssr: false });
 
 const GENGAR_ASCII = `
  ██████╗ ███████╗███╗   ██╗ ██████╗  █████╗ ██████╗
@@ -124,46 +125,92 @@ export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props
     'text-red-accent border-red-dim pulse-red';
 
   return (
-    <header className="shrink-0 border-b border-terminal-border bg-terminal-bg">
-      {/* ASCII art row */}
-      <div className="flex items-start gap-2 sm:gap-3 px-2 sm:px-4 pt-2 pb-1 min-w-0">
-        {/* Left: ASCII (hidden on mobile) + GENGAR OS title */}
-        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-          <pre className="hidden sm:block ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
-            {GENGAR_ASCII}
-          </pre>
-          <div className="flex items-center gap-2 pl-0.5 flex-wrap">
-            <span
-              className="font-mono font-black tracking-[0.25em] text-matrix glow-text"
-              style={{ fontSize: '11px', textShadow: '0 0 8px #00FF41, 0 0 16px #00FF4155' }}
-            >
-              GENGAR OS
-            </span>
-            <span className="text-3xs font-mono text-terminal-muted tracking-widest truncate">v2.1 // POLYMARKET</span>
-          </div>
-        </div>
-
-        {/* Mini rain columns — hidden on mobile */}
-        <div className="hidden md:flex items-end self-stretch pb-1 gap-1 opacity-70">
-          <MiniRain cols={5} rows={7} />
-        </div>
-
-        {/* Right: clock + badges */}
-        <div className="flex flex-col gap-1 mt-0 ml-auto text-right shrink-0">
-          <DualClock />
-          <div className="flex gap-1 justify-end">
-            <span className={`text-2xs font-mono px-1.5 py-0.5 border font-bold tracking-wider ${isLive ? 'badge-live' : 'badge-sim'}`}>
-              {mode}
-            </span>
-            <span className={`text-2xs font-mono px-1.5 py-0.5 border tracking-wider ${wsColor}`}>
-              {wsStatus === 'connected' ? 'WS [+]' : wsStatus === 'connecting' ? 'WS ...' : 'WS [x]'}
-            </span>
-          </div>
-        </div>
+    <header className="relative shrink-0 border-b border-terminal-border bg-terminal-bg overflow-hidden">
+      {/* ── Full-header matrix rain backdrop ────────────────────────────────
+          Absolute-positioned canvas covering the entire header surface so the
+          black background reads as a fully-animated matrix tapestry. Content
+          overlays on top via `relative z-10`. */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ opacity: 0.50 }}
+        aria-hidden="true"
+      >
+        <RainStrip density={18} speed={1.3} charSize={11} />
       </div>
+      {/* Subtle vertical gradient so content stays legible on top of the rain */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(0,0,0,0.50) 0%, rgba(0,0,0,0.30) 40%, rgba(0,0,0,0.55) 100%)',
+        }}
+        aria-hidden="true"
+      />
 
-      {/* Stats bar — wraps on mobile */}
-      <div className="flex items-center flex-wrap gap-x-3 gap-y-1 sm:gap-4 px-2 sm:px-4 py-1.5 border-t border-terminal-border">
+      {/* ── Foreground content (z-10 so it floats above the rain) ──────── */}
+      <div className="relative z-10">
+        {/* Thin accent strip at the very top echoing the original banner */}
+        <div
+          className="w-full border-b border-matrix/20"
+          style={{ height: '14px' }}
+          aria-hidden="true"
+        >
+          <RainStrip height={14} density={11} speed={2.0} charSize={9} />
+        </div>
+
+        {/* ASCII art row */}
+        <div className="flex items-start gap-2 sm:gap-3 px-2 sm:px-4 pt-2 pb-1 min-w-0">
+          {/* Left: ASCII (hidden on mobile) + GENGAR OS title + inline rain */}
+          <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+            <pre className="hidden sm:block ascii-art text-[6px] sm:text-[7px] md:text-[8px] leading-tight flicker select-none">
+              {GENGAR_ASCII}
+            </pre>
+            <div className="flex items-center gap-2 pl-0.5 flex-wrap">
+              <span
+                className="font-mono font-black tracking-[0.25em] text-matrix glow-text"
+                style={{ fontSize: '11px', textShadow: '0 0 8px #00FF41, 0 0 16px #00FF4155' }}
+              >
+                GENGAR OS
+              </span>
+              {/* Inline rain accent next to the brand name — framed so it pops
+                  against the header-wide rain backdrop. */}
+              <div
+                className="hidden sm:block border border-matrix/40"
+                style={{
+                  width: '140px',
+                  height: '18px',
+                  background: '#000',
+                  boxShadow: '0 0 8px #00FF4133, inset 0 0 10px #00FF4122',
+                }}
+                aria-hidden="true"
+              >
+                <RainStrip height={18} density={14} speed={2.1} charSize={10} />
+              </div>
+              <span className="text-3xs font-mono text-terminal-muted tracking-widest truncate">v2.1 // POLYMARKET</span>
+            </div>
+          </div>
+
+          {/* Mini rain columns — hidden on mobile */}
+          <div className="hidden md:flex items-end self-stretch pb-1 gap-1 opacity-70">
+            <MiniRain cols={5} rows={7} />
+          </div>
+
+          {/* Right: clock + badges */}
+          <div className="flex flex-col gap-1 mt-0 ml-auto text-right shrink-0">
+            <DualClock />
+            <div className="flex gap-1 justify-end">
+              <span className={`text-2xs font-mono px-1.5 py-0.5 border font-bold tracking-wider ${isLive ? 'badge-live' : 'badge-sim'}`}>
+                {mode}
+              </span>
+              <span className={`text-2xs font-mono px-1.5 py-0.5 border tracking-wider ${wsColor}`}>
+                {wsStatus === 'connected' ? 'WS [+]' : wsStatus === 'connecting' ? 'WS ...' : 'WS [x]'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Stats bar — wraps on mobile */}
+        <div className="flex items-center flex-wrap gap-x-3 gap-y-1 sm:gap-4 px-2 sm:px-4 py-1.5 border-t border-terminal-border">
         <StatPill label="BALANCE" value={`$${balance.toFixed(2)}`} colorClass="text-matrix glow-text-dim" />
         <StatPill
           label="P&L"
@@ -185,13 +232,14 @@ export function AsciiHeader({ heartbeat, wsStatus, realBalance, xpState }: Props
             <span className="text-3xs font-mono text-terminal-muted ml-1">{xpState.totalXP.toLocaleString()} XP</span>
           </div>
         )}
-        {/* BankrollBar: hidden on mobile (<md) to save space; visible from md up */}
-        <div className="ml-auto hidden md:block">
-          <BankrollBar
-            balance={balance}
-            dailyPnl={hb?.daily_pnl ?? 0}
-            dailyGoal={hb?.daily_goal ?? 100}
-          />
+          {/* BankrollBar: hidden on mobile (<md) to save space; visible from md up */}
+          <div className="ml-auto hidden md:block">
+            <BankrollBar
+              balance={balance}
+              dailyPnl={hb?.daily_pnl ?? 0}
+              dailyGoal={hb?.daily_goal ?? 100}
+            />
+          </div>
         </div>
       </div>
     </header>

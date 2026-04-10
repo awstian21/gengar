@@ -36,7 +36,17 @@ export function usePolyPositions(intervalMs = 30_000) {
           const value  = size * cur;
           const pnl    = value - cost;
           const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0;
-          const isOpen = cur > 0.01;
+          // A position is "closed" once the market has resolved in either
+          // direction (WIN → price ≈ $1.00, LOSS → price ≈ $0.00) or once it
+          // is marked redeemable by Polymarket. Previously `isOpen = cur > 0.01`
+          // meant that winning positions (price ≈ $1.00) stayed in the OPEN
+          // tab and losing positions (price ≈ $0.00) were the ONLY ones
+          // appearing under CLOSED — which is why the Closed tab only showed
+          // losses. The corrected logic treats both terminal resolutions as
+          // closed.
+          const redeemable = Boolean(p.redeemable);
+          const isResolved = redeemable || cur >= 0.99 || cur <= 0.01;
+          const isOpen     = !isResolved;
           return {
             tokenId:   String(p.conditionId ?? ''),
             title:     String(p.title ?? p.market ?? ''),
@@ -47,8 +57,8 @@ export function usePolyPositions(intervalMs = 30_000) {
             cost,
             pnl,
             pnlPct,
-            redeemable: Boolean(p.redeemable),
-            resolved:   Boolean(p.redeemable) && (cur >= 0.99 || cur <= 0.01),
+            redeemable,
+            resolved:   isResolved,
             isOpen,
           };
         })

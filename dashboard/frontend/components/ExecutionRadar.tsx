@@ -22,11 +22,12 @@ type EntryKind = 'win' | 'loss' | 'copy' | 'signal' | 'skip' | 'warn' | 'default
 
 function classify(log: ExecutionLog): EntryKind {
   const a = (log.action_type ?? '').toUpperCase();
+  const m = (log.message ?? '').toUpperCase();
   const s = log.severity ?? '';
   if (a.includes('WIN') || s === 'success') return 'win';
   if (a.includes('LOSS') || s === 'error') return 'loss';
-  if (a.includes('COPY') || a.includes('→') || a.includes('COPY')) return 'copy';
-  if (a.includes('SIGNAL') || a.includes('KELLY') || a.includes('⚡')) return 'signal';
+  if (a.includes('GENGAR') || a.includes('FILLED') || a.includes('COPY') || a.includes('→') || m.includes('ORDER FILLED')) return 'copy';
+  if (a.includes('SIGNAL') || a.includes('KELLY') || a.includes('AUTO_BTC') || a.includes('WEEKLY_CRYPTO') || a.includes('⚡')) return 'signal';
   if (a.includes('SKIP')) return 'skip';
   if (s === 'warning') return 'warn';
   return 'default';

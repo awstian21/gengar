@@ -4,12 +4,15 @@ import type { Heartbeat, ExecutionLog } from '@/hooks/useGengarWS';
 import type { JournalEntry } from '@/hooks/useJournalStats';
 
 // ── Market type classification ────────────────────────────────────────────────
+// Must stay in sync with engine/modules/trade_journal.py → classify_market()
+// which returns: crypto_5m | esports | sports | politics | other
 
-type MarketType = 'sports' | 'crypto' | 'politics' | 'other';
+type MarketType = 'crypto' | 'sports' | 'esports' | 'politics' | 'other';
 
 const MARKET_KEYWORDS: Record<MarketType, string[]> = {
-  sports:   ['nfl', 'nba', 'mlb', 'nhl', 'soccer', 'fifa', 'super bowl', 'playoff', 'championship', 'match', 'game', 'team', 'player', 'league', 'cup', 'score', 'goal', 'basketball', 'football', 'baseball'],
-  crypto:   ['btc', 'eth', 'bitcoin', 'ethereum', 'crypto', 'solana', 'price', 'usd', 'usdc', 'token', 'xrp', 'bnb', 'above', 'below'],
+  crypto:   ['btc', 'eth', 'bitcoin', 'ethereum', 'crypto', 'solana', 'xrp', 'bnb', 'doge', 'sol', 'usd', 'usdc', 'token', 'price', 'above', 'below'],
+  sports:   ['nfl', 'nba', 'mlb', 'nhl', 'soccer', 'fifa', 'j-league', 'j1', 'j2', 'super bowl', 'playoff', 'championship', 'match', 'team', 'player', 'league', 'cup', 'score', 'goal', 'basketball', 'football', 'baseball', 'win on '],
+  esports:  ['lol ', 'league of legends', 'dota', 'csgo', 'cs:go', 'counter-strike', 'valorant', 'overwatch', 'starcraft', 'rocket league', 'esports', 'esl ', 'iem '],
   politics: ['trump', 'biden', 'election', 'president', 'congress', 'senate', 'vote', 'poll', 'political', 'democrat', 'republican', 'iran', 'war', 'forces'],
   other:    [],
 };
@@ -23,45 +26,44 @@ function classifyMarket(name: string = ''): MarketType {
   return 'other';
 }
 
+/** Normalize raw journal market_type (from trade_journal.py) to UI MarketType. */
+function normalizeJournalType(raw: string, title: string = ''): MarketType {
+  const r = raw.toLowerCase();
+  if (r === 'crypto' || r === 'crypto_5m' || r === 'crypto_weekly') return 'crypto';
+  if (r === 'sports')   return 'sports';
+  if (r === 'esports')  return 'esports';
+  if (r === 'politics') return 'politics';
+  if (r === 'other' || r === '') return classifyMarket(title);   // re-classify from title if journal says 'other'
+  return 'other';
+}
+
 interface MarketStats {
   wins: number;
   losses: number;
   pnl: number;
 }
 
-function deriveMarketStatsFromTrades(trades: JournalEntry[]): Record<MarketType, MarketStats> {
-  const base: Record<MarketType, MarketStats> = {
-    sports:   { wins: 0, losses: 0, pnl: 0 },
-    crypto:   { wins: 0, losses: 0, pnl: 0 },
-    politics: { wins: 0, losses: 0, pnl: 0 },
-    other:    { wins: 0, losses: 0, pnl: 0 },
-  };
+const emptyStats = (): Record<MarketType, MarketStats> => ({
+  crypto:   { wins: 0, losses: 0, pnl: 0 },
+  sports:   { wins: 0, losses: 0, pnl: 0 },
+  esports:  { wins: 0, losses: 0, pnl: 0 },
+  politics: { wins: 0, losses: 0, pnl: 0 },
+  other:    { wins: 0, losses: 0, pnl: 0 },
+});
 
+function deriveMarketStatsFromTrades(trades: JournalEntry[]): Record<MarketType, MarketStats> {
+  const base = emptyStats();
   for (const t of trades) {
-    // Use pre-classified market_type from journal, fallback to classify from title
-    const raw = (t.market_type ?? '').toLowerCase();
-    const mt: MarketType =
-      raw === 'sports'   ? 'sports' :
-      raw === 'crypto'   ? 'crypto' :
-      raw === 'crypto_5m' ? 'crypto' :
-      raw === 'politics' ? 'politics' :
-      classifyMarket(t.title || t.leader || '');
+    const mt = normalizeJournalType(t.market_type ?? '', t.title ?? t.leader ?? '');
     const s = base[mt];
     if (t.won) s.wins++; else s.losses++;
     s.pnl += t.pnl;
   }
-
   return base;
 }
 
 function deriveMarketStatsFromLogs(logs: ExecutionLog[]): Record<MarketType, MarketStats> {
-  const base: Record<MarketType, MarketStats> = {
-    sports:   { wins: 0, losses: 0, pnl: 0 },
-    crypto:   { wins: 0, losses: 0, pnl: 0 },
-    politics: { wins: 0, losses: 0, pnl: 0 },
-    other:    { wins: 0, losses: 0, pnl: 0 },
-  };
-
+  const base = emptyStats();
   for (const log of logs) {
     if (!log.action_type?.match(/WIN|LOSS/)) continue;
     const mt = classifyMarket(log.market_name);
@@ -70,7 +72,6 @@ function deriveMarketStatsFromLogs(logs: ExecutionLog[]): Record<MarketType, Mar
     if (log.action_type?.includes('LOSS')) s.losses++;
     if (log.pnl_usdc) s.pnl += log.pnl_usdc;
   }
-
   return base;
 }
 
@@ -94,13 +95,14 @@ function StatBlock({ label, value, sub, colorClass }: {
 // ── Market row ────────────────────────────────────────────────────────────────
 
 const MARKET_ICONS: Record<MarketType, string> = {
-  sports:   '[BALL]',
   crypto:   '[BTC]',
+  sports:   '[BALL]',
+  esports:  '[GG]',
   politics: '[POL]',
   other:    '[?]',
 };
 
-const MARKET_ORDER: MarketType[] = ['crypto', 'sports', 'politics', 'other'];
+const MARKET_ORDER: MarketType[] = ['crypto', 'sports', 'esports', 'politics', 'other'];
 
 function MarketRow({ type, stats }: { type: MarketType; stats: MarketStats }) {
   const total = stats.wins + stats.losses;

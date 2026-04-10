@@ -98,9 +98,25 @@ function toExecutionLog(e: EngineLogLine): ExecutionLog {
     }
   }
 
-  // ── ELITE_COPY / COPY ──────────────────────────────────────────────────────
-  if (tag === 'ELITE_COPY' || tag === 'COPY') {
-    action_type = 'COPY';
+  // ── GENGAR (copy trader) / legacy COPY tags ────────────────────────────────
+  if (tag === 'GENGAR' || tag === 'GENGAR_ELITE' || tag === 'GENGAR_BTC' ||
+      tag === 'ELITE_COPY' || tag === 'COPY') {
+    action_type = tag;   // keep full tag for styling (GENGAR_ELITE, GENGAR_BTC, etc.)
+    // ORDER FILLED success → classify as success for audio/radar
+    if (msg.toUpperCase().includes('ORDER FILLED')) {
+      severity = 'success';
+      const priceMatch = msg.match(/@\s*\$?([\d.]+)/);
+      const shMatch    = msg.match(/([\d.]+)\s*sh/i);
+      return {
+        id: idCounter--,
+        action_type,
+        pnl_usdc: undefined,
+        market_name: undefined,
+        severity,
+        message: shMatch && priceMatch ? `ORDER FILLED ${shMatch[1]}sh @ $${priceMatch[1]}` : msg.slice(0, 100),
+        timestamp: e.ts,
+      };
+    }
     // Extract wallet address if present
     const walletMatch = msg.match(/0x[a-fA-F0-9]{8,}/);
     const budgetMatch = msg.match(/budget=\$([\d.]+)/i);

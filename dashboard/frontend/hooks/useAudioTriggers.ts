@@ -16,8 +16,9 @@ import { getStreakSound, getStreakDelay } from '@/lib/soundEngine';
  *                      → setTimeout(streakSound, getStreakDelay(streak))
  *   [LOSS]             → playSound('LOSS_CLOSE') immediately
  *   [KELLY_EXIT]       → playSound('LOSS_CLOSE') immediately
- *   [COPY]             → playSound('TRADE_OPEN')
+ *   [GENGAR*]          → playSound('TRADE_OPEN')  (ORDER_FILLED trigger)
  *   [AUTO_BTC]         → playSound('TRADE_OPEN')  (ORDER_FILLED trigger)
+ *   [WEEKLY_CRYPTO]    → playSound('TRADE_OPEN')  (ORDER_FILLED trigger)
  *   [TRADE_CLOSE]      → playSound('TRADE_CLOSE')
  *   LEVEL_UP event     → playLevelUp()
  */
@@ -56,8 +57,19 @@ export function useAudioTriggers(currentXPLevel?: number) {
           const action = msg.action_type as string | undefined;
           if (!action) return;
 
-          // ORDER_FILLED trigger: [COPY] or [AUTO_BTC]
-          if (action === '[COPY]' || action === '[AUTO_BTC]') {
+          // ORDER_FILLED trigger: GENGAR copy traders, AUTO_BTC, WEEKLY_CRYPTO
+          const isFillTrigger =
+            action === '[GENGAR]' ||
+            action === '[GENGAR_ELITE]' ||
+            action === '[GENGAR_BTC]' ||
+            action === 'GENGAR' ||
+            action === 'GENGAR_ELITE' ||
+            action === 'GENGAR_BTC' ||
+            action === 'ORDER_FILLED' ||
+            action === '[COPY]' ||           // legacy
+            action === '[AUTO_BTC]' ||
+            action === '[WEEKLY_CRYPTO]';
+          if (isFillTrigger) {
             playSound('TRADE_OPEN');
             return;
           }

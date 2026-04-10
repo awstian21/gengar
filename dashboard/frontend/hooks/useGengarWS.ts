@@ -274,13 +274,20 @@ export function useGengarWS(): GengarState {
 
             // Add execution log entry
             if (msg.type === 'TRADE_OPENED') {
+              // Map strategy → action_type tag (GENGAR / GENGAR_ELITE / GENGAR_BTC / AUTO_BTC / HAUNTER / …)
+              const strategy = String(d?.strategy ?? '').toUpperCase();
+              const tag =
+                strategy === 'COPY_TRADER'     ? 'GENGAR' :
+                strategy === 'ELITE_COPY'      ? 'GENGAR_ELITE' :
+                strategy === 'BTC_COPY_TRADER' ? 'GENGAR_BTC' :
+                strategy || 'GENGAR';
               const entry: ExecutionLog = {
                 id: ++logIdCounter,
-                action_type: 'COPY',
+                action_type: tag,
                 pnl_usdc:    undefined,
                 market_name: (d?.asset as string) ?? '',
-                severity:    'info',
-                message:     `${d?.strategy ?? '?'} ${d?.direction ?? '?'} $${d?.size_usdc ?? 0} @ ${d?.entry_price ?? 0}`,
+                severity:    'success',
+                message:     `ORDER FILLED ${d?.direction ?? '?'} $${d?.size_usdc ?? 0} @ ${d?.entry_price ?? 0}`,
                 timestamp:   new Date().toISOString(),
               };
               setExecLogs(prev => [...prev.slice(-(MAX_LOGS - 1)), entry]);

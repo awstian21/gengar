@@ -1,5 +1,5 @@
 'use client';
-import { useState, Fragment } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGamification, type Achievement } from '@/lib/useGamification';
 
@@ -12,7 +12,7 @@ const RARITY_CONFIG = {
     label: 'COMMON',
     border: '#1E1E2E',
     glow: 'transparent',
-    badge: 'text-[#6B7280] border-[#1E1E2E] bg-[#13131A]',
+    badge: 'text-[#9CA3AF] border-[#1E1E2E] bg-[#13131A]',
     ring: 'border-[#1E1E2E]',
   },
   rare: {
@@ -111,14 +111,14 @@ function AchievementCard({
       </div>
 
       {/* Description */}
-      <div className="text-[10px] text-[#6B7280] leading-snug pr-4">
+      <div className="text-[10px] text-[#9CA3AF] leading-snug pr-4">
         {achievement.description}
       </div>
 
       {/* Progress bar (partial achievements) */}
       {hasProgress && (
         <div className="mt-2">
-          <div className="flex justify-between text-[9px] font-mono text-[#6B7280] mb-1">
+          <div className="flex justify-between text-[9px] font-mono text-[#9CA3AF] mb-1">
             <span>Progress</span>
             <span>{achievement.current?.toFixed(0)} / {achievement.target}</span>
           </div>
@@ -136,7 +136,7 @@ function AchievementCard({
 
       {/* Unlock timestamp */}
       {unlocked && achievement.unlockedAt && (
-        <div className="mt-2 text-[9px] font-mono text-[#6B7280]">
+        <div className="mt-2 text-[9px] font-mono text-[#9CA3AF]">
           Unlocked {new Date(achievement.unlockedAt).toLocaleDateString('en-US', {
             month: 'short', day: 'numeric', year: 'numeric',
           })}
@@ -210,7 +210,7 @@ function AchievementModal({
               <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${rarity.badge}`}>
                 {rarity.label}
               </span>
-              <span className={`text-[10px] font-mono ${unlocked ? 'text-[#00FF41]' : 'text-[#6B7280]'}`}>
+              <span className={`text-[10px] font-mono ${unlocked ? 'text-[#00FF41]' : 'text-[#9CA3AF]'}`}>
                 {unlocked ? '✓ UNLOCKED' : '○ LOCKED'}
               </span>
             </div>
@@ -220,7 +220,7 @@ function AchievementModal({
           <h2 className="font-mono font-black text-lg text-[#E2E8F0] mb-2">
             {achievement.title}
           </h2>
-          <p className="text-sm text-[#6B7280] leading-relaxed mb-4">
+          <p className="text-sm text-[#9CA3AF] leading-relaxed mb-4">
             {achievement.description}
           </p>
 
@@ -228,7 +228,7 @@ function AchievementModal({
           {achievement.target && (
             <div className="mb-4">
               <div className="flex justify-between text-xs font-mono mb-1.5">
-                <span className="text-[#6B7280]">Progress</span>
+                <span className="text-[#9CA3AF]">Progress</span>
                 <span style={{ color: rarity.border }}>
                   {achievement.current?.toFixed(achievement.id === 'volume_lord' ? 2 : 0)}
                   {' / '}
@@ -250,7 +250,7 @@ function AchievementModal({
 
           {/* Unlock date */}
           {unlocked && achievement.unlockedAt && (
-            <div className="text-xs font-mono text-[#6B7280] mb-4">
+            <div className="text-xs font-mono text-[#9CA3AF] mb-4">
               Achieved on {new Date(achievement.unlockedAt).toLocaleString('en-US', {
                 month: 'long', day: 'numeric', year: 'numeric',
                 hour: '2-digit', minute: '2-digit',
@@ -262,7 +262,7 @@ function AchievementModal({
           <div className="flex gap-2">
             <button
               onClick={onClose}
-              className="flex-1 py-2 rounded border border-[#1E1E2E] text-xs font-mono text-[#6B7280] hover:border-[#3D2A8A] hover:text-[#E2E8F0] transition-colors"
+              className="flex-1 py-2 rounded border border-[#1E1E2E] text-xs font-mono text-[#9CA3AF] hover:border-[#3D2A8A] hover:text-[#E2E8F0] transition-colors"
             >
               Close
             </button>
@@ -297,9 +297,9 @@ function StatsBar() {
   const metrics = [
     { label: 'Total Wins',   value: stats.totalWins,          color: '#00FF41' },
     { label: 'Win Rate',     value: `${winRate}%`,            color: '#00FF41' },
-    { label: 'Best Streak',  value: `×${stats.bestWinStreak}`, color: '#7852FF' },
-    { label: 'Volume',       value: `$${stats.totalVolume.toFixed(0)}`, color: '#FFB800' },
-    { label: 'Achievements', value: `${unlocked}/${achievements.length}`, color: '#FFB800' },
+    { label: 'Best Streak',  value: `×${stats.bestWinStreak}`, color: '#00FF88' },
+    { label: 'Volume',       value: `$${stats.totalVolume.toFixed(0)}`, color: '#00FF41' },
+    { label: 'Achievements', value: `${unlocked}/${achievements.length}`, color: '#00FF88' },
   ];
 
   return (
@@ -309,7 +309,7 @@ function StatsBar() {
           <div style={{ color: m.color }} className="font-mono font-bold text-sm">
             {m.value}
           </div>
-          <div className="text-[9px] text-[#6B7280] font-mono uppercase tracking-wide mt-0.5">
+          <div className="text-[9px] text-[#9CA3AF] font-mono uppercase tracking-wide mt-0.5">
             {m.label}
           </div>
         </div>
@@ -322,18 +322,42 @@ function StatsBar() {
 // TROPHY ROOM — main export
 // ─────────────────────────────────────────────
 
+type StatusFilter = 'all' | 'unlocked' | 'locked';
+type CategoryFilter = 'all' | 'general' | 'daily' | 'weekly' | 'monthly';
+
+const CATEGORY_META: Record<CategoryFilter, { label: string; color: string }> = {
+  all:     { label: 'All',     color: '#00FF41' },
+  general: { label: 'General', color: '#00FF88' },
+  daily:   { label: 'Daily',   color: '#00CC33' },
+  weekly:  { label: 'Weekly',  color: '#7852FF' },
+  monthly: { label: 'Monthly', color: '#FFB800' },
+};
+
 export function TrophyRoom() {
   const { achievements } = useGamification();
   const [selected, setSelected] = useState<Achievement | null>(null);
-  const [filter, setFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
 
   const filtered = achievements.filter((a) => {
-    if (filter === 'unlocked') return !!a.unlockedAt;
-    if (filter === 'locked')   return !a.unlockedAt;
+    if (filter === 'unlocked' && !a.unlockedAt) return false;
+    if (filter === 'locked'   &&  a.unlockedAt) return false;
+    if (categoryFilter !== 'all' && a.category !== categoryFilter) return false;
     return true;
   });
 
   const unlockedCount = achievements.filter((a) => !!a.unlockedAt).length;
+
+  // Count unlocked per category for the tab badges
+  const countByCategory = (cat: CategoryFilter): { unlocked: number; total: number } => {
+    const subset = cat === 'all'
+      ? achievements
+      : achievements.filter((a) => a.category === cat);
+    return {
+      unlocked: subset.filter((a) => !!a.unlockedAt).length,
+      total: subset.length,
+    };
+  };
 
   const handleShare = (achievement: Achievement) => {
     const url = `${window.location.origin}/api/og?` + new URLSearchParams({
@@ -355,16 +379,16 @@ export function TrophyRoom() {
     <>
       <div className="h-full flex flex-col bg-[#0D0D12] rounded-md border border-[#1E1E2E] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#1E1E2E] flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[#1E1E2E] flex-shrink-0 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[#7852FF] text-sm">[CUP]</span>
             <span className="font-mono font-bold text-sm text-[#E2E8F0]">Trophy Room</span>
-            <span className="text-[10px] font-mono text-[#6B7280]">
+            <span className="text-[10px] font-mono text-[#9CA3AF]">
               {unlockedCount}/{achievements.length}
             </span>
           </div>
 
-          {/* Filter tabs */}
+          {/* Status filter tabs */}
           <div className="flex gap-1">
             {(['all', 'unlocked', 'locked'] as const).map((f) => (
               <button
@@ -374,7 +398,7 @@ export function TrophyRoom() {
                   text-[10px] font-mono px-2 py-1 rounded transition-colors
                   ${filter === f
                     ? 'bg-[#7852FF] text-white'
-                    : 'text-[#6B7280] hover:text-[#E2E8F0]'
+                    : 'text-[#9CA3AF] hover:text-[#E2E8F0]'
                   }
                 `}
               >
@@ -382,6 +406,36 @@ export function TrophyRoom() {
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Category filter row */}
+        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-[#1E1E2E] flex-shrink-0 overflow-x-auto">
+          {(['all', 'general', 'daily', 'weekly', 'monthly'] as const).map((c) => {
+            const { unlocked, total } = countByCategory(c);
+            const active = categoryFilter === c;
+            const meta = CATEGORY_META[c];
+            return (
+              <button
+                key={c}
+                onClick={() => setCategoryFilter(c)}
+                style={active ? {
+                  borderColor: meta.color,
+                  color: meta.color,
+                  boxShadow: `0 0 10px ${meta.color}33, inset 0 0 12px ${meta.color}22`,
+                } : {}}
+                className={`
+                  text-[10px] font-mono px-2.5 py-1 rounded border transition-all whitespace-nowrap
+                  ${active
+                    ? 'bg-[#0D0D12]'
+                    : 'border-[#1E1E2E] text-[#9CA3AF] hover:text-[#E2E8F0] hover:border-[#3D2A8A]'
+                  }
+                `}
+              >
+                <span className="font-bold">{meta.label}</span>
+                <span className="ml-1.5 opacity-70">{unlocked}/{total}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Stats */}
@@ -417,7 +471,7 @@ export function TrophyRoom() {
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <span className="text-3xl mb-3">[G]</span>
-              <div className="text-sm font-mono text-[#6B7280]">
+              <div className="text-sm font-mono text-[#9CA3AF]">
                 {filter === 'unlocked'
                   ? 'No achievements unlocked yet. Keep trading!'
                   : 'All achievements unlocked. Legendary.'}
@@ -467,7 +521,7 @@ export function AchievementUnlockToast({ achievement, onDismiss }: {
     >
       <span className="text-2xl">{achievement.icon}</span>
       <div>
-        <div className="text-[10px] font-mono text-[#6B7280] mb-0.5">
+        <div className="text-[10px] font-mono text-[#9CA3AF] mb-0.5">
           Achievement Unlocked
         </div>
         <div style={{ color: rarity.border }} className="font-mono font-bold text-sm">

@@ -429,15 +429,62 @@ export function PnlDistribution({ trades }: PnlDistributionProps) {
 
 // ── 3C: Portfolio Tick-by-Tick ────────────────────────────────────────────────
 
+type TimeframeMode = 'daily' | 'weekly' | 'monthly';
+
 interface PortfolioChartProps {
   balanceHistory: BalancePoint[];
   trades: JournalEntry[];
   liveBalance: number | null;
 }
 
+/**
+ * Bucket balance-history points into daily/weekly/monthly closing values.
+ * - daily   → last point of each UTC day
+ * - weekly  → last point of each ISO-week (Mon-Sun)
+ * - monthly → last point of each calendar month
+ * Keeps the raw first point as seed so the curve always starts on the
+ * account's initial balance. Returns raw `pts` when the series is too short
+ * (<3 points) to be bucketed meaningfully.
+ */
+function bucketHistory(pts: BalancePoint[], mode: TimeframeMode): BalancePoint[] {
+  if (pts.length < 3 || mode === 'daily' && pts.length < 8) {
+    // Very short series → let the raw tick-by-tick curve render
+    if (mode === 'daily') return pts;
+  }
+  const keyOf = (ts: number): string => {
+    const d = new Date(ts * 1000);
+    if (mode === 'daily') {
+      return `${d.getUTCFullYear()}-${(d.getUTCMonth() + 1).toString().padStart(2, '0')}-${d.getUTCDate().toString().padStart(2, '0')}`;
+    }
+    if (mode === 'weekly') {
+      // ISO week: Monday start
+      const tmp = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+      const dayNum = (tmp.getUTCDay() + 6) % 7;  // Mon=0..Sun=6
+      tmp.setUTCDate(tmp.getUTCDate() - dayNum + 3);
+      const firstThursday = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 4));
+      const week = 1 + Math.round(((tmp.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+      return `${tmp.getUTCFullYear()}-W${week.toString().padStart(2, '0')}`;
+    }
+    // monthly
+    return `${d.getUTCFullYear()}-${(d.getUTCMonth() + 1).toString().padStart(2, '0')}`;
+  };
+
+  // Last point per bucket = closing balance of that bucket
+  const closing = new Map<string, BalancePoint>();
+  for (const p of pts) closing.set(keyOf(p.ts), p);
+  const bucketed = Array.from(closing.values()).sort((a, b) => a.ts - b.ts);
+
+  // Seed with the very first raw point so the curve starts from account start
+  if (bucketed.length > 0 && bucketed[0].ts !== pts[0].ts) {
+    bucketed.unshift(pts[0]);
+  }
+  return bucketed;
+}
+
 export function PortfolioChart({ balanceHistory, trades, liveBalance }: PortfolioChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<TimeframeMode>('daily');
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -457,11 +504,12 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.fillRect(0, 0, W, H);
 
     // Show history from API + append liveBalance as current point
-    const pts: BalancePoint[] = [...balanceHistory];
+    const raw: BalancePoint[] = [...balanceHistory];
     if (liveBalance !== null && liveBalance > 0) {
-      pts.push({ ts: Date.now() / 1000, balance: liveBalance });
+      raw.push({ ts: Date.now() / 1000, balance: liveBalance });
     }
-    // For Vercel (no WS): if no liveBalance and we have data, use last point as-is
+    // Apply daily/weekly/monthly bucketing
+    const pts: BalancePoint[] = bucketHistory(raw, mode);
 
     if (pts.length < 2) {
       ctx.fillStyle = C.textDim;
@@ -580,11 +628,15 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Mini volume bars at bottom (trade activity per bucket)
+    // Mini volume bars at bottom (trade activity per bucket) — matrix green
+    // with glow so they pop against the dark background.
     const BUCKETS = 20;
     const bucketSize = Math.ceil(pts.length / BUCKETS);
     const tradeTimes = new Set(trades.map(t => t.ts));
-    const barH = 10;
+    const barH = 12;
+    ctx.save();
+    ctx.shadowColor = '#00FF41';
+    ctx.shadowBlur = 6;
     for (let b = 0; b < BUCKETS; b++) {
       const start = b * bucketSize;
       const end = Math.min(start + bucketSize, pts.length);
@@ -593,9 +645,15 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
       const x = toX(start);
       const bW = toX(end - 1) - x;
       const bH = Math.min(barH, count * 3);
-      ctx.fillStyle = 'rgba(0,255,65,0.18)';
+      // Gradient for each bar — brighter at top, softer at bottom
+      const grad = ctx.createLinearGradient(0, PAD.top + cH - bH, 0, PAD.top + cH + 2);
+      grad.addColorStop(0, 'rgba(0,255,65,0.85)');
+      grad.addColorStop(1, 'rgba(0,255,65,0.30)');
+      ctx.fillStyle = grad;
       ctx.fillRect(x, PAD.top + cH - bH + 2, Math.max(1, bW), bH);
     }
+    ctx.restore();
+    ctx.shadowBlur = 0;
 
     // Trade dots
     const tradeMap = new Map<number, JournalEntry>();
@@ -657,17 +715,46 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
     ctx.textAlign = 'left';
     ctx.fillText(`HWM $${peakBalance.toFixed(2)}`, W - PAD.right + 4, peakY - 2);
 
-  }, [balanceHistory, trades, liveBalance]);
+  }, [balanceHistory, trades, liveBalance, mode]);
 
   const current = liveBalance ?? (balanceHistory.length > 0 ? balanceHistory[balanceHistory.length - 1].balance : null);
   const first = balanceHistory.length > 0 ? balanceHistory[0].balance : null;
   const pnl = current !== null && first !== null ? current - first : null;
 
+  const TIMEFRAMES: { key: TimeframeMode; label: string }[] = [
+    { key: 'daily',   label: '1D' },
+    { key: 'weekly',  label: '1W' },
+    { key: 'monthly', label: '1M' },
+  ];
+
   return (
     <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
       <ChartHeader
         title="PORTFOLIO CURVE"
-        subtitle={pnl !== null ? `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} today` : undefined}
+        subtitle={pnl !== null ? `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} total` : undefined}
+        action={
+          <div className="flex gap-0 border border-terminal-border overflow-hidden">
+            {TIMEFRAMES.map(tf => {
+              const isActive = mode === tf.key;
+              return (
+                <button
+                  key={tf.key}
+                  type="button"
+                  onClick={() => setMode(tf.key)}
+                  className={`px-1.5 py-0.5 text-3xs font-mono tracking-widest uppercase transition-colors ${
+                    isActive
+                      ? 'bg-matrix/20 text-matrix glow-text-dim'
+                      : 'text-terminal-muted hover:text-matrix-mid hover:bg-matrix/5'
+                  }`}
+                  aria-pressed={isActive}
+                  aria-label={`Timeframe ${tf.label}`}
+                >
+                  {tf.label}
+                </button>
+              );
+            })}
+          </div>
+        }
       />
       <div ref={containerRef} className="flex-1 relative">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
