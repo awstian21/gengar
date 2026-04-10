@@ -17,12 +17,41 @@ function toExecutionLog(e: EngineLogLine): ExecutionLog {
   let pnl_usdc: number | undefined;
   let market_name: string | undefined;
 
-  // ── AUTO_BTC / WEEKLY_CRYPTO decision logic ────────────────────────────────
-  if (tag === 'AUTO_BTC' || tag === 'WEEKLY_CRYPTO') {
+  // ── AUTO_BTC / AUTO_SOL / AUTO_XRP / WEEKLY_CRYPTO decision logic ──────────
+  if (tag === 'AUTO_BTC' || tag === 'AUTO_SOL' || tag === 'AUTO_XRP' || tag === 'WEEKLY_CRYPTO') {
     // Indicator line: show vol/rsi info as a SKIP decision
     const volMatch = msg.match(/vol=([\d.]+)x\(need ([\d.]+)x\)/);
     const rsiMatch = msg.match(/rsi=([\d.]+)/);
     const priceMatch = msg.match(/price=([\d.]+)/);
+
+    // BTC state log (v9.3 correlation filter)
+    if (raw.includes('btc state:')) {
+      const dirMatch = msg.match(/dir=(\w+)/);
+      const streakMatch = msg.match(/streak_down=(\w+)/);
+      const dir = dirMatch?.[1] ?? '?';
+      const streak = streakMatch?.[1] === 'True';
+      return {
+        id: idCounter--,
+        action_type: `${tag}:BTC_FILTER`,
+        pnl_usdc: undefined,
+        market_name: undefined,
+        severity: streak ? 'error' : 'info',
+        message: streak ? `BTC streak DOWN → skip all entries` : `BTC dir=${dir} — filters active`,
+        timestamp: e.ts,
+      };
+    }
+    // BTC divergence / aligned signals
+    if (raw.includes('divergen') || raw.includes('alineado')) {
+      return {
+        id: idCounter--,
+        action_type: `${tag}:BTC_BOOST`,
+        pnl_usdc: undefined,
+        market_name: undefined,
+        severity: 'success',
+        message: msg.slice(0, 100),
+        timestamp: e.ts,
+      };
+    }
 
     if (volMatch) {
       const vol = parseFloat(volMatch[1]);
@@ -33,7 +62,7 @@ function toExecutionLog(e: EngineLogLine): ExecutionLog {
       if (vol < need) {
         action_type = `${tag}:SKIP`;
         severity = 'info';
-        const assetHint = price && price < 10000 ? 'ETH' : 'BTC';
+        const assetHint = tag === 'AUTO_SOL' ? 'SOL' : tag === 'AUTO_XRP' ? 'XRP' : price && price < 10000 ? 'ETH' : 'BTC';
         market_name = assetHint;
         // Format a readable message
         const rsiStr = rsi ? ` rsi=${rsi.toFixed(0)}` : '';

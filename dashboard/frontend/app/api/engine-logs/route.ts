@@ -18,22 +18,25 @@ const SKIP_PATTERNS = [
 // Lines to ALWAYS include (meaningful decisions/events)
 const INCLUDE_PATTERNS = [
   /\[AUTO_BTC\]/,
+  /\[AUTO_SOL\]/,                  // v9.1+
+  /\[AUTO_XRP\]/,                  // v9.1+
   /\[WEEKLY_CRYPTO\]/,
   /\[GENGAR\]/,
   /\[GENGAR_ELITE\]/,
   /\[GENGAR_BTC\]/,
-  /\[ELITE_COPY\]/,                // legacy, pre-rename
-  /\[COPY\]/,                      // legacy, pre-rename
+  /\[ELITE_COPY\]/,
+  /\[COPY\]/,
   /\[HAUNTER\]/,
   /\[KELLY\]/,
   /\[CAPITAL\]/,
   /\[TRADE\]/,
-  /\[ARB_SCAN\](?!.*REST scan)/,  // ARB_SCAN but NOT the routine scan line
-  /\[LAT_ARB\](?!.*sigma_)/,      // LAT_ARB but NOT sigma lines
+  /\[ARB_SCAN\](?!.*REST scan)/,
+  /\[LAT_ARB\](?!.*sigma_)/,
   /ORDER FILLED/,
   /WIN|LOSS|SKIP|REJECT|FILL|ENTRY|EXIT|ORDER|BUY|SELL/,
   /TRADE_OPEN|TRADE_CLOSE/,
   /edge=|gap=|Evaluando|indicators/,
+  /BTC state:|DIVERGEN|ALINEADO|streak/,  // v9.3 BTC correlation filters
   /skip:/i,
   /Razones skip/i,
 ];
