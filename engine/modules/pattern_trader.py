@@ -486,7 +486,10 @@ class PatternTrader:
                     return
 
                 order_id = resp.get("orderID", "")[:12]
-                logging.info(f"[PATTERN] Orden aceptada orderID={order_id}")
+                logging.info(
+                    f"[PATTERN] ORDER FILLED ${signal.size_usdc:.2f} @ {signal.price:.3f} "
+                    f"{signal.title[:35]} [{order_id}]"
+                )
 
             except Exception as exc:
                 logging.error(f"[PATTERN] Error colocando orden: {exc}", exc_info=True)
@@ -650,6 +653,7 @@ class PatternTrader:
             pnl             = pnl,
             won             = won,
             p_win_estimated = MARKET_SCORES.get(mtype, 0.5),
+            strategy        = "PATTERN",
         )
         await self._journal.record(entry_obj)
 

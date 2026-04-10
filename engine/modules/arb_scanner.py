@@ -376,7 +376,7 @@ class ArbScanner:
             fee_cost  = size_usdc * TAKER_FEE * 2
             net_pnl   = ev_usdc - fee_cost - GAS_USDC
             logging.info(
-                f"[ARB_SCAN] ARB EJECUTADO {slug[:30]}\n"
+                f"[ARB_SCAN] ORDER FILLED {slug[:30]}\n"
                 f"  {shares:.2f} shares YES@{yes_ask:.3f} + NO@{no_ask:.3f}\n"
                 f"  EV garantizado: +${ev_usdc:.3f}"
             )
@@ -392,6 +392,7 @@ class ArbScanner:
                 pnl=net_pnl,
                 won=True,
                 p_win_estimated=1.0,
+                strategy="ARB",
             )))
 
         except Exception as e:

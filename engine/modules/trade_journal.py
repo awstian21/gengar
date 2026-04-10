@@ -176,6 +176,7 @@ class JournalEntry:
     pnl: float
     won: bool
     p_win_estimated: float = 0.0  # p_win at entry (for IC tracking) # QUANT_UPGRADE v2
+    strategy: str = ""           # GENGAR | GENGAR_ELITE | AUTO_BTC | WEEKLY_CRYPTO | LAT_ARB | WHALE | ARB | HAUNTER | PATTERN
 
 
 # ── TradeJournal ──────────────────────────────────────────────────────────────
@@ -233,8 +234,9 @@ class TradeJournal:
                     f.write(json.dumps(asdict(entry)) + "\n")
             except Exception as e:
                 logging.warning(f"[JOURNAL] Error guardando entrada: {e}")
+            strat_tag = f" | strat={entry.strategy}" if entry.strategy else ""
             logging.info(
-                f"[JOURNAL] {entry.leader} | {entry.market_type} | "
+                f"[JOURNAL] {entry.leader} | {entry.market_type}{strat_tag} | "
                 f"{'WIN' if entry.won else 'LOSS'} | "
                 f"P&L={entry.pnl:+.2f} | entry={entry.entry_price:.3f}"
             )
@@ -242,12 +244,15 @@ class TradeJournal:
     # ── Consultas ─────────────────────────────────────────────────────────────
 
     def _filtered(self, leader: Optional[str] = None,
-                  market_type: Optional[str] = None) -> list[JournalEntry]:
+                  market_type: Optional[str] = None,
+                  strategy: Optional[str] = None) -> list[JournalEntry]:
         entries = self._entries
         if leader:
             entries = [e for e in entries if e.leader == leader]
         if market_type:
             entries = [e for e in entries if e.market_type == market_type]
+        if strategy:
+            entries = [e for e in entries if e.strategy == strategy]
         return entries
 
     def win_rate(self, leader: Optional[str] = None,
@@ -289,6 +294,30 @@ class TradeJournal:
             result[name] = {
                 "win_rate": wr, "pnl": s["pnl"],
                 "trades": total, "by_type": by_type
+            }
+        return result
+
+    def strategy_stats(self) -> dict:
+        """Estadísticas por strategy tag (GENGAR, GENGAR_ELITE, AUTO_BTC, etc.)."""
+        strategies: dict[str, dict] = {}
+        for e in self._entries:
+            tag = e.strategy or "unknown"
+            s = strategies.setdefault(tag, {
+                "wins": 0, "losses": 0, "pnl": 0.0, "sizes": []
+            })
+            s["wins" if e.won else "losses"] += 1
+            s["pnl"] += e.pnl
+            s["sizes"].append(e.size_usdc)
+
+        result = {}
+        for tag, s in strategies.items():
+            total = s["wins"] + s["losses"]
+            wr = s["wins"] / total if total else 0.5
+            avg_size = sum(s["sizes"]) / len(s["sizes"]) if s["sizes"] else 0
+            result[tag] = {
+                "win_rate": wr, "pnl": round(s["pnl"], 2),
+                "trades": total, "avg_size": round(avg_size, 2),
+                "wins": s["wins"], "losses": s["losses"]
             }
         return result
 

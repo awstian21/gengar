@@ -27,7 +27,7 @@ _ORDER_FILLED = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfec
 _USDC_ASSET_ID = 0
 
 # ── Parámetros del detector ───────────────────────────────────────────────────
-MIN_WHALE_USDC  = 20.0    # lowered from $50 → more signals (whale = $20+ single buy)
+MIN_WHALE_USDC  = 15.0    # OPT-03: backtest WR=89.2% EV=$1.001 N=20567 (+20% signals)
 MIN_PRICE       = 0.50    # widened range — $0.50 still has edge per backtest
 MAX_PRICE       = 0.90    # near-certain cutoff
 MAX_COPY_USDC = 3.00    # $3 per whale trade
@@ -249,6 +249,7 @@ class WhaleDetector:
                 pnl=0.0,
                 won=False,
                 p_win_estimated=current_price,
+                strategy="WHALE",
             )))
             return
 
@@ -266,7 +267,7 @@ class WhaleDetector:
                 self._cooldown[token_id] = now
                 self._budget_spent += size
                 logging.info(
-                    f"[WHALE] COPIADA whale ${whale_usdc:.0f} → "
+                    f"[WHALE] ORDER FILLED whale ${whale_usdc:.0f} → "
                     f"${size:.2f} @ {current_price:.3f} token={token_id[:12]}..."
                 )
                 TG_STATE["open_positions"][token_id] = {
@@ -290,6 +291,7 @@ class WhaleDetector:
                     pnl=0.0,
                     won=False,
                     p_win_estimated=current_price,
+                    strategy="WHALE",
                 )))
             else:
                 logging.info(f"[WHALE] FOK no ejecutado: {resp}")

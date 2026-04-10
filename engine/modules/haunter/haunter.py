@@ -199,7 +199,7 @@ class Haunter:
                 }
                 oid = resp.get("orderID", "?")[:10]
                 logging.info(
-                    f"[HAUNTER] OK {direction} {shares}sh @ ${ask:.3f} = ${actual_usdc:.4f} "
+                    f"[HAUNTER] ORDER FILLED {direction} {shares}sh @ ${ask:.3f} = ${actual_usdc:.4f} "
                     f"oid={oid}"
                 )
                 TG_STATE["open_positions"][token_id] = {
@@ -295,6 +295,7 @@ class Haunter:
                     token_id=token_id, title=f"BTC {trade['direction']}",
                     entry_price=trade["entry_price"], exit_price=price,
                     size_usdc=trade["actual_usdc"], pnl=pnl, won=True,
+                    strategy="HAUNTER",
                 )))
 
             elif 0 < price <= 0.05:
@@ -320,4 +321,5 @@ class Haunter:
                     token_id=token_id, title=f"BTC {trade['direction']}",
                     entry_price=trade["entry_price"], exit_price=price,
                     size_usdc=trade["actual_usdc"], pnl=pnl, won=False,
+                    strategy="HAUNTER",
                 )))

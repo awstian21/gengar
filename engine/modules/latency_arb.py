@@ -191,8 +191,12 @@ class LatencyArbEngine:
         backoff = 1.0
         while True:
             try:
-                async with websockets.connect(url, ping_interval=20,
-                                              ping_timeout=10) as ws:
+                # Tolerancias altas: Binance ping responses pueden llegar 15s+ en picos de carga
+                # ping_interval=45, ping_timeout=30 → evita false-positive keepalive timeouts
+                async with websockets.connect(url, ping_interval=45,
+                                              ping_timeout=30,
+                                              close_timeout=5,
+                                              max_queue=256) as ws:
                     backoff = 1.0
                     async for raw in ws:
                         try:
@@ -216,10 +220,14 @@ class LatencyArbEngine:
                                     self._sigma_log_ts = now
                         except (KeyError, ValueError, TypeError):
                             pass
+            except asyncio.TimeoutError:
+                # Timeout puntual: reconectar rapido sin penalizar backoff
+                logging.info(f"[BINANCE:{asset}] timeout — reconnect fast")
+                await asyncio.sleep(1.0)
             except Exception as e:
-                logging.warning(f"[BINANCE:{asset}] {e} — retry {backoff}s")
-                await asyncio.sleep(min(backoff, 60))
-                backoff *= 2
+                logging.warning(f"[BINANCE:{asset}] {e} — retry {backoff:.0f}s")
+                await asyncio.sleep(min(backoff, 30))
+                backoff = min(backoff * 2, 30)
 
     async def _poly_ws(self):
         while True:
@@ -422,6 +430,11 @@ class LatencyArbEngine:
                 logging.error(f"[ARB] Rechazada: {resp.get('errorMsg')}")
                 return
             order_id = resp.get("orderID", "")
+            logging.info(
+                f"[ARB] ORDER FILLED {sig.asset} {sig.direction} "
+                f"${sig.kelly_size_usdc:.2f} @ {sig.poly_price:.3f} "
+                f"EV=+{sig.ev_net:.4f} [{order_id[:8]}]"
+            )
 
         self._active[sig.token_id] = {
             "order_id":    order_id,
@@ -451,6 +464,7 @@ class LatencyArbEngine:
             pnl=0.0,
             won=False,
             p_win_estimated=sig.ev_net + sig.poly_price,
+            strategy="LAT_ARB",
         )))
 
     async def _auto_exit(self, token_id: str, event: TradeEvent):

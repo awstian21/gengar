@@ -7,7 +7,7 @@ Diferencias clave vs copy_trader.py:
   - Wallets cargados dinámicamente desde elite_traders.json (WR > 60%, no-crypto)
   - Budget por wallet = $20 / num_wallets, máximo $5 por wallet
   - Comparte TG_STATE y TradeJournal con el copy_trader principal
-  - Log prefix: [ELITE_COPY]
+  - Log prefix: [GENGAR_ELITE]
 
 Filtros idénticos a copy_trader.py:
   - Solo sports/politics (excluye crypto_5m, other)
@@ -127,7 +127,7 @@ RISK = {
     "data_api":           "https://data-api.polymarket.com",
     "gamma_api":          "https://gamma-api.polymarket.com",
     "monitor_interval_s": 30,
-    "kelly_max_fraction": 0.15,   # raised 0.08→0.15: permite apuestas más grandes; min_order=$1
+    "kelly_max_fraction": 0.10,   # OPT-05: regression fix, cap=0.10 per CAPITAL_RULES invariant
     "stop_loss_fraction": 0.50,
 }
 
@@ -179,17 +179,17 @@ def _load_elite_wallets(json_path: Path) -> list[dict]:
     Retorna lista de dicts con shape compatible con LEADERS de copy_trader.py.
     """
     if not json_path.exists():
-        logging.warning(f"[ELITE_COPY] {json_path} no encontrado — sin wallets elite")
+        logging.warning(f"[GENGAR_ELITE] {json_path} no encontrado — sin wallets elite")
         return []
 
     try:
         raw = json.loads(json_path.read_text(encoding="utf-8"))
     except Exception as e:
-        logging.error(f"[ELITE_COPY] Error leyendo {json_path}: {e}")
+        logging.error(f"[GENGAR_ELITE] Error leyendo {json_path}: {e}")
         return []
 
     if not isinstance(raw, list):
-        logging.error(f"[ELITE_COPY] Formato inesperado en {json_path} (no es lista)")
+        logging.error(f"[GENGAR_ELITE] Formato inesperado en {json_path} (no es lista)")
         return []
 
     qualified: list[dict] = []
@@ -209,13 +209,13 @@ def _load_elite_wallets(json_path: Path) -> list[dict]:
         qualified.append(entry)
 
     logging.info(
-        f"[ELITE_COPY] Filtros: {skipped_wr} WR<60% | {skipped_crypto} crypto | "
+        f"[GENGAR_ELITE] Filtros: {skipped_wr} WR<60% | {skipped_crypto} crypto | "
         f"{skipped_whale} market-movers (avg>${_MAX_AVG_TRADE_USDC:.0f}) | "
         f"{len(qualified)} calificados"
     )
 
     if not qualified:
-        logging.warning("[ELITE_COPY] Ningún wallet califica — relajando filtro market-mover")
+        logging.warning("[GENGAR_ELITE] Ningún wallet califica — relajando filtro market-mover")
         # Fallback: permitir hasta $5K avg si no hay suficientes
         for entry in raw:
             wr = float(entry.get("win_rate", 0))
@@ -231,7 +231,7 @@ def _load_elite_wallets(json_path: Path) -> list[dict]:
     # Con 30 wallets → $20/30 = $0.67/wallet, suficiente para trades FOK de $1.00.
     if len(qualified) > ELITE_MAX_WALLETS:
         logging.info(
-            f"[ELITE_COPY] {len(qualified)} wallets calificados -> tomando top {ELITE_MAX_WALLETS}"
+            f"[GENGAR_ELITE] {len(qualified)} wallets calificados -> tomando top {ELITE_MAX_WALLETS}"
         )
         qualified = qualified[:ELITE_MAX_WALLETS]
 
@@ -257,7 +257,7 @@ def _load_elite_wallets(json_path: Path) -> list[dict]:
         })
 
     logging.info(
-        f"[ELITE_COPY] {len(leaders)} wallets cargados "
+        f"[GENGAR_ELITE] {len(leaders)} wallets cargados "
         f"(budget=${per_wallet:.2f}/wallet, total=${per_wallet*len(leaders):.2f})"
     )
     return leaders
@@ -287,7 +287,7 @@ class EliteCopyTrader:
     # 0.50-0.65: WR=27.3%, -$13.72 | 0.65-0.80: WR=88.9%, +$3.11 (N=24 trades)
     # ep>0.72 (sports): 1 loss -$7.70 + 4 wins +$4.08 = -$3.62 neto → filtrar
     # Proyeccion: +$15.08 por 100 trades filtrando ep>0.72
-    _MIN_COPY_PRICE  = 0.55    # lowered: parquet 100M trades 0.55-0.65 WR=72-78%, PnL positivo
+    _MIN_COPY_PRICE  = 0.60    # OPT-02: backtest 2M trades WR=91.1% EV=+$0.644 (N=6361)
     _MAX_COPY_PRICE  = 0.92       # raised to match copy_trader
     _ALLOWED_TYPES   = {"sports", "esports", "other"}
     _POLITICS_MAX_PRICE = 0.55   # politics_max: min_price=0.55 = politics_max → acceso mínimo permitido
@@ -323,7 +323,7 @@ class EliteCopyTrader:
         self._leaders: list[dict] = _load_elite_wallets(_json_path)
 
         if not self._leaders:
-            logging.warning("[ELITE_COPY] Sin wallets — módulo iniciará pero no copiará nada")
+            logging.warning("[GENGAR_ELITE] Sin wallets — módulo iniciará pero no copiará nada")
 
         # Capital tracking por líder
         self._spent:         dict[str, float] = {L["name"]: 0.0 for L in self._leaders}
@@ -500,7 +500,7 @@ class EliteCopyTrader:
             if cls._CLOSED_FILE.exists():
                 data = json.loads(cls._CLOSED_FILE.read_text())
                 logging.info(
-                    f"[ELITE_COPY] {len(data)} posiciones ya redimidas (cargado de disco)"
+                    f"[GENGAR_ELITE] {len(data)} posiciones ya redimidas (cargado de disco)"
                 )
                 return set(data)
         except Exception:
@@ -513,7 +513,7 @@ class EliteCopyTrader:
             cls._CLOSED_FILE.parent.mkdir(exist_ok=True)
             cls._CLOSED_FILE.write_text(json.dumps(list(self._monitor_closed)))
         except Exception as e:
-            logging.debug(f"[ELITE_COPY] No se pudo guardar monitor_closed: {e}")
+            logging.debug(f"[GENGAR_ELITE] No se pudo guardar monitor_closed: {e}")
 
     def _get_w3(self) -> Web3:
         if self._w3 is None:
@@ -532,7 +532,7 @@ class EliteCopyTrader:
     async def run(self):
         if not self._leaders:
             logging.warning(
-                "[ELITE_COPY] Sin wallets válidos en elite_traders.json — "
+                "[GENGAR_ELITE] Sin wallets válidos en elite_traders.json — "
                 "módulo en standby"
             )
             # Standby loop: recarga cada 10 minutos por si el archivo aparece
@@ -552,13 +552,13 @@ class EliteCopyTrader:
                 return
 
         logging.info(
-            f"[ELITE_COPY] Iniciado | Budget total: ${ELITE_TOTAL_BUDGET:.2f} | "
+            f"[GENGAR_ELITE] Iniciado | Budget total: ${ELITE_TOTAL_BUDGET:.2f} | "
             f"Max/trade: ${ELITE_MAX_TRADE_USDC:.2f} | "
             f"Wallets: {len(self._leaders)}"
         )
         for L in self._leaders:
             logging.info(
-                f"[ELITE_COPY] {L['name']}: {L['wallet'][:12]}... "
+                f"[GENGAR_ELITE] {L['name']}: {L['wallet'][:12]}... "
                 f"WR={L['_wr']:.0%} budget=${L['budget_override']:.2f}"
             )
 
@@ -591,7 +591,7 @@ class EliteCopyTrader:
 
         remaining = self._effective_budget(leader) - self._spent[leader["name"]]
         if remaining < 0.10:
-            logging.info(f"[ELITE_COPY] {leader_name} sin budget restante (gastado=${self._spent[leader_name]:.2f})")
+            logging.info(f"[GENGAR_ELITE] {leader_name} sin budget restante (gastado=${self._spent[leader_name]:.2f})")
             return
 
         try:
@@ -600,7 +600,7 @@ class EliteCopyTrader:
                 f"[CHAIN] {leader_name} signal", leader
             )
         except Exception as e:
-            logging.error(f"[ELITE_COPY] _on_chain_signal error: {e}")
+            logging.error(f"[GENGAR_ELITE] _on_chain_signal error: {e}")
 
     # ── Startup seed ──────────────────────────────────────────────────────────
 
@@ -621,7 +621,7 @@ class EliteCopyTrader:
                             self._seen_tokens.add(tid)
                             pos_count += 1
             except Exception as e:
-                logging.warning(f"[ELITE_COPY] seed positions {leader['name']}: {e}")
+                logging.warning(f"[GENGAR_ELITE] seed positions {leader['name']}: {e}")
 
             try:
                 async with session.get(
@@ -639,10 +639,10 @@ class EliteCopyTrader:
                             self._seen_trades.add(tx)
                             tx_count += 1
             except Exception as e:
-                logging.warning(f"[ELITE_COPY] seed activity {leader['name']}: {e}")
+                logging.warning(f"[GENGAR_ELITE] seed activity {leader['name']}: {e}")
 
         logging.info(
-            f"[ELITE_COPY] Seed: {pos_count} posiciones + {tx_count} txs pre-vistos"
+            f"[GENGAR_ELITE] Seed: {pos_count} posiciones + {tx_count} txs pre-vistos"
         )
 
     # ── Loop de copia (REST) ──────────────────────────────────────────────────
@@ -657,13 +657,13 @@ class EliteCopyTrader:
             if current != self._last_period:
                 self._last_period = current
                 self._seen_tokens.clear()
-                logging.info(f"[ELITE_COPY] Nuevo periodo {current}")
+                logging.info(f"[GENGAR_ELITE] Nuevo periodo {current}")
 
             for leader in self._leaders:
                 try:
                     await self._poll_leader(session, leader)
                 except Exception as e:
-                    logging.error(f"[ELITE_COPY] {leader['name']} poll error: {e}")
+                    logging.error(f"[GENGAR_ELITE] {leader['name']} poll error: {e}")
 
             await asyncio.sleep(RISK["poll_s"])
 
@@ -705,7 +705,7 @@ class EliteCopyTrader:
                 max_age   = leader.get("max_age_s", 480)
                 if trade_age > max_age:
                     logging.info(
-                        f"[ELITE_COPY] SKIP {leader['name']} trade muy viejo "
+                        f"[GENGAR_ELITE] SKIP {leader['name']} trade muy viejo "
                         f"({trade_age:.0f}s > {max_age}s) {t.get('title','?')[:35]}"
                     )
                     continue
@@ -721,13 +721,13 @@ class EliteCopyTrader:
             # No averaging down: skip si ya tenemos posición en este token
             if asset in self._leader_tokens[leader["name"]]:
                 logging.info(
-                    f"[ELITE_COPY] SKIP {leader['name']} averaging-down en token ya abierto"
+                    f"[GENGAR_ELITE] SKIP {leader['name']} averaging-down en token ya abierto"
                 )
                 continue
 
             if not (RISK["min_price"] <= price <= RISK["max_price"]):
                 logging.info(
-                    f"[ELITE_COPY] SKIP precio líder {price:.3f} fuera de "
+                    f"[GENGAR_ELITE] SKIP precio líder {price:.3f} fuera de "
                     f"[{RISK['min_price']},{RISK['max_price']}] "
                     f"{leader['name']} {title[:35]}"
                 )
@@ -735,19 +735,19 @@ class EliteCopyTrader:
 
             # Verificar presupuesto total elite no agotado
             if self._total_budget_remaining() <= 0:
-                logging.warning("[ELITE_COPY] Presupuesto total $20 agotado")
+                logging.warning("[GENGAR_ELITE] Presupuesto total $20 agotado")
                 return
 
             # Filtros estadísticos
             ok, reason = self._should_copy(leader, title, price)
             if not ok:
-                logging.info(f"[ELITE_COPY] SKIP {leader['name']} — {reason}")
+                logging.info(f"[GENGAR_ELITE] SKIP {leader['name']} — {reason}")
                 continue
 
             mtype = reason
             ok2, reason2 = self._portfolio_ok(mtype)
             if not ok2:
-                logging.info(f"[ELITE_COPY] PORTFOLIO SKIP — {reason2}")
+                logging.info(f"[GENGAR_ELITE] PORTFOLIO SKIP — {reason2}")
                 continue
 
             # Cap por líder: max _MAX_PER_LEADER posiciones simultáneas
@@ -757,7 +757,7 @@ class EliteCopyTrader:
             )
             if leader_open >= _MAX_PER_LEADER:
                 logging.info(
-                    f"[ELITE_COPY] SKIP {leader['name']} — max_per_leader "
+                    f"[GENGAR_ELITE] SKIP {leader['name']} — max_per_leader "
                     f"({leader_open}/{_MAX_PER_LEADER})"
                 )
                 continue
@@ -765,14 +765,14 @@ class EliteCopyTrader:
             # Evitar copiar múltiples apuestas del mismo partido
             if self._same_event_position_exists(t.get("title", "")):
                 logging.info(
-                    f"[ELITE_COPY] SKIP {leader['name']} — ya tenemos posición "
+                    f"[GENGAR_ELITE] SKIP {leader['name']} — ya tenemos posición "
                     f"en el mismo evento: {t.get('title','?')[:40]}"
                 )
                 continue
 
             age_str = f"{trade_age:.0f}s" if trade_age is not None else "?"
             logging.info(
-                f"[ELITE_COPY] {leader['name']} señal: {t.get('title','?')[:40]} "
+                f"[GENGAR_ELITE] {leader['name']} señal: {t.get('title','?')[:40]} "
                 f"@ ${price:.3f} age={age_str}"
             )
             await self._copy_trade(
@@ -789,7 +789,7 @@ class EliteCopyTrader:
         now = time.time()
         exp = self._stale_tokens.get(token_id, 0)
         if exp > now:
-            logging.info(f"[ELITE_COPY] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
+            logging.info(f"[GENGAR_ELITE] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
             return
         if len(self._stale_tokens) > 200:
             self._stale_tokens = {k: v for k, v in self._stale_tokens.items() if v > now}
@@ -797,7 +797,7 @@ class EliteCopyTrader:
         # 1. Precio actual y slippage
         book_data = await self._get_book(token_id)
         if book_data is None:
-            logging.info(f"[ELITE_COPY] SKIP book=None {title[:35]}")
+            logging.info(f"[GENGAR_ELITE] SKIP book=None {title[:35]}")
             return
 
         current_price = book_data["ask"]
@@ -817,7 +817,7 @@ class EliteCopyTrader:
             self._stale_tokens[token_id] = now + ttl
             if hits <= 15 or hits % 10 == 0:   # log only first 15 hits then every 10th
                 logging.info(
-                    f"[ELITE_COPY] SKIP precio actual={current_price:.3f} fuera de "
+                    f"[GENGAR_ELITE] SKIP precio actual={current_price:.3f} fuera de "
                     f"[{RISK['min_price']},{RISK['max_price']}] "
                     f"(lider={leader_price:.3f}) hits={hits} ttl={ttl}s {title[:35]}"
                 )
@@ -826,7 +826,7 @@ class EliteCopyTrader:
         max_slip = leader.get("max_slippage", RISK["max_slippage"])
         if slippage > max_slip:
             logging.info(
-                f"[ELITE_COPY] Rechazado slippage {slippage:.1%} > {max_slip:.0%} "
+                f"[GENGAR_ELITE] Rechazado slippage {slippage:.1%} > {max_slip:.0%} "
                 f"(lider=${leader_price:.3f} actual=${current_price:.3f}) {title[:30]}"
             )
             return
@@ -841,7 +841,7 @@ class EliteCopyTrader:
         _LIVE_THRESH_DAYS = 30 / 1440
         if days_to_exp < _LIVE_THRESH_DAYS and slippage > 0.05:
             logging.info(
-                f"[ELITE_COPY] SKIP live mercado slippage {slippage:.1%} > 5% "
+                f"[GENGAR_ELITE] SKIP live mercado slippage {slippage:.1%} > 5% "
                 f"(exp en {days_to_exp*1440:.0f}min lider={leader_price:.3f} "
                 f"actual={current_price:.3f}) {title[:35]}"
             )
@@ -851,7 +851,7 @@ class EliteCopyTrader:
         # Anti-live-betting: market expiring in <30min with large slippage = live bet
         if days_to_exp < (30 / 1440) and abs(slippage) > 0.15:
             self._stale_tokens[token_id] = now + 1800
-            logging.info(f"[ELITE_COPY] SKIP live-bet: expires {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
+            logging.info(f"[GENGAR_ELITE] SKIP live-bet: expires {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
             return
 
         # 3. Kelly sizing
@@ -882,7 +882,7 @@ class EliteCopyTrader:
 
         if not kelly_result.viable:
             logging.info(
-                f"[ELITE_COPY] Rechazado Kelly "
+                f"[GENGAR_ELITE] Rechazado Kelly "
                 f"(f*={kelly_result.f_star:.4f} k={kelly_result.k_lockup:.3f}) "
                 f"{title[:30]}"
             )
@@ -905,7 +905,7 @@ class EliteCopyTrader:
 
         if usdc_to_use <= 0:
             logging.info(
-                f"[ELITE_COPY] SKIP budget agotado "
+                f"[GENGAR_ELITE] SKIP budget agotado "
                 f"kelly=${kelly_result.size_usdc:.2f} remaining=${remaining_budget:.2f} "
                 f"{title[:25]}"
             )
@@ -918,7 +918,7 @@ class EliteCopyTrader:
 
         if ev_net < MIN_EV_USDC:
             logging.info(
-                f"[ELITE_COPY] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
+                f"[GENGAR_ELITE] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
                 f"(p_win={p_win:.3f} price={current_price:.3f}) {title[:30]}"
             )
             return
@@ -936,7 +936,7 @@ class EliteCopyTrader:
             ev_at_min   = actual_usdc * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
             if ev_at_min < MIN_EV_USDC:
                 logging.info(
-                    f"[ELITE_COPY] SKIP min_order_bump: EV@$1=${ev_at_min:.3f} < ${MIN_EV_USDC} "
+                    f"[GENGAR_ELITE] SKIP min_order_bump: EV@$1=${ev_at_min:.3f} < ${MIN_EV_USDC} "
                     f"(bankroll too low for edge at this price) {title[:30]}"
                 )
                 return
@@ -954,7 +954,7 @@ class EliteCopyTrader:
         self._seen_tokens.add(token_id)
 
         logging.info(
-            f"[ELITE_COPY] [{leader['name']}] {title[:40]}\n"
+            f"[GENGAR_ELITE] [{leader['name']}] {title[:40]}\n"
             f"       leader={leader_price:.3f} actual={current_price:.3f} "
             f"slippage={slippage:.1%} side={side}\n"
             f"       p_fill={p_fill:.3f} p_win={p_win:.3f} "
@@ -991,7 +991,7 @@ class EliteCopyTrader:
         # Guardia final: nunca enviar más de ELITE_MAX_TRADE_USDC
         if actual_usdc > ELITE_MAX_TRADE_USDC:
             logging.error(
-                f"[ELITE_COPY] BUG: actual_usdc=${actual_usdc:.2f} > "
+                f"[GENGAR_ELITE] BUG: actual_usdc=${actual_usdc:.2f} > "
                 f"${ELITE_MAX_TRADE_USDC} — abortando"
             )
             return False
@@ -1011,7 +1011,7 @@ class EliteCopyTrader:
             self._spent[leader["name"]]     += actual_usdc
             self._leader_tokens[leader["name"]].add(token_id)
             logging.info(
-                f"[ELITE_COPY] [SIM] {title[:30]} "
+                f"[GENGAR_ELITE] [SIM] {title[:30]} "
                 f"${actual_usdc:.2f} gastado=${self._spent[leader['name']]:.2f}"
                 f"/${self._effective_budget(leader):.2f}"
             )
@@ -1031,7 +1031,7 @@ class EliteCopyTrader:
 
                 oid = resp.get("orderID", "?")[:10]
                 logging.info(
-                    f"[ELITE_COPY] >> TRADE  {leader['name'].upper()} -> {title[:35]}"
+                    f"[GENGAR_ELITE] ORDER FILLED  {leader['name'].upper()} -> {title[:35]}"
                     f"  ${actual_usdc:.2f} @ {price:.3f}  EV=+{ev_net:.4f}"
                     f"  [{oid}]"
                 )
@@ -1078,11 +1078,11 @@ class EliteCopyTrader:
                 return True
             else:
                 logging.warning(
-                    f"[ELITE_COPY] Rechazada: {resp.get('errorMsg','?')}"
+                    f"[GENGAR_ELITE] Rechazada: {resp.get('errorMsg','?')}"
                 )
                 return False
         except Exception as e:
-            logging.error(f"[ELITE_COPY] Error placing order: {e}")
+            logging.error(f"[GENGAR_ELITE] Error placing order: {e}")
             return False
 
     # ── Monitor de profit / resolución ────────────────────────────────────────
@@ -1093,7 +1093,7 @@ class EliteCopyTrader:
             try:
                 await self._scan_wallet_positions(session)
             except Exception as e:
-                logging.error(f"[ELITE_COPY] profit_monitor: {e}")
+                logging.error(f"[GENGAR_ELITE] profit_monitor: {e}")
             await asyncio.sleep(RISK["monitor_interval_s"])
 
     async def _scan_wallet_positions(self, session: aiohttp.ClientSession):
@@ -1122,7 +1122,7 @@ class EliteCopyTrader:
 
             if price >= 0.95:
                 pnl = round(size - cost, 2)
-                logging.info(f"[ELITE_COPY] [WIN]  {title[:40]}  +${pnl:.2f}")
+                logging.info(f"[GENGAR_ELITE] [WIN]  {title[:40]}  +${pnl:.2f}")
                 self._pnl_session += pnl
                 self._open_usdc    = max(0.0, self._open_usdc - cost)
                 if token_id in self._trade_leader:
@@ -1185,6 +1185,7 @@ class EliteCopyTrader:
                     entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                     exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
                     p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                    strategy="GENGAR_ELITE",
                 )))
 
             elif price == 0 and p.get("redeemable") and not CONFIG.dry_run:
@@ -1197,7 +1198,7 @@ class EliteCopyTrader:
                 mergeable = p.get("mergeable", False)
                 opp_size  = float(p.get("oppositeSize") or 0)
                 if cid_hex:
-                    logging.info(f"[ELITE_COPY] REDIMIENDO {title[:40]} ({size:.2f}sh)")
+                    logging.info(f"[GENGAR_ELITE] REDIMIENDO {title[:40]} ({size:.2f}sh)")
                     try:
                         await self._redeem_position(
                             cid_hex, o_idx, title,
@@ -1209,7 +1210,7 @@ class EliteCopyTrader:
                         self._save_monitor_closed()
                     except Exception as redeem_err:
                         logging.warning(
-                            f"[ELITE_COPY] Reintentará {title[:30]}: {redeem_err}"
+                            f"[GENGAR_ELITE] Reintentará {title[:30]}: {redeem_err}"
                         )
                     await asyncio.sleep(10)
 
@@ -1234,7 +1235,7 @@ class EliteCopyTrader:
 
             elif 0 < price <= 0.05:
                 pnl = round(-cost, 2)
-                logging.info(f"[ELITE_COPY] [LOSS]  {title[:40]}  ${pnl:.2f}")
+                logging.info(f"[GENGAR_ELITE] [LOSS]  {title[:40]}  ${pnl:.2f}")
                 self._pnl_session += pnl
                 self._open_usdc    = max(0.0, self._open_usdc - cost)
                 if token_id in self._trade_leader:
@@ -1271,6 +1272,7 @@ class EliteCopyTrader:
                     entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                     exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
                     p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                    strategy="GENGAR_ELITE",
                 )))
 
     # ── Sell on CLOB (negativeRisk) ───────────────────────────────────────────
@@ -1282,7 +1284,7 @@ class EliteCopyTrader:
             sell_size  = round(size, 2)
             if sell_size < 1.0 or sell_price < 0.90:
                 logging.warning(
-                    f"[ELITE_COPY] SELL fuera de rango "
+                    f"[GENGAR_ELITE] SELL fuera de rango "
                     f"({sell_price}/{sell_size}) {title[:30]}"
                 )
                 return
@@ -1295,13 +1297,13 @@ class EliteCopyTrader:
             )
             if resp.get("success"):
                 logging.info(
-                    f"[ELITE_COPY] SELL {title[:40]} {sell_size:.2f}sh "
+                    f"[GENGAR_ELITE] SELL {title[:40]} {sell_size:.2f}sh "
                     f"@ ${sell_price:.3f}"
                 )
             else:
-                logging.warning(f"[ELITE_COPY] SELL rechazada: {resp.get('errorMsg','?')}")
+                logging.warning(f"[GENGAR_ELITE] SELL rechazada: {resp.get('errorMsg','?')}")
         except Exception as e:
-            logging.error(f"[ELITE_COPY] SELL {title[:30]}: {e}")
+            logging.error(f"[GENGAR_ELITE] SELL {title[:30]}: {e}")
 
     # ── Redeem / Merge on-chain ───────────────────────────────────────────────
 
@@ -1339,7 +1341,7 @@ class EliteCopyTrader:
                 merge_amount = min(own_size, opposite_size)
                 if merge_amount < own_size * 0.95:
                     logging.info(
-                        f"[ELITE_COPY] {title[:30]} no conviene merge, esperando oracle"
+                        f"[GENGAR_ELITE] {title[:30]} no conviene merge, esperando oracle"
                     )
                     return
                 amount = int(merge_amount * 1e6)
@@ -1352,15 +1354,15 @@ class EliteCopyTrader:
                     "gas": 300_000, "gasPrice": gas_price, "chainId": 137,
                 })
                 action = "MERGE"
-                logging.info(f"[ELITE_COPY] {title[:30]} recuperando ${merge_amount:.2f}")
+                logging.info(f"[GENGAR_ELITE] {title[:30]} recuperando ${merge_amount:.2f}")
             else:
-                logging.info(f"[ELITE_COPY] {title[:30]} esperando oracle")
+                logging.info(f"[GENGAR_ELITE] {title[:30]} esperando oracle")
                 return
 
             signed  = acct.sign_transaction(tx)
             tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
             logging.info(
-                f"[ELITE_COPY] {action} {title[:30]} TX=0x{tx_hash.hex()[:12]}..."
+                f"[GENGAR_ELITE] {action} {title[:30]} TX=0x{tx_hash.hex()[:12]}..."
             )
 
             for _ in range(15):
@@ -1370,10 +1372,10 @@ class EliteCopyTrader:
                 )
                 if receipt:
                     status = "OK" if receipt.status == 1 else "FAIL"
-                    logging.info(f"[ELITE_COPY] {action} {status} {title[:30]}")
+                    logging.info(f"[GENGAR_ELITE] {action} {status} {title[:30]}")
                     break
         except Exception as e:
-            logging.error(f"[ELITE_COPY] REDEEM {title[:30]}: {e}")
+            logging.error(f"[GENGAR_ELITE] REDEEM {title[:30]}: {e}")
 
     async def _redeem_neg_risk(self, condition_id_hex: str, token_id: str,
                                size: float, title: str):
@@ -1396,7 +1398,7 @@ class EliteCopyTrader:
             )
             if denom == 0:
                 logging.info(
-                    f"[ELITE_COPY] NEG_REDEEM {title[:30]} CTF no resuelto"
+                    f"[GENGAR_ELITE] NEG_REDEEM {title[:30]} CTF no resuelto"
                 )
                 return
 
@@ -1451,7 +1453,7 @@ class EliteCopyTrader:
                 None, lambda: w3.eth.send_raw_transaction(signed.raw_transaction)
             )
             logging.info(
-                f"[ELITE_COPY] NEG_REDEEM {title[:30]} "
+                f"[GENGAR_ELITE] NEG_REDEEM {title[:30]} "
                 f"TX=0x{tx_hash.hex()[:12]}... ${no_bal/1e6:.2f}"
             )
 
@@ -1464,13 +1466,13 @@ class EliteCopyTrader:
                     if receipt:
                         status = "OK" if receipt.status == 1 else "FAIL"
                         logging.info(
-                            f"[ELITE_COPY] NEG_REDEEM {status} {title[:30]}"
+                            f"[GENGAR_ELITE] NEG_REDEEM {status} {title[:30]}"
                         )
                         break
                 except Exception:
                     pass
         except Exception as e:
-            logging.error(f"[ELITE_COPY] NEG_REDEEM {title[:30]}: {e}")
+            logging.error(f"[GENGAR_ELITE] NEG_REDEEM {title[:30]}: {e}")
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -1495,12 +1497,12 @@ class EliteCopyTrader:
             )
 
             if not (0.01 <= best_ask <= 0.99):
-                logging.info(f"[ELITE_COPY] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
+                logging.info(f"[GENGAR_ELITE] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
                 return None
 
             return {"ask": best_ask, "bid": best_bid, "depth_usdc": depth_usdc}
         except Exception as e:
-            logging.info(f"[ELITE_COPY] BOOK error {token_id[:12]}: {e}")
+            logging.info(f"[GENGAR_ELITE] BOOK error {token_id[:12]}: {e}")
             return None
 
     async def _fetch_market_info(
@@ -1561,7 +1563,7 @@ class EliteCopyTrader:
                 break
 
         except Exception as e:
-            logging.debug(f"[ELITE_COPY] MARKET INFO {token_id[:12]}: {e}")
+            logging.debug(f"[GENGAR_ELITE] MARKET INFO {token_id[:12]}: {e}")
 
         self._market_cache[token_id] = result
         return result

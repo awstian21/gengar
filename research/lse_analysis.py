@@ -3,7 +3,8 @@ sys.stdout.reconfigure(encoding='utf-8')
 import json, numpy as np, pandas as pd, requests, time
 from scipy import stats
 
-ALCHEMY_URL = "https://polygon-mainnet.g.alchemy.com/v2/tD9yChnqE89RRO9F7QzT-"
+import os as _os
+ALCHEMY_URL = _os.environ.get("ALCHEMY_URL", "https://polygon-mainnet.g.alchemy.com/v2/ROTATE_THIS_KEY")
 CHAINLINK_CONTRACT = "0xc907E116054Ad103354f2D350FD2514433D57F6f"
 
 # ============================================================

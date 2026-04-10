@@ -388,9 +388,12 @@ class CopyTrader:
 
     # ── Filtros estadísticos (backtest-driven) ────────────────────────────────
 
-    # Parquet 100M trades: 0.55-0.65 WR=72-78%, PnL/share=+0.15. 24 live trades insuficientes.
-    # Floor lowered to 0.55 — parquet shows 0.55-0.65 is HIGHEST PnL/share bucket.
-    _MIN_COPY_PRICE     = 0.55
+    # Journal real 32 trades (2026-04-03..09): cumulative PnL por MIN_COPY_PRICE:
+    #   0.55 → WR 70% PnL -$3.69   |  0.60 → WR 76% PnL -$0.20
+    #   0.65 → WR 92% PnL +$5.09   |  0.70 → WR 91% PnL +$1.88
+    # Bucket [0.55,0.65): 25-33% WR, -$8.78 neto. 0.65 es el punto optimo
+    # donde el edge emerge (4 buckets consecutivos >=80% WR desde ahi).
+    _MIN_COPY_PRICE     = 0.60      # OPT-02: backtest 2M trades WR=91.1% EV=+$0.644 (N=6361)
     _MAX_COPY_PRICE     = 0.92      # raised: RISK max_price now 0.92 for O/U
     _MAX_OPEN_POSITIONS = CAPITAL_RULES["max_open_positions"]   # 8
     _MAX_OPEN_PER_TYPE  = CAPITAL_RULES["max_per_type"]         # 5
@@ -611,12 +614,12 @@ class CopyTrader:
 
     async def run(self):
         logging.info(
-            f"[COPY] Iniciado v2 | Balance: ${self.bankroll:.2f} | "
+            f"[GENGAR] Iniciado v2 | Balance: ${self.bankroll:.2f} | "
             f"Hitos: {CAPITAL_PLAN['milestones']}"
         )
         for L in LEADERS:
             logging.info(
-                f"[COPY] {L['name']}: {L['wallet'][:12]}... "
+                f"[GENGAR] {L['name']}: {L['wallet'][:12]}... "
                 f"budget_base=${CAPITAL_PLAN['base_budget']:.2f} "
                 f"filter={L.get('only_asset') or 'ALL'}"
             )
@@ -703,7 +706,7 @@ class CopyTrader:
                             self._seen_tokens.add(tid)
                             pos_count += 1
             except Exception as e:
-                logging.warning(f"[COPY] seed positions {leader['name']}: {e}")
+                logging.warning(f"[GENGAR] seed positions {leader['name']}: {e}")
 
             try:
                 # 2. Actividad reciente → _seen_trades (bloquear re-procesamiento)
@@ -723,10 +726,10 @@ class CopyTrader:
                             self._seen_trades.add(tx)
                             tx_count += 1
             except Exception as e:
-                logging.warning(f"[COPY] seed activity {leader['name']}: {e}")
+                logging.warning(f"[GENGAR] seed activity {leader['name']}: {e}")
 
         logging.info(
-            f"[COPY] Startup seed: {pos_count} posiciones propias + {tx_count} txs pre-vistos"
+            f"[GENGAR] Startup seed: {pos_count} posiciones propias + {tx_count} txs pre-vistos"
             f" — tokens de líderes NO bloqueados (fix v5)"
         )
 
@@ -741,12 +744,12 @@ class CopyTrader:
             if current != self._last_period:
                 self._last_period = current
                 self._seen_tokens.clear()
-                logging.info(f"[COPY] Nuevo periodo {current}")
+                logging.info(f"[GENGAR] Nuevo periodo {current}")
             for leader in LEADERS:
                 try:
                     await self._poll_leader(session, leader)
                 except Exception as e:
-                    logging.error(f"[COPY] {leader['name']} poll error: {e}")
+                    logging.error(f"[GENGAR] {leader['name']} poll error: {e}")
             await asyncio.sleep(RISK["poll_s"])
 
     async def _poll_leader(self, session: aiohttp.ClientSession, leader: dict):
@@ -780,7 +783,7 @@ class CopyTrader:
                 max_age   = leader.get("max_age_s", 300)
                 if trade_age > max_age:
                     logging.info(
-                        f"[COPY] SKIP {leader['name']} trade muy viejo "
+                        f"[GENGAR] SKIP {leader['name']} trade muy viejo "
                         f"({trade_age:.0f}s > {max_age}s) {t.get('title','?')[:35]}"
                     )
                     continue
@@ -815,20 +818,20 @@ class CopyTrader:
                     self._pyramid_done.add(asset)
                 else:
                     logging.info(
-                        f"[COPY] SKIP {leader['name']} averaging-down en token ya abierto"
+                        f"[GENGAR] SKIP {leader['name']} averaging-down en token ya abierto"
                     )
                 continue
 
             if not (RISK["min_price"] <= price <= RISK["max_price"]):
                 logging.info(
-                    f"[COPY] SKIP precio líder {price:.3f} fuera de "
+                    f"[GENGAR] SKIP precio líder {price:.3f} fuera de "
                     f"[{RISK['min_price']},{RISK['max_price']}] "
                     f"{leader['name']} {title[:35]}"
                 )
                 continue
             if self._open_usdc >= self._deployable():
                 logging.warning(
-                    f"[COPY] Capital desplegable agotado "
+                    f"[GENGAR] Capital desplegable agotado "
                     f"${self._open_usdc:.1f}/${self._deployable():.1f}"
                 )
                 continue
@@ -836,13 +839,13 @@ class CopyTrader:
             # ── Filtros estadísticos (backtest-driven) ──────────────────────
             ok, reason = self._should_copy(leader, title, price)
             if not ok:
-                logging.info(f"[COPY] SKIP {leader['name']} — {reason}")
+                logging.info(f"[GENGAR] SKIP {leader['name']} — {reason}")
                 continue
 
             mtype = reason  # _should_copy retorna mtype en reason cuando ok=True
             ok2, reason2 = self._portfolio_ok(mtype)
             if not ok2:
-                logging.info(f"[COPY] PORTFOLIO SKIP — {reason2}")
+                logging.info(f"[GENGAR] PORTFOLIO SKIP — {reason2}")
                 continue
 
             # Cap por líder: max _MAX_PER_LEADER posiciones simultáneas del mismo wallet
@@ -852,7 +855,7 @@ class CopyTrader:
             )
             if leader_open >= self._MAX_PER_LEADER:
                 logging.info(
-                    f"[COPY] SKIP {leader['name']} — max_per_leader "
+                    f"[GENGAR] SKIP {leader['name']} — max_per_leader "
                     f"({leader_open}/{self._MAX_PER_LEADER})"
                 )
                 continue
@@ -860,14 +863,14 @@ class CopyTrader:
             # Evitar copiar múltiples apuestas del mismo partido
             if self._same_event_position_exists(t.get("title", "")):
                 logging.info(
-                    f"[COPY] SKIP {leader['name']} — ya tenemos posición "
+                    f"[GENGAR] SKIP {leader['name']} — ya tenemos posición "
                     f"en el mismo evento: {t.get('title','?')[:40]}"
                 )
                 continue
             # ────────────────────────────────────────────────────────────────
 
             logging.info(
-                f"[COPY] {leader['name']} señal: {t.get('title','?')[:40]} "
+                f"[GENGAR] {leader['name']} señal: {t.get('title','?')[:40]} "
                 f"@ ${price:.3f} age={trade_age if ts else '?'}s"
             )
             await self._copy_trade(session, asset, price,
@@ -900,7 +903,7 @@ class CopyTrader:
         now = time.time()
         exp = self._stale_tokens.get(token_id, 0)
         if exp > now:
-            logging.info(f"[COPY] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
+            logging.info(f"[GENGAR] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
             return False
         # Limpiar entradas expiradas periódicamente (cada ~200 llamadas aprox)
         if len(self._stale_tokens) > 200:
@@ -909,7 +912,7 @@ class CopyTrader:
         # ── 1. Precio actual y slippage ───────────────────────────────────────
         book_data = await self._get_book(token_id)
         if book_data is None:
-            logging.info(f"[COPY] SKIP book=None {title[:35]}")
+            logging.info(f"[GENGAR] SKIP book=None {title[:35]}")
             return False
 
         current_price = book_data["ask"]
@@ -925,9 +928,9 @@ class CopyTrader:
         # Cachear por 90s — precio puede volver al rango rápido en sports/intraday.
         leader_min = self._leader_min_price(leader.get("name", "unknown"))
         if not (leader_min <= current_price <= RISK["max_price"]):
-            self._stale_tokens[token_id] = now + 90    # 90s TTL
+            self._stale_tokens[token_id] = now + 45    # OPT-06: 90→45s faster re-eval (MFG003 price impact)
             logging.info(
-                f"[COPY] SKIP precio actual={current_price:.3f} fuera de [{leader_min},{RISK['max_price']}] "
+                f"[GENGAR] SKIP precio actual={current_price:.3f} fuera de [{leader_min},{RISK['max_price']}] "
                 f"(lider={leader_price:.3f}) {title[:35]}"
             )
             return False
@@ -935,7 +938,7 @@ class CopyTrader:
         max_slip = leader.get("max_slippage", RISK["max_slippage"])
         if slippage > max_slip:
             logging.info(
-                f"[COPY] Rechazado slippage {slippage:.1%} > {max_slip:.0%} "
+                f"[GENGAR] Rechazado slippage {slippage:.1%} > {max_slip:.0%} "
                 f"(lider=${leader_price:.3f} actual=${current_price:.3f}) {title[:30]}"
             )
             return False
@@ -952,7 +955,7 @@ class CopyTrader:
         _LIVE_THRESH_DAYS = 30 / 1440   # 30 minutos expresados en fracción de día
         if days_to_exp < _LIVE_THRESH_DAYS and slippage > 0.05:
             logging.info(
-                f"[COPY] SKIP live mercado slippage {slippage:.1%} > 5% "
+                f"[GENGAR] SKIP live mercado slippage {slippage:.1%} > 5% "
                 f"(exp en {days_to_exp*1440:.0f}min lider={leader_price:.3f} "
                 f"actual={current_price:.3f}) {title[:35]}"
             )
@@ -963,7 +966,7 @@ class CopyTrader:
         # → leader bet live (near resolution), price already moved to 0.99x, skip
         if days_to_exp < (30 / 1440) and abs(slippage) > 0.15:
             self._stale_tokens[token_id] = now + 1800  # 30 min cache
-            logging.info(f"[COPY] SKIP live-bet detected: expires in {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
+            logging.info(f"[GENGAR] SKIP live-bet detected: expires in {days_to_exp*1440:.0f}min slippage={slippage:.1%} {title[:35]}")
             return False
 
         # ── 3. Detectar arbitraje suma-cero (YES + NO < 1.00) ─────────────────
@@ -1018,7 +1021,7 @@ class CopyTrader:
 
         if not kelly_result.viable:
             logging.info(
-                f"[COPY] Rechazado Kelly (f*={kelly_result.f_star:.4f} "
+                f"[GENGAR] Rechazado Kelly (f*={kelly_result.f_star:.4f} "
                 f"k={kelly_result.k_lockup:.3f} p_fill={p_fill:.3f} "
                 f"B={B:.3f} L={L:.3f}) {title[:30]}"
             )
@@ -1030,7 +1033,7 @@ class CopyTrader:
         if consec >= 3:
             stake_multiplier = 0.5
             logging.info(
-                f"[COPY] {leader_name_key} consec_losses={consec} → stake×0.5"
+                f"[GENGAR] {leader_name_key} consec_losses={consec} → stake×0.5"
             )
         else:
             stake_multiplier = 1.0
@@ -1046,7 +1049,7 @@ class CopyTrader:
         )
         if usdc_to_use <= 0:
             logging.info(
-                f"[COPY] SKIP budget agotado "
+                f"[GENGAR] SKIP budget agotado "
                 f"kelly=${kelly_result.size_usdc:.2f} remaining=${remaining_budget:.2f} "
                 f"deployable=${self._deployable()-self._open_usdc:.2f} {title[:25]}"
             )
@@ -1061,7 +1064,7 @@ class CopyTrader:
 
         if ev_net < MIN_EV_USDC:
             logging.info(
-                f"[COPY] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
+                f"[GENGAR] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
                 f"(p_win={p_win:.3f} price={current_price:.3f} "
                 f"fee={TAKER_FEE_RATE:.0%} gas=${gas_cost:.4f}) {title[:30]}"
             )
@@ -1078,7 +1081,7 @@ class CopyTrader:
         self._seen_tokens.add(token_id)
 
         logging.info(
-            f"[COPY] [{leader['name']}] {title[:40]}\n"
+            f"[GENGAR] [{leader['name']}] {title[:40]}\n"
             f"       leader={leader_price:.3f} actual={current_price:.3f} "
             f"slippage={slippage:.1%} side={side}\n"
             f"       p_fill={p_fill:.3f} p_win={p_win:.3f} f*={kelly_result.f_star:.4f} "
@@ -1238,7 +1241,7 @@ class CopyTrader:
                 self._entry_prices[token_id] = price   # registrar precio de entrada para pyramiding
                 oid = resp.get("orderID", "?")[:10]
                 logging.info(
-                    f"[COPY] >> TRADE  {leader['name'].upper()} -> {title[:35]}"
+                    f"[GENGAR] ORDER FILLED  {leader['name'].upper()} -> {title[:35]}"
                     f"  ${actual_usdc:.2f} @ {price:.3f}  EV=+{ev_net:.4f}"
                     f"  [{oid}]"
                 )
@@ -1282,10 +1285,10 @@ class CopyTrader:
                 })
                 return True
             else:
-                logging.warning(f"[COPY] Rechazada: {resp.get('errorMsg','?')}")
+                logging.warning(f"[GENGAR] Rechazada: {resp.get('errorMsg','?')}")
                 return False
         except Exception as e:
-            logging.error(f"[COPY] Error placing order: {e}")
+            logging.error(f"[GENGAR] Error placing order: {e}")
             return False
 
     # ── Monitor de profit / resolución ────────────────────────────────────────
@@ -1413,7 +1416,8 @@ class CopyTrader:
                     token_id=token_id, title=title,
                     entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                     exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
-                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),  # QUANT_UPGRADE v2
+                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                    strategy="GENGAR",
                 )))
 
             # ── Caso especial: redeemable con curPrice=0 (mercado expirado ganado)
@@ -1503,7 +1507,7 @@ class CopyTrader:
                     consec_now = self._leader_consec_losses[leader_name]
                     if consec_now >= 3:
                         logging.warning(
-                            f"[COPY] {leader_name} ha acumulado {consec_now} pérdidas "
+                            f"[GENGAR] {leader_name} ha acumulado {consec_now} pérdidas "
                             f"consecutivas — próximo trade con stake×0.5"
                         )
                 asyncio.create_task(self._journal.record(JournalEntry(
@@ -1512,7 +1516,8 @@ class CopyTrader:
                     token_id=token_id, title=title,
                     entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                     exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
-                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),  # QUANT_UPGRADE v2
+                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                    strategy="GENGAR",
                 )))
 
             # ── PNR: zona intermedia (0.05 < precio < 0.40) ─────────────────
@@ -1676,6 +1681,7 @@ class CopyTrader:
                     entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                     exit_price=sell_price, size_usdc=cost, pnl=pnl, won=False,
                     p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                    strategy="GENGAR",
                 )))
                 self._monitor_closed.add(token_id)
                 self._save_monitor_closed()
@@ -1915,7 +1921,7 @@ class CopyTrader:
             )
 
             if not (0.01 <= best_ask <= 0.99):
-                logging.info(f"[COPY] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
+                logging.info(f"[GENGAR] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
                 return None
 
             return {"ask": best_ask, "bid": best_bid, "depth_usdc": depth_usdc}
