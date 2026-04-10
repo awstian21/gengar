@@ -17,6 +17,7 @@ export interface Heartbeat {
   best_trade: { title: string; pnl: number };
   mode: string;
   open_count: number;
+  deployed_usdc?: number;
   ts: number;
 }
 
@@ -130,6 +131,7 @@ export function useGengarWS(): GengarState {
                   : { title: '', pnl: typeof msg.best_trade === 'number' ? msg.best_trade : 0 },
               mode: msg.mode ?? '--',
               open_count: msg.open_count ?? 0,
+              deployed_usdc: msg.deployed_usdc ?? 0,
               ts: hbTs,
             });
             // Track BTC price if included in heartbeat
