@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>GENGAR OS — Error de conexión</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0a0a0a;
+      color: #FF4141;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    h1 { font-size: 2em; text-shadow: 0 0 20px #FF4141; margin-bottom: 12px; }
+    p  { color: #ccc; margin: 8px 0; font-size: 0.95em; }
+    .btn {
+      margin-top: 32px;
+      padding: 10px 28px;
+      border: 1px solid #00FF41;
+      background: transparent;
+      color: #00FF41;
+      font-family: inherit;
+      font-size: 1em;
+      cursor: pointer;
+      letter-spacing: 0.1em;
+      transition: background 0.2s, color 0.2s;
+    }
+    .btn:hover { background: #00FF41; color: #000; }
+    #logs {
+      margin-top: 32px;
+      width: 700px;
+      max-height: 260px;
+      overflow-y: auto;
+      background: #111;
+      border: 1px solid #333;
+      padding: 12px;
+      font-size: 0.72em;
+      color: #aaa;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h1>ERROR DE CONEXION</h1>
+  <p>No se pudo conectar al dashboard en <code id="url"></code></p>
+  <p>Puede que el servidor tarde unos segundos mas en arrancar.</p>
+
+  <button class="btn" onclick="retry()">REINTENTAR</button>
+
+  <div id="logs"></div>
+
+  <script>
+    const logsEl = document.getElementById('logs');
+    const urlEl  = document.getElementById('url');
+
+    async function init() {
+      if (window.gengarAPI) {
+        const cfg = await window.gengarAPI.getConfig();
+        if (cfg) {
+          const url = cfg.mode === 'local'
+            ? 'http://localhost:' + (cfg.localFrontendPort || 3000)
+            : cfg.remoteUrl;
+          urlEl.textContent = url;
+        }
+        const lines = await window.gengarAPI.getLogs();
+        if (lines && lines.length) {
+          logsEl.textContent = lines.slice(-40).join('\n');
+        }
+        // Stream new logs
+        window.gengarAPI.onLogLine((line) => {
+          logsEl.textContent += '\n' + line;
+          logsEl.scrollTop = logsEl.scrollHeight;
+        });
+      }
+    }
+
+    async function retry() {
+      if (window.gengarAPI) {
+        await window.gengarAPI.retryLoad();
+      } else {
+        location.reload();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

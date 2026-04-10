@@ -1,0 +1,11 @@
+{
+  "mode": "local",
+  "localBotPath": "D:/claude/polybot",
+  "localPython": "python",
+  "localFrontendPort": 3000,
+  "localBackendPort": 8000,
+  "remoteUrl": "",
+  "autoStartBot": true,
+  "autoRestartBot": true,
+  "restartDelayMs": 5000
+}

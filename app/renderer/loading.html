@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GENGAR OS — Iniciando</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #000;
+      color: #00FF41;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    h1 {
+      font-size: 3.2em;
+      letter-spacing: 0.18em;
+      text-shadow: 0 0 24px #00FF41, 0 0 48px #00FF41;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.85em;
+      opacity: 0.55;
+      letter-spacing: 0.3em;
+      margin-bottom: 40px;
+    }
+
+    .status {
+      font-size: 1.15em;
+      letter-spacing: 0.05em;
+    }
+
+    .dot {
+      display: inline-block;
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+
+    .progress-bar-wrapper {
+      width: 500px;
+      height: 4px;
+      background: rgba(0,255,65,0.15);
+      border-radius: 2px;
+      margin-top: 28px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #00FF41;
+      box-shadow: 0 0 10px #00FF41;
+      border-radius: 2px;
+      transition: width 1.4s ease;
+    }
+
+    #log {
+      margin-top: 28px;
+      font-size: 0.78em;
+      opacity: 0.55;
+      max-width: 560px;
+      text-align: center;
+      min-height: 1.2em;
+      transition: opacity 0.3s;
+    }
+
+    .scanline {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.06) 2px,
+        rgba(0,0,0,0.06) 4px
+      );
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="scanline"></div>
+  <h1>GENGAR OS</h1>
+  <div class="subtitle">POLYMARKET TRADING ENGINE v9.3</div>
+
+  <div class="status">
+    Iniciando bot engine<span class="dot">...</span>
+  </div>
+
+  <div class="progress-bar-wrapper">
+    <div class="progress-bar" id="bar"></div>
+  </div>
+
+  <div id="log"></div>
+
+  <script>
+    const msgs = [
+      { text: 'Cargando módulos AutoBTC + AutoSOL + AutoXRP...', pct: 18 },
+      { text: 'Conectando a Polymarket CLOB API...', pct: 36 },
+      { text: 'Inicializando estrategias BB + StochRSI...', pct: 54 },
+      { text: 'Aplicando filtros de correlación BTC...', pct: 72 },
+      { text: 'Calibrando parámetros de riesgo...', pct: 88 },
+      { text: 'Sistema listo — abriendo dashboard...', pct: 100 },
+    ];
+
+    const bar = document.getElementById('bar');
+    const logEl = document.getElementById('log');
+    let i = 0;
+
+    function step() {
+      if (i >= msgs.length) return;
+      const { text, pct } = msgs[i++];
+      logEl.textContent = text;
+      bar.style.width = pct + '%';
+      if (i < msgs.length) {
+        setTimeout(step, 1500);
+      }
+    }
+
+    // Slight initial delay so the window renders before starting
+    setTimeout(step, 400);
+  </script>
+</body>
+</html>
