@@ -292,7 +292,9 @@ function RadarRiskMonitor({ heartbeat, trades }: { heartbeat: Heartbeat | null; 
   // Compute 5 axis values (all normalized 0-1)
   const balance = heartbeat?.balance ?? 0;
   const openCount = heartbeat?.open_count ?? 0;
-  const deployed = openCount * 3.5; // rough avg trade size
+  const deployedReal = heartbeat?.deployed_usdc ?? 0;
+  // v9: use real deployed USDC from heartbeat; fallback to estimate if unavailable
+  const deployed = deployedReal > 0 ? deployedReal : openCount * 6.0;
   const capitalUtil = balance > 0 ? Math.min(1, deployed / balance) : 0;
 
   const wins = trades.filter(t => t.won);

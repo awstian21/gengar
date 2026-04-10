@@ -265,11 +265,13 @@ MIN_EV_USDC    = -0.001  # FIX 2026-04-07: lowered from 0.15 → allow slightly 
 class CopyTrader:
     name = "copy_trader"
 
-    def __init__(self, client: ClobClient, bankroll: float, kill_switch: KillSwitch):
+    def __init__(self, client: ClobClient, bankroll: float, kill_switch: KillSwitch,
+                 log_hub=None):
         self.client   = client
         # _static_bankroll is the value at startup (fallback if live query fails)
         self._static_bankroll = bankroll
         self.ks       = kill_switch
+        self._log_hub = log_hub
 
         # Gas Oracle (lazy)
         self._w3: Optional[Web3] = None
@@ -469,12 +471,17 @@ class CopyTrader:
         if self._total_balance() < CAPITAL_RULES["stop_loss_balance"]:
             return False, f"balance ${self._total_balance():.2f} bajo stop ${CAPITAL_RULES['stop_loss_balance']}"
 
-        n_open = len(TG_STATE["open_positions"])
+        # v9: only count COPY positions, not AUTO_BTC/SOL/XRP (they manage own limits)
+        copy_positions = {
+            k: v for k, v in TG_STATE["open_positions"].items()
+            if not str(v.get("strategy", "")).startswith("AUTO_")
+        }
+        n_open = len(copy_positions)
         if n_open >= self._MAX_OPEN_POSITIONS:
             return False, f"max posiciones abiertas ({n_open})"
 
         open_of_type = sum(
-            1 for p in TG_STATE["open_positions"].values()
+            1 for p in copy_positions.values()
             if p.get("market_type") == market_type
         )
         if open_of_type >= self._MAX_OPEN_PER_TYPE:
@@ -639,11 +646,20 @@ class CopyTrader:
                 self._log_capital_status()
             TG_STATE["redeem_fn"] = _tg_redeem
 
-            await asyncio.gather(
-                watcher.run(),                  # on-chain WebSocket (rápido)
-                self._copy_loop(session),       # REST backup cada 8s
-                self._profit_monitor(session),
-            )
+            # If SharedLogHub provided, register ChainWatcher handler (no own WSS)
+            if self._log_hub is not None:
+                self._log_hub.register(watcher._handle_log)
+                logging.info("[GENGAR] ChainWatcher usando SharedLogHub (sin WSS propio)")
+                await asyncio.gather(
+                    self._copy_loop(session),       # REST backup cada 8s
+                    self._profit_monitor(session),
+                )
+            else:
+                await asyncio.gather(
+                    watcher.run(),                  # on-chain WebSocket (rápido)
+                    self._copy_loop(session),       # REST backup cada 8s
+                    self._profit_monitor(session),
+                )
 
     # ── Callback on-chain (ChainWatcher) ─────────────────────────────────────
 

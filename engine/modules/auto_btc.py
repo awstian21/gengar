@@ -6,11 +6,15 @@ Estrategia: mean reversion tecnica propia (sin copy trading).
   Modo 2  — SMA5 (15m):        WR=76.2% (datos reales Polymarket)
   Upgrade — Dual-TF:           WR=88.9% cuando 15m y 5m confirman mismo lado
 
-Assets: BTC, ETH (multi-asset v8)
-Fuente de datos: Binance REST API (klines BTCUSDT + ETHUSDT 15m/5m)
+Assets: BTC, ETH, SOL (multi-asset v9)
+Fuente de datos: Binance REST API (klines BTCUSDT + ETHUSDT + SOLUSDT 15m/5m)
 Resolucion: Chainlink oracle (mismo que Polymarket usa para settlement)
 
-Version: v8 (2026-04-07)
+Version: v9 (2026-04-09)
+Cambios v9:
+  - Multi-asset: BTC + ETH + SOL (3x mercados — 15 mercados SOL activos en Polymarket)
+  - SOL config: bb_std=2.30, atr_min_pct=0.0015 (validado MC Aronson p=0.005, Z=+5.4)
+  - XRP/DOGE descartados: no hay mercados Up-or-Down en Polymarket para esos assets
 Cambios v8:
   - Multi-asset: BTC + ETH (2x mercados)
   - Volume filter: vol > 1.3x vol_ma20 (validado Bitstamp 3m out-of-sample)
@@ -42,7 +46,10 @@ INTERVAL_15M = "15m"
 INTERVAL_5M  = "5m"
 CANDLES_NEEDED = 30
 
-# ── Assets soportados (v8 multi-asset) ────────────────────────────────────────
+# ── Assets soportados (v10 — BTC+ETH only) ───────────────────────────────────
+# v10: SOL movido a auto_sol.py standalone (calibración independiente).
+#      XRP en auto_xrp.py standalone (con sesgo asimétrico).
+#      Este módulo maneja BTC + ETH con parámetros genéricos.
 SUPPORTED_ASSETS = {
     "BTC": {
         "symbol":        "BTCUSDT",
@@ -54,6 +61,8 @@ SUPPORTED_ASSETS = {
         "market_kw":     ["eth", "ethereum", "ether"],
         "budget":        1.00,   # calibrado para balance real $3.40
     },
+    # SOL → engine/modules/auto_sol.py (bb_std=2.30, sros=28, srob=72, atr=0.15%)
+    # XRP → engine/modules/auto_xrp.py (asym DOWN filter K>85, atr=0.12%)
 }
 
 # ── Parametros de indicadores ─────────────────────────────────────────────────
@@ -102,7 +111,7 @@ STAKE_SMA5          = 5.00   # SMA5: above min order size
 STAKE_RSI           = 5.00   # RSI standalone — above min order size
 MAX_LOSS_PER_ASSET  = 25.00  # max daily loss per asset (scaled for $149 bankroll)
 TOTAL_BUDGET    = 84.00  # $100 - $16 reasignados a elite_copy ($1.30/wallet × 20)
-MAX_OPEN_POS    = 4       # max 4 concurrent positions
+MAX_OPEN_POS    = 5       # v9: 4→5 — budget $84 supports 5×$15=$75; 15m markets resolve fast
 FEE_RATE        = 0.020
 MIN_EV_USDC     = 0.03
 
@@ -601,6 +610,19 @@ class AutoBTC:
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — kill switch activo")
             return
 
+        # v9: Global deployment guard — don't exceed 85% of wallet across ALL modules
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            total_deployed = sum(float(p.get("size_usdc", 0))
+                                 for p in TG_STATE.get("open_positions", {}).values())
+            wallet_bal = TG_STATE.get("balance", 170.0)
+            if wallet_bal > 0 and (total_deployed + stake) / wallet_bal > 0.85:
+                logging.info(f"[AUTO_BTC] SKIP {signal_name} — global deploy "
+                             f"${total_deployed:.0f}+${stake:.0f} > 85% of ${wallet_bal:.0f}")
+                return
+        except Exception:
+            pass
+
         # Budget check
         if self._budget_remaining() < stake:
             logging.warning(
@@ -713,7 +735,7 @@ class AutoBTC:
                     return
                 order_id = resp.get("orderID", "")
                 logging.info(
-                    f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:35]}  "
+                    f"[AUTO_BTC] ORDER FILLED  {signal_name} -> {title[:35]}  "
                     f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
                 )
             except Exception as e:
@@ -722,7 +744,7 @@ class AutoBTC:
 
         # Update state
         self._deployed_usdc += stake
-        self._open_positions[token_id] = {
+        pos_dict = {
             "title":        title,
             "direction":    direction,
             "signal_name":  signal_name,
@@ -734,6 +756,17 @@ class AutoBTC:
             "atr":          atr,
             "dual_tf":      dual_tf,
         }
+        self._open_positions[token_id] = pos_dict
+        # v9: sync to TG_STATE so dashboard sees auto positions + capital util
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            TG_STATE["open_positions"][token_id] = {
+                "asset": title, "size_usdc": stake,
+                "entry_price": price, "live_price": price,
+                "strategy": "AUTO_BTC", "_open_ts": time.time(),
+            }
+        except Exception:
+            pass
         # Track recent signals (rolling set capped at 20)
         self._recent_signals.add(token_id)
         if len(self._recent_signals) > 20:
@@ -790,6 +823,8 @@ class AutoBTC:
                     TG_STATE["btc_price"] = float(latest_close)
                 elif asset_name == "ETH":
                     TG_STATE["eth_price"] = float(latest_close)
+                elif asset_name == "SOL":
+                    TG_STATE["sol_price"] = float(latest_close)
         except Exception:
             pass
 
@@ -1013,7 +1048,13 @@ class AutoBTC:
                 logging.warning(f"[AUTO_BTC] _monitor_positions token error: {e}")
 
         for token_id in closed_tokens:
-            self._open_positions.pop(token_id, None)
+            pos = self._open_positions.pop(token_id, None)
+            # v9: sync close to TG_STATE (match auto_sol/auto_xrp pattern)
+            try:
+                from engine.modules.tg_commands import TG_STATE
+                TG_STATE["open_positions"].pop(token_id, None)
+            except Exception:
+                pass
 
     # ── Journal ───────────────────────────────────────────────────────────────
 

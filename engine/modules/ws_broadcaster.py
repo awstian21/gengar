@@ -6,9 +6,20 @@ that the dashboard frontend consumes.
 
 Message types emitted:
   {"type": "heartbeat",       "balance": ..., "pnl_session": ..., ...}
-  {"type": "execution_log",   "action_type": "[WIN]", "pnl_usdc": ..., ...}
+  {"type": "execution_log",   "action_type": "<action>", ...}
   {"type": "position_update", "open_positions": {...}}
-  {"type": "module_status",   "modules": {...}}
+
+action_type values (mapped to dashboard sounds):
+  "[WIN]"           → WIN_CLOSE + streak sound
+  "[LOSS]"          → LOSS_CLOSE
+  "[KELLY_EXIT]"    → LOSS_CLOSE
+  "[GENGAR]"        → TRADE_OPEN (copy_trader fill)
+  "[GENGAR_ELITE]"  → TRADE_OPEN (elite_copy_trader fill)
+  "[AUTO_BTC]"      → TRADE_OPEN (auto_btc fill)
+  "[WEEKLY_CRYPTO]" → TRADE_OPEN (weekly crypto fill)
+  "ORDER_FILLED"    → TRADE_OPEN (haunter/whale/arb/pattern fill)
+  "[SIGNAL]"        → (signal indicator, no sound)
+  "[SKIP]"          → (muted, no sound)
 
 Architecture:
   - aiohttp WebSocket server (reuses existing aiohttp dependency)
@@ -113,15 +124,22 @@ def _build_heartbeat(tg_state: dict, config) -> dict:
         "best_trade":      tg_state.get("best_trade", {}),
         "mode":            "SIMULACION" if config.dry_run else "LIVE",
         "open_count":      len(tg_state.get("open_positions", {})),
+        "deployed_usdc":   sum(
+            float(p.get("size_usdc", 0))
+            for p in tg_state.get("open_positions", {}).values()
+        ),
         "ts":              time.time(),
     }
-    # BTC/ETH live prices for dashboard charts
+    # BTC/ETH/SOL live prices for dashboard charts
     btc = tg_state.get("btc_price")
     eth = tg_state.get("eth_price")
+    sol = tg_state.get("sol_price")
     if btc is not None:
         payload["btc_price"] = float(btc)
     if eth is not None:
         payload["eth_price"] = float(eth)
+    if sol is not None:
+        payload["sol_price"] = float(sol)
     return payload
 
 
@@ -163,12 +181,38 @@ async def _heartbeat_loop() -> None:
 # ── Custom logging handler ─────────────────────────────────────────────────────
 
 # Regex patterns to parse structured data from log lines
+#
+# ── WIN / LOSS ────────────────────────────────────────────────────────────────
+# Primary (copy_trader profit monitor — catches ALL wallet positions):
 _WIN_RE   = re.compile(r'\[PROFIT\].*\[WIN\].*?([A-Za-z0-9 /:.&\-]+?)\s+\+\$([0-9.]+)')
-_LOSS_RE  = re.compile(r'\[PROFIT\].*\[LOSS\].*?([A-Za-z0-9 /:.&\-]+?)\s+\$-([0-9.]+)')
-_COPY_RE  = re.compile(r'\[COPY\] (?!SKIP|Capital|PORTFOLIO|max|Startup|Nuevo|Iniciado)(.+?)(?:\s+\$([0-9.]+))?$')
-_SKIP_RE  = re.compile(r'\[(?:COPY|AUTO_BTC|LAT_ARB|ARB|WHALE)\] SKIP')
+_LOSS_RE  = re.compile(r'\[PROFIT\].*\[LOSS\].*?([A-Za-z0-9 /:.&\-]+?)\s+\$-?([0-9.]+)')
+# Secondary (per-strategy monitors — elite, haunter, pattern emit their own):
+# Formats:  [GENGAR_ELITE] [WIN]  title  +$1.50
+#           [HAUNTER] WIN BTC UP +$0.5000
+#           [PATTERN] WIN title P&L=+1.20
+_STRAT_WIN_RE  = re.compile(
+    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP)\].*?'
+    r'(?:\[WIN\]|WIN\b).*?(?:\+?\$|P&L=\+?)([0-9.]+)'
+)
+_STRAT_LOSS_RE = re.compile(
+    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP)\].*?'
+    r'(?:\[LOSS\]|LOSS\b).*?(?:\$-?|P&L=-?)([0-9.]+)'
+)
+
+# ── ORDER FILLS (triggers TRADE_OPEN sound) ───────────────────────────────────
+# Matches: [GENGAR] ORDER FILLED, [GENGAR_ELITE] ORDER FILLED, [HAUNTER] ORDER FILLED,
+#          [WHALE] ORDER FILLED, [ARB] ORDER FILLED, [ARB_SCAN] ORDER FILLED,
+#          [PATTERN] ORDER FILLED, [HAUNTER] [SIM], [WHALE][SIM], [ARB] >> LATENCY ARB,
+#          [ARB_SCAN][SIM], [PATTERN] DRY_RUN
+_ORDER_FILL_RE = re.compile(
+    r'\[(GENGAR|GENGAR_ELITE|HAUNTER|WHALE|ARB|ARB_SCAN|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP|WEEKLY_CRYPTO)\]'
+    r'.*?(?:ORDER FILLED|\[SIM\]|DRY_RUN|>> LATENCY ARB|>> TRADE|COPIA)'
+)
+
+# ── KELLY EXIT / SKIP / SIGNAL ────────────────────────────────────────────────
+_KELLY_EXIT_RE = re.compile(r'\[KELLY_EXIT\]')
+_SKIP_RE  = re.compile(r'\[(?:GENGAR|GENGAR_ELITE|AUTO_BTC|AUTO_SOL|AUTO_XRP|LAT_ARB|ARB|ARB_SCAN|WHALE|HAUNTER|PATTERN)\] SKIP')
 _SIGNAL_RE = re.compile(r'\[AUTO_BTC\].*SIGNAL (UP|DOWN)')
-_KELLY_RE  = re.compile(r'\[KELLY_EXIT\]|\[PROFIT\].*KELLY')
 
 
 class WSBroadcastHandler(logging.Handler):
@@ -182,7 +226,7 @@ class WSBroadcastHandler(logging.Handler):
             msg = record.getMessage()
             ts  = record.created
 
-            # ── [WIN] ────────────────────────────────────────────────────────
+            # ── [WIN] from copy_trader profit monitor ────────────────────────
             if '[PROFIT]' in msg and '[WIN]' in msg:
                 m = _WIN_RE.search(msg)
                 pnl = float(m.group(2)) if m else 0.0
@@ -202,7 +246,7 @@ class WSBroadcastHandler(logging.Handler):
                 )
                 return
 
-            # ── [LOSS] ───────────────────────────────────────────────────────
+            # ── [LOSS] from copy_trader profit monitor ───────────────────────
             if '[PROFIT]' in msg and '[LOSS]' in msg:
                 m = _LOSS_RE.search(msg)
                 pnl = -float(m.group(2)) if m else 0.0
@@ -222,16 +266,91 @@ class WSBroadcastHandler(logging.Handler):
                 )
                 return
 
-            # ── [COPY] trade placed ──────────────────────────────────────────
-            if msg.startswith('[COPY]') and 'SKIP' not in msg and 'Capital' not in msg:
+            # ── [WIN] from per-strategy monitors (elite, haunter, pattern) ───
+            m = _STRAT_WIN_RE.search(msg)
+            if m:
+                strategy = m.group(1)
+                pnl = float(m.group(2))
                 asyncio.run_coroutine_threadsafe(
                     _send_to_all({
                         "type":        "execution_log",
-                        "action_type": "[COPY]",
+                        "action_type": "[WIN]",
+                        "pnl_usdc":    pnl,
+                        "market_name": "",
+                        "market_id":   "",
+                        "severity":    "success",
+                        "message":     msg,
+                        "timestamp":   ts,
+                        "strategy":    strategy,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── [LOSS] from per-strategy monitors ────────────────────────────
+            m = _STRAT_LOSS_RE.search(msg)
+            if m:
+                strategy = m.group(1)
+                pnl = -float(m.group(2))
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[LOSS]",
+                        "pnl_usdc":    pnl,
+                        "market_name": "",
+                        "market_id":   "",
+                        "severity":    "error",
+                        "message":     msg,
+                        "timestamp":   ts,
+                        "strategy":    strategy,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── ORDER FILLED — trade execution (all strategies) ──────────────
+            # Triggers TRADE_OPEN sound on dashboard.
+            # Maps strategy prefix → action_type that useAudioTriggers expects:
+            #   [GENGAR]       → "[GENGAR]"
+            #   [GENGAR_ELITE] → "[GENGAR_ELITE]"
+            #   [HAUNTER/WHALE/ARB/PATTERN/etc] → "ORDER_FILLED"
+            m = _ORDER_FILL_RE.search(msg)
+            if m:
+                strategy = m.group(1)  # GENGAR, GENGAR_ELITE, HAUNTER, etc.
+                action_map = {
+                    "GENGAR":       "[GENGAR]",
+                    "GENGAR_ELITE": "[GENGAR_ELITE]",
+                    "AUTO_BTC":     "[AUTO_BTC]",
+                    "WEEKLY_CRYPTO":"[WEEKLY_CRYPTO]",
+                }
+                action_type = action_map.get(strategy, "ORDER_FILLED")
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": action_type,
                         "pnl_usdc":    0.0,
                         "market_name": "",
+                        "market_id":   "",
                         "severity":    "info",
-                        "message":     msg[:120],
+                        "message":     msg[:150],
+                        "timestamp":   ts,
+                        "strategy":    strategy,
+                    }),
+                    _get_loop(),
+                )
+                return
+
+            # ── KELLY_EXIT — dynamic EV sell ─────────────────────────────────
+            if _KELLY_EXIT_RE.search(msg):
+                asyncio.run_coroutine_threadsafe(
+                    _send_to_all({
+                        "type":        "execution_log",
+                        "action_type": "[KELLY_EXIT]",
+                        "pnl_usdc":    0.0,
+                        "market_name": "",
+                        "market_id":   "",
+                        "severity":    "warning",
+                        "message":     msg[:150],
                         "timestamp":   ts,
                     }),
                     _get_loop(),

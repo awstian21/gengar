@@ -91,6 +91,41 @@ v7  | 2026-04-06 | APLICADA A PRODUCCION
     | Carpeta: versions/v7/
 --------------------------------------------------------------------------------
 
+v8  | 2026-04-10 | APLICADA A PRODUCCION (pendiente restart)
+    | Cambios implementados:
+    |   - AUTO_SOL standalone: BB+StochRSI calibrado SOL (Aronson Z=+3.95)
+    |   - AUTO_XRP standalone: filtro asimetrico DOWN K>85 (Aronson Z=+5.38)
+    |   - ta_indicators.py: modulo compartido indicadores (auto_sol + auto_xrp)
+    |   - auto_btc.py v10: SOL removido (migrado a auto_sol.py)
+    |   - Migracion RPC Alchemy -> Ankr Premium (5 modulos)
+    |   - SharedLogHub: 3 eth_subscribe consolidados en 1 WSS (-70% credits)
+    |   - Gas Oracle TTL: 30s -> 120s (-75% eth_call)
+    |   - ws_broadcaster.py: +AUTO_SOL, +AUTO_XRP, +AUTO_BTC en regex
+    |   - Evaluaciones: BNB REJECTED (Z=-2.58), HYPE REJECTED (Z=-1.56)
+    | Assets activos: BTC, ETH, SOL (nuevo), XRP (nuevo)
+    | 20 archivos en snapshot (incluyendo 4 nuevos modulos)
+    | Carpeta: versions/v8/
+--------------------------------------------------------------------------------
+
+v9  | 2026-04-10 | PENDIENTE RESTART
+    | Cambios implementados:
+    |   - FIX Dashboard Risk Radar: Capital 0% corregido
+    |       · AutoBTC sincroniza posiciones con TG_STATE (open + close)
+    |       · ws_broadcaster.py envia deployed_usdc real (suma size_usdc)
+    |       · Dashboard usa deployed real en vez de estimado openCount x $3.50
+    |   - THROUGHPUT: +30% slots concurrentes
+    |       · AutoBTC: MAX_OPEN 4->5, AutoSOL: 3->4 ($35), AutoXRP: 3->4 ($35)
+    |       · Total auto-crypto slots: 10 -> 13
+    |   - DESACOPLAMIENTO Copy <-> Auto position counting
+    |       · CopyTrader/EliteCopy _portfolio_ok() filtra AUTO_* de TG_STATE
+    |       · Auto modules ya no bloquean CopyTrader/EliteCopy
+    |   - PROTECCION: Global Deployment Guard (85% cap)
+    |       · auto_btc, auto_sol, auto_xrp: check global antes de cada trade
+    |       · Siempre queda >=15% como colchon ($25.50 con $170)
+    | 20 archivos en snapshot
+    | Carpeta: versions/v9/
+--------------------------------------------------------------------------------
+
 PROTOCOLO PARA NUEVA VERSION:
 1. cp -r versions/vN versions/v(N+1)
 2. Editar archivos en versions/v(N+1)/snapshot/ con los cambios

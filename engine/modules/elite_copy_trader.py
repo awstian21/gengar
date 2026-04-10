@@ -427,12 +427,17 @@ class EliteCopyTrader:
         if self._pnl_session < -(_STOP_LOSS_BALANCE):
             return False, f"balance elite bajo stop ${_STOP_LOSS_BALANCE}"
 
-        n_open = len(TG_STATE["open_positions"])
+        # v9: only count ELITE/COPY positions, not AUTO_* (they manage own limits)
+        elite_positions = {
+            k: v for k, v in TG_STATE["open_positions"].items()
+            if not str(v.get("strategy", "")).startswith("AUTO_")
+        }
+        n_open = len(elite_positions)
         if n_open >= _MAX_OPEN_POSITIONS:
             return False, f"max posiciones abiertas ({n_open})"
 
         open_of_type = sum(
-            1 for p in TG_STATE["open_positions"].values()
+            1 for p in elite_positions.values()
             if p.get("market_type") == market_type
         )
         if open_of_type >= _MAX_OPEN_PER_TYPE:
