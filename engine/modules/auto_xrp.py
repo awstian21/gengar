@@ -586,26 +586,34 @@ class AutoXRP:
         dual = sigs["dual_tf"]
         done: set[str] = set()
 
-        # Signal 1: BB+StochRSI 15m (con asimetría + filtro BTC concurrente)
+        # Signal 1: BB+StochRSI 15m — filtro BTC simétrico completo
+        # UP signal  + BTC UP   → XRP OS mientras BTC sube → divergencia → STAKE_HIGH_CONV
+        # UP signal  + BTC DOWN → WR=28% (estudio) → SKIP
+        # DOWN signal + BTC DOWN → XRP OB mientras BTC cae → alineado → STAKE_HIGH_CONV
+        # DOWN signal + BTC UP  → contra-momentum → SKIP
         s1 = sigs["bb_15m"]
         if s1 and sigs["vol_ok_15m"]:
-            # Filtro dirección concurrente para señales UP:
-            # XRP OS + BTC DOWN → WR=28% (coin flip minus) → SKIP
-            # XRP OS + BTC UP  → WR=66.7% (divergencia) → STAKE_HIGH_CONV
-            if s1 == "UP" and btc_dir == "DOWN":
+            aligned = (s1 == "UP" and btc_dir == "UP") or (s1 == "DOWN" and btc_dir == "DOWN")
+            counter = (s1 == "UP" and btc_dir == "DOWN") or (s1 == "DOWN" and btc_dir == "UP")
+
+            if counter:
                 logging.info(
-                    f"{TAG} SKIP BB_XRP UP — BTC concurrent DOWN "
-                    f"(WR=28% en estudio, evitado)"
+                    f"{TAG} SKIP BB_XRP {s1} — BTC concurrent {btc_dir} "
+                    f"({'WR=28%' if s1 == 'UP' else 'contra-momentum'})"
                 )
             else:
                 if s1 == "UP" and btc_dir == "UP":
-                    # Divergencia BTC↑/XRP↓ → XRP rebota contra corriente → alta convicción
                     name  = "BB_DIV_XRP" if not dual else "BB_DIV_DUAL_XRP"
                     stake = STAKE_HIGH_CONV
                     logging.info(f"{TAG} BTC-XRP DIVERGENCIA — BTC UP, XRP OS → stake boost")
+                elif s1 == "DOWN" and btc_dir == "DOWN":
+                    name  = "BB_ALIGN_DN_XRP" if not dual else "BB_ALIGN_DN_DUAL_XRP"
+                    stake = STAKE_HIGH_CONV
+                    logging.info(f"{TAG} BTC-XRP ALINEADO DOWN — BTC DOWN, XRP OB → stake boost")
                 else:
                     name  = "BB_DUAL_TF_XRP" if dual else "BB_15M_XRP"
                     stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+
                 mkt = await self._find_market(s1, "15m")
                 if mkt:
                     tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
