@@ -13,13 +13,13 @@ Parámetros SOL-específicos:
   StochRSI OS:    28   (vs BTC 30 — entradas más agresivas en oversold)
   StochRSI OB:    72   (vs BTC 70)
   ATR min %:      0.15% (vs BTC 0.08% — SOL tiene ATR ~2x mayor)
-  Vol spike mult: 1.15× (vs BTC 1.1× — filtra ruido en SOL más volátil)
+  Vol spike mult: 1.05× (v9.1: 1.15→1.05 — vol live 0.26x nunca alcanzaba 1.15x → 0 señales)
   SMA5 threshold: 0.50% (vs BTC 0.40%)
 
 Fuente: Binance REST API (SOLUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket SOL/USD)
 
-Version: v1 (2026-04-10)
+Version: v1.2 (2026-04-10) — BTC momentum filter (3-candle streak DOWN → skip, WR 52%)
 """
 
 import asyncio
@@ -69,7 +69,8 @@ ATR_PERIOD         = 14
 ATR_MIN_PCT        = 0.0015   # 0.15% mínimo (SOL ATR ~2x BTC)
 ATR_HIGH_5M_PCT    = 0.0010   # 0.10% para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.15     # 1.15× (SOL: filtrar ruido alto)
+VOL_SPIKE_MULT     = 1.05     # v9.1: 1.15→1.05 — vol=0.26x jamás alcanzaba 1.15x (0 señales live);
+                               # parquet SOL mid-range WR=51.3% (+4.8pp, mejor asset) sin requerir spikes
 EXCLUDED_HOURS_UTC = [13]     # US market open
 
 # ── Trading ───────────────────────────────────────────────────────────────────
@@ -132,6 +133,47 @@ class AutoSOL:
         return self._session
 
     # ── Binance klines ────────────────────────────────────────────────────────
+
+    async def _fetch_btc_candles(self, limit: int = 5) -> list[dict]:
+        """BTCUSDT 15m — usado para filtro de momentum (corr. estudio 2026-04-10)."""
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_KLINES,
+                             params={"symbol": "BTCUSDT", "interval": "15m",
+                                     "limit": str(limit)},
+                             timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return []
+                raw = await r.json()
+            return [{"open": float(row[1]), "close": float(row[4])} for row in raw]
+        except Exception:
+            return []
+
+    def _btc_streak_down(self, btc_candles: list[dict], n: int = 3) -> bool:
+        """True si los últimos n candles CERRADOS de BTC son todos bearish consecutivos."""
+        closed = btc_candles[:-1]
+        if len(closed) < n:
+            return False
+        return all(c["close"] < c["open"] for c in closed[-n:])
+
+    def _btc_last_dir(self, btc_candles: list[dict]) -> str:
+        """Dirección del último candle CERRADO de BTC: 'UP', 'DOWN', o 'FLAT'.
+        Lógica simétrica (estudio correlación 2026-04-10, r=0.83 sync):
+          - UP signal + BTC UP   → SOL rezagado respecto a BTC → rebote probable → BOOST
+          - UP signal + BTC DOWN → ambos cayendo, no hay motor → SKIP
+          - DOWN signal + BTC DOWN → BTC jalando a SOL abajo → caída probable → BOOST
+          - DOWN signal + BTC UP  → BTC subiendo mientras SOL baja → señal débil → SKIP
+        """
+        closed = btc_candles[:-1]
+        if not closed:
+            return "FLAT"
+        last = closed[-1]
+        diff = (last["close"] - last["open"]) / last["open"]
+        if diff > 0.0005:    # >0.05% = movimiento real
+            return "UP"
+        elif diff < -0.0005:
+            return "DOWN"
+        return "FLAT"
 
     async def _fetch_candles(self, interval: str, limit: int) -> list[dict]:
         s = await self._sess()
@@ -486,9 +528,10 @@ class AutoSOL:
             return
 
         try:
-            c15, c5 = await asyncio.gather(
+            c15, c5, btc5 = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
+                self._fetch_btc_candles(5),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
@@ -496,6 +539,16 @@ class AutoSOL:
 
         if len(c15) < CANDLES_NEEDED or len(c5) < CANDLES_NEEDED:
             return
+
+        # ── Filtros BTC (estudio correlación 2026-04-10, r=0.83 sync) ─────────
+        btc_dir = self._btc_last_dir(btc5) if btc5 else "FLAT"
+        btc_streak = self._btc_streak_down(btc5) if btc5 else False
+
+        if btc_streak:
+            logging.info(f"{TAG} SKIP — BTC 3-candle DOWN streak (WR→52%)")
+            return
+
+        logging.info(f"{TAG} BTC state: dir={btc_dir} streak_down={btc_streak}")
 
         # Update SOL price in TG_STATE
         try:
@@ -509,19 +562,37 @@ class AutoSOL:
         dual = sigs["dual_tf"]
         done: set[str] = set()
 
-        # Signal 1: BB+StochRSI 15m
+        # Signal 1: BB+StochRSI 15m — filtro BTC simétrico
+        # UP signal:   BTC UP → SOL rezagado, rebote probable (boost)
+        #              BTC DOWN → ambos caen, sin motor (skip)
+        # DOWN signal: BTC DOWN → BTC jalando a SOL, caída probable (boost)
+        #              BTC UP → BTC subiendo mientras SOL cae (skip)
         s1 = sigs["bb_15m"]
         if s1 and sigs["vol_ok_15m"]:
-            name = f"BB_DUAL_TF_SOL" if dual else f"BB_15M_SOL"
-            stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
-            mkt = await self._find_market(s1, "15m")
-            if mkt:
-                tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px:
-                    await self._place(s1, tid, px, stake, mkt["title"],
-                                      name, atr, dual)
-                    done.add(s1)
+            aligned = (s1 == "UP" and btc_dir == "UP") or (s1 == "DOWN" and btc_dir == "DOWN")
+            counter = (s1 == "UP" and btc_dir == "DOWN") or (s1 == "DOWN" and btc_dir == "UP")
+
+            if counter:
+                logging.info(
+                    f"{TAG} SKIP BB_SOL {s1} — BTC concurrent {btc_dir} (contra-momentum)"
+                )
+            else:
+                if aligned:
+                    name  = f"BB_ALIGN_{s1}_SOL" if not dual else f"BB_ALIGN_{s1}_DUAL_SOL"
+                    stake = STAKE_HIGH_CONV
+                    logging.info(f"{TAG} BTC-SOL ALINEADO {s1} — BTC {btc_dir} → stake boost")
+                else:
+                    name  = "BB_DUAL_TF_SOL" if dual else "BB_15M_SOL"
+                    stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+
+                mkt = await self._find_market(s1, "15m")
+                if mkt:
+                    tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px:
+                        await self._place(s1, tid, px, stake, mkt["title"],
+                                          name, atr, dual)
+                        done.add(s1)
 
         # Signal 2: SMA5 15m
         s2 = sigs["sma5_15m"]

@@ -1,37 +1,90 @@
-VERSION 9 — HYPEROPTIMIZACION CONCURRENCIA + DASHBOARD FIX
+VERSION 9.3 — BTC CORRELATION FILTERS + VOL OPTIMIZATION
 Fecha: 2026-04-10
-Status: PENDIENTE RESTART
+Status: LIVE (PID activo, GitHub actualizado)
 
-CAMBIOS IMPLEMENTADOS:
-━━━━━━━━━━━━━━━━━━━━━
+════════════════════════════════════════════════════════════
+HISTORIAL DE CAMBIOS v9.x
+════════════════════════════════════════════════════════════
 
-1. FIX: Dashboard Risk Radar Capital 0%
-   - AutoBTC ahora sincroniza posiciones con TG_STATE (open + close)
-   - AutoSOL/AutoXRP ya lo hacian — verificado
-   - ws_broadcaster.py envia deployed_usdc real (suma de size_usdc)
-   - Dashboard usa deployed real en vez de estimado openCount x $3.50
+v9.0 — HYPEROPTIMIZACION CONCURRENCIA + DASHBOARD FIX
+──────────────────────────────────────────────────────
+1. Dashboard Risk Radar Capital 0% — FIXED
+   - AutoBTC/SOL/XRP sincronizan posiciones con TG_STATE
+   - ws_broadcaster.py envía deployed_usdc real
+   - Dashboard QuantWidgets.tsx usa deployed real
 
-2. THROUGHPUT: Mas posiciones simultaneas
-   - AutoBTC: MAX_OPEN_POS 4 -> 5 (budget $84 soporta 5x$15=$75)
-   - AutoSOL: MAX_OPEN_POS 3 -> 4, BUDGET $25 -> $35 (Z=+3.95)
-   - AutoXRP: MAX_OPEN_POS 3 -> 4, BUDGET $25 -> $35 (Z=+5.38)
-   - Total auto-crypto slots: 10 -> 13 (+30%)
+2. Más posiciones simultáneas
+   - AutoBTC: MAX_OPEN_POS 4→5 (budget $84, 5×$15=$75)
+   - AutoSOL: MAX_OPEN_POS 3→4, BUDGET $25→$35 (Aronson Z=+3.95)
+   - AutoXRP: MAX_OPEN_POS 3→4, BUDGET $25→$35 (Aronson Z=+5.38)
+   - Total auto-crypto slots: 10→13 (+30%)
 
-3. DESACOPLAMIENTO: Copy <-> Auto position counting
+3. Desacoplamiento Copy ↔ Auto position counting
    - CopyTrader._portfolio_ok() filtra AUTO_* de TG_STATE
    - EliteCopyTrader._portfolio_ok() filtra AUTO_* de TG_STATE
-   - Auto modules ya no bloquean CopyTrader/EliteCopy
 
-4. PROTECCION: Global Deployment Guard (85% cap)
-   - auto_btc, auto_sol, auto_xrp: check global antes de cada trade
-   - Si total_deployed + stake > 85% del wallet -> SKIP
-   - Siempre queda >=15% como colchon ($25.50 con $170)
+4. Global Deployment Guard (85% cap cross-module)
+   - auto_btc, auto_sol, auto_xrp: check antes de cada trade
 
-ARCHIVOS MODIFICADOS:
-   - auto_btc.py: MAX_OPEN 4->5, TG_STATE sync, global guard
-   - auto_sol.py: MAX_OPEN 3->4, BUDGET $25->$35, global guard
-   - auto_xrp.py: MAX_OPEN 3->4, BUDGET $25->$35, global guard
-   - copy_trader.py: _portfolio_ok filtra AUTO_*
-   - elite_copy_trader.py: _portfolio_ok filtra AUTO_*
-   - ws_broadcaster.py: +deployed_usdc en heartbeat
-   - dashboard QuantWidgets.tsx: capitalUtil usa deployed real
+v9.1 — VOL FILTER OPTIMIZATION (AutoSOL/AutoXRP)
+──────────────────────────────────────────────────
+Problema: AutoSOL vol=0.26x jamás alcanzaba 1.15x → 0 señales en live
+Problema: AutoXRP vol=1.02x casi nunca alcanzaba 1.10x
+
+- AutoSOL: VOL_SPIKE_MULT 1.15→1.05
+  Respaldo: parquet SOL mid-range WR=51.3% (+4.8pp, mejor asset)
+- AutoXRP: VOL_SPIKE_MULT 1.10→1.00
+  ASYM_DOWN K>85 preservado para calidad direccional
+
+v9.2 — BTC CORRELATION FILTERS (estudio N=1000 candles)
+─────────────────────────────────────────────────────────
+Hallazgos del estudio btc_sol_xrp_correlation.py:
+  - BTC-SOL/XRP sync correlation = 0.83 (mismo candle, NO lag-1)
+  - Lag-1 = -0.04 (random, NO predice siguiente candle)
+  - XRP OS + BTC DOWN concurrent → WR=28% → filtrado
+  - XRP OS + BTC UP concurrent  → WR=66.7% → divergencia
+
+AutoSOL:
+  - BTC 3-candle DOWN streak → skip (WR→52%)
+  - _fetch_btc_candles() + _btc_streak_down() agregados
+
+AutoXRP:
+  - BTC 3-candle DOWN streak → skip
+  - XRP OS + BTC concurrent DOWN → skip (WR=28%)
+  - XRP OS + BTC concurrent UP → STAKE_HIGH_CONV (WR=66.7%)
+
+v9.3 — FILTROS BTC SIMÉTRICOS (bidireccional)
+──────────────────────────────────────────────
+Completado lo que faltaba: filtro DOWN también aplica simétricamente.
+
+Lógica completa (AutoSOL y AutoXRP):
+  UP   signal + BTC UP   → alineado/rezagado → STAKE_HIGH_CONV + tag ALIGN/DIV
+  UP   signal + BTC DOWN → contra-momentum   → SKIP
+  DOWN signal + BTC DOWN → alineado caída    → STAKE_HIGH_CONV + tag ALIGN_DN
+  DOWN signal + BTC UP   → contra-momentum   → SKIP
+  BTC 3-candle DOWN streak → todos           → SKIP
+
+Signal tags para tracking en journal:
+  BB_ALIGN_UP_SOL, BB_ALIGN_DN_SOL
+  BB_DIV_XRP, BB_ALIGN_DN_XRP, BB_ALIGN_DN_DUAL_XRP
+
+════════════════════════════════════════════════════════════
+ARCHIVOS EN ESTE SNAPSHOT (sincronizados con live 2026-04-10)
+════════════════════════════════════════════════════════════
+  auto_btc.py        v9 (MAX_OPEN=5, TG_STATE sync, global guard)
+  auto_sol.py        v1.2 (VOL 1.05x, BTC streak+symmetric filters)
+  auto_xrp.py        v1.3 (VOL 1.00x, BTC full symmetric filters)
+  copy_trader.py     v9 (filtra AUTO_* en portfolio_ok)
+  elite_copy_trader.py  v9 (filtra AUTO_* en portfolio_ok)
+  ws_broadcaster.py  v9 (deployed_usdc en heartbeat)
+  main.py            v9 (registra AutoSOL + AutoXRP)
+  ta_indicators.py   shared (BB, StochRSI, SMA, ATR, VolMA)
+
+RESEARCH:
+  btc_sol_xrp_correlation.py  — estudio correlación N=1000
+  btc_correlation_results.json — r=0.83 sync, lag-1=-0.04
+  paper_binary_payoff_arbitrage.md — Z=2.63 out-of-sample
+  parquet_backtest_for_paper.py — 171K trades validación
+
+GitHub: https://github.com/awstian21/gengar
+Último commit: 08106c8 feat(v1.3): symmetric BTC correlation filters
