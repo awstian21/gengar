@@ -1,0 +1,44 @@
+PAPER: Baur, D. G. & Dimpfl, T. (2019)
+"Price Discovery in Bitcoin Spot or Futures?"
+Journal of Futures Markets, 39(7), 803-817. DOI: 10.1002/fut.22004
+
+=== SETUP ===
+- CBOE and CME launched BTC futures in Dec 2017
+- Uses Hasbrouck (1995) Information Share + Gonzalo-Granger (1995)
+  Component Share methodologies
+- Tests whether spot or futures leads price discovery
+
+=== CORE FINDING ===
+SPOT PRICE LEADS FUTURES PRICE for Bitcoin.
+
+This is the OPPOSITE of most traditional asset classes where futures
+lead spot (equities, commodities). Reason:
+- BTC spot: 24/7, globally distributed, massive volume
+- BTC futures (2017-18): limited US access, restricted hours,
+  lower volume
+- Information flow: spot → futures, not futures → spot
+
+=== IMPLICATION FOR POLYBOT ===
+
+1. BTC binary markets on Polymarket ("Will BTC be > $X by date?")
+   resolve against SPOT, not futures. This is the correct reference
+   price per Baur-Dimpfl.
+
+2. If our oracle signal pipeline monitors BOTH spot and futures,
+   TRUST SPOT for direction when they disagree. Futures basis is a
+   slower signal.
+
+3. For prediction markets: the same logic says the faster venue leads.
+   Polymarket (24/7 on-chain) should lead slower venues (e.g., regulated
+   political betting in UK). We are in the "spot" role — we can BE the
+   price discovery for the event.
+
+4. OUR chain_watcher on Polygon is the right monitoring layer. We see
+   Polymarket trades ≤30s after block inclusion. Any sportsbook or
+   tradfi signal is slower. This confirms copy_trader design.
+
+=== LIMITED SCOPE ===
+- Finding is specific to BTC during 2017-18 launch window
+- Later papers (Frino 2025) show mixed evidence in 2020+
+- We should not generalize beyond "the more liquid, 24/7, lower-barrier
+  venue leads"

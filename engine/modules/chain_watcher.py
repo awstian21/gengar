@@ -33,15 +33,13 @@ _USDC_ASSET_ID = 0
 
 # Alchemy WSS = máxima velocidad (~1s). PublicNode = fallback gratuito (~2s).
 # chain_watcher siempre intenta Alchemy primero; si devuelve 429 usa PublicNode.
-_ALCHEMY_WSS   = ""          # se rellena en tiempo de ejecución desde .env
+_PREMIUM_WSS   = ""          # se rellena en tiempo de ejecución desde .env
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
-def _build_alchemy_wss() -> str:
-    url = CONFIG.polygon_rpc_url
-    if "alchemy.com" in url:
-        api_key = url.rstrip("/").split("/")[-1]
-        return f"wss://polygon-mainnet.g.alchemy.com/v2/{api_key}"
-    return ""   # no hay key de Alchemy configurado
+def _derive_wss() -> str:
+    """Derive WSS from RPC URL — supports Alchemy + Ankr Premium."""
+    from core.config import derive_polygon_wss
+    return derive_polygon_wss()
 
 
 def _pad_address(addr: str) -> str:
@@ -64,8 +62,8 @@ class ChainWatcher:
         self._on_signal     = on_signal
         self._leader_map    = {L["wallet"].lower(): L for L in leaders}
         self._seen_hashes: set[str] = set()
-        self._alchemy_wss   = _build_alchemy_wss()
-        self._use_alchemy   = bool(self._alchemy_wss)   # intentar Alchemy si disponible
+        self._premium_wss   = _derive_wss()
+        self._use_premium   = bool(self._premium_wss)   # intentar premium (Ankr/Alchemy) si disponible
         self._alchemy_retry_at: float = 0.0             # cuándo reintentar Alchemy
 
     async def run(self):
@@ -77,24 +75,23 @@ class ChainWatcher:
         while True:
             # Cada 5 min re-intentar Alchemy si estamos en fallback
             import time
-            if not self._use_alchemy and self._alchemy_wss and time.time() >= self._alchemy_retry_at:
-                logging.info("[CHAIN] Reintentando Alchemy WSS (prioridad máxima)...")
-                self._use_alchemy = True
+            if not self._use_premium and self._premium_wss and time.time() >= self._alchemy_retry_at:
+                logging.info("[CHAIN] Reintentando premium WSS...")
+                self._use_premium = True
 
-            wss_url = self._alchemy_wss if self._use_alchemy else _PUBLICNODE_WSS
+            wss_url = self._premium_wss if self._use_premium else _PUBLICNODE_WSS
             try:
                 await self._subscribe(wss_url)
                 backoff = 1.0
             except Exception as e:
                 err_str = str(e)
-                if "429" in err_str and self._use_alchemy:
-                    # Alchemy 429 -> fallback inmediato a PublicNode, reintentar en 5 min
-                    logging.warning("[CHAIN] Alchemy 429 -> usando PublicNode (reintento Alchemy en 5 min)")
-                    self._use_alchemy   = False
+                if "429" in err_str and self._use_premium:
+                    logging.warning("[CHAIN] Premium 429 → PublicNode fallback (reintento en 5 min)")
+                    self._use_premium   = False
                     self._alchemy_retry_at = time.time() + 300
                     backoff = 1.0   # PublicNode conecta de inmediato
                 else:
-                    rpc_name = "Alchemy" if self._use_alchemy else "PublicNode"
+                    rpc_name = "Premium" if self._use_premium else "PublicNode"
                     logging.warning(f"[CHAIN] Reconectando en {min(backoff,30):.0f}s [{rpc_name}] — {e}")
                 await asyncio.sleep(min(backoff, 30))
                 backoff = min(backoff * 2, 30)

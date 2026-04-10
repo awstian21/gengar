@@ -1,0 +1,65 @@
+BOOK: O'Hara, Maureen (1995) "Market Microstructure Theory"
+PUBLISHER: Blackwell
+ISBN: 978-0-631-20761-0
+
+=== CORE INSIGHT ===
+Price discovery in a dealer/CLOB market is shaped by ASYMMETRIC INFORMATION: some traders know more than the market maker. The market maker protects himself by widening the spread against adverse selection. O'Hara's book synthesizes the theory built on Bagehot, Kyle, Glosten-Milgrom, Easley-O'Hara, etc.
+
+=== KEY FRAMEWORKS AND FORMULAS ===
+
+1. GLOSTEN-MILGROM (Ch 3): Sequential trade model.
+   - With probability alpha an event occurs (informed traders present).
+   - If event, it is GOOD news with prob delta, BAD with 1-delta.
+   - Informed trade on direction of news; uninformed trade with prob epsilon
+     symmetrically.
+   - Bid-ask spread is the expected loss to informed on either side.
+   - Bid = E[V | sell order] ; Ask = E[V | buy order].
+   Bayesian update of V after each trade -> price walks toward true value.
+
+2. KYLE MODEL (Ch 4): Continuous insider trading.
+   - Insider knows v. Market maker sees TOTAL order flow y = x + u.
+   - Insider's optimal strategy: x = beta*(v - p)
+   - MM prices linearly: p = mu + lambda_K * y
+   - lambda_K = 0.5 * sigma_v / sigma_u   (Kyle's lambda, the price impact)
+   - Price impact scales with signal-to-noise ratio.
+
+3. PIN MODEL (Easley-Kiefer-O'Hara 1996, covered by O'Hara):
+   PIN = (alpha * mu) / (alpha*mu + epsilon_b + epsilon_s)
+   where mu = informed-trade arrival rate, epsilon_b/s = uninformed buy/sell
+   rates. High PIN = lots of asymmetric info -> wider spreads justified.
+
+=== POLYMARKET APPLICATION ===
+Polymarket is FULL of informed traders (whales with inside info on election,
+sports, crypto events). Copy-trading is basically a PROXY-INFORMED strategy:
+the leader IS the informed trader. O'Hara gives us:
+
+1. Kyle's lambda interpretation: when polybot sees a leader move a market by
+   X cents on volume V, lambda = X/V estimates how much information the trade
+   carried. HIGH lambda = strong signal -> scale up. LOW lambda = liquidity
+   trade, maybe noise -> scale down.
+
+2. PIN-like filter: estimate alpha (event probability) by monitoring
+   imbalance in buy-vs-sell order flow across a 15-min window. High imbalance
+   BEFORE a resolution date = informed activity -> boost signal confidence.
+
+3. Spread widening after large trades: a legitimate microstructure effect
+   (MM's Bayesian posterior update). Tells polybot that the edge has
+   partially been absorbed - consistent with existing "leader_disagreement"
+   knowledge entry (reduce Kelly multiplier on second copy).
+
+=== IMPLEMENTABLE METRICS ===
+  order_flow_imbalance(t) = (sum_buys - sum_sells) / (sum_buys + sum_sells)
+  kyle_lambda_estimate = abs(delta_price) / sqrt(volume)
+  adverse_selection_ratio = effective_spread_half / quoted_spread_half
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+MEDIUM. Not a new sub-agent by itself, but a SIGNAL ENRICHMENT module.
+market_intelligence.py could add OFI (order flow imbalance) and Kyle lambda
+features that then feed the meta-labeler proposed under De Prado. Also
+strengthens the theoretical basis for the existing "leader_disagreement"
+Kelly multiplier.
+
+Sources:
+- https://www.wiley.com/en-us/Market+Microstructure+Theory-p-x000428524
+- https://c.mql5.com/forextsd/forum/169/high_frequency_trading_market_microstructure.pdf
+- https://berkeley-defi.github.io/assets/material/Biais_Glosten_spatt.pdf

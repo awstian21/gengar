@@ -1,0 +1,411 @@
+================================================================
+BIBLIOGRAPHY REPORT — TOPICS 3, 4 & 5
+Prediction Markets | Crypto Arbitrage | Trading Psychology
+Date: 2026-04-08
+Scope: 6 papers/books, mapped to polybot/GENGAR architecture
+================================================================
+
+This report continues the numbering from bibliography_topic1_2
+(H01-H09 already exist). New hypotheses start at H10.
+
+================================================================
+PART 1 — PAPER SUMMARIES (2 paragraphs each)
+================================================================
+
+[P3.1] Wolfers & Zitzewitz (2004) "Prediction Markets"
+  Journal of Economic Perspectives 18(2), DOI 10.1257/0895330041371321
+  Full text: papers/wolfers_zitzewitz_2004_prediction_markets.txt
+
+The paper establishes that prediction markets aggregate dispersed
+information into forecasts that beat polls, expert panels and
+internal corporate forecasts. The flagship example is the Saddam
+Hussein contract on Tradesports (2003), where Corr(Market, Actual)
+= 0.91 versus 0.73 for expert journalists and 0.22 for polls. IEM
+political markets had average errors below the 2.1 percentage-point
+error of contemporaneous large-scale polls. Winner-take-all contract
+prices equal risk-neutral probabilities under standard assumptions;
+spread contracts reveal medians; range contracts reveal the full
+distribution so that Var(X) = E[X^2] - E[X]^2 can be reconstructed
+from a set of prices.
+
+The paper documents a favorite-longshot bias: traders overvalue
+small probabilities and undervalue near-certainties, replicating the
+well-known horse-race pattern (Thaler-Ziemba 1988). Extreme S&P 500
+outcomes on Tradesports were over-priced by observable amounts.
+Arbitrage between similar exchanges exists but is generally small;
+the exception is the real-money vs play-money regime, where no
+cross-market arbitrageurs exist (Bush was 67 cents on TradeSports
+but priced differently on NewsFutures for weeks). The most
+actionable quantitative finding for a Polymarket bot: the tails of
+the price distribution are SYSTEMATICALLY mispriced, and the
+direction is known a priori (shorts beat longs on longshots).
+
+
+[P3.2] Servan-Schreiber, Wolfers, Pennock & Galebach (2004)
+  "Prediction Markets: Does Money Matter?" Electronic Markets 14(3)
+  Full text: papers/servan_schreiber_2004_does_money_matter.txt
+
+A controlled experiment comparing TradeSports (real money) against
+NewsFutures (play money) over 208 independent NFL games in the
+2003-04 season. Neither market beat the other in any of four
+accuracy metrics: Mean Absolute Error 0.443 vs 0.439, RMSE 0.476 vs
+0.468, Quadratic Score 9.32 vs 12.41, Logarithmic Score -0.649 vs
+-0.631. Correlations with actual outcomes were 0.96 and 0.94
+respectively. A horse-race regression (Pr(Win) = -0.004 + 0.50 *
+TradeSports + 0.51 * NewsFutures) gave both markets nearly identical
+coefficients, demonstrating that neither contains information
+unique to the other.
+
+The paper's conceptual contribution is that prediction markets
+derive their accuracy from a population of ACCURATE-HISTORY traders,
+not from betting-size incentives. In play money the only path to
+wealth is consistent prediction accuracy; in real money, wealth may
+be accumulated from unrelated sources and then spent randomly.
+This means that a copy-trader that selects leaders by DOLLAR PnL
+rather than by BRIER SCORE / HIT RATE is structurally suboptimal —
+the paper's theoretical argument is that a small-stake, high-
+accuracy leader is as informative as a whale with the same hit rate.
+Polymarket is real-money, so informed PnL leaders with long
+track records are the Polymarket analogue of NewsFutures top players.
+
+
+[P3.3 — bonus] Wolfers & Zitzewitz (2006) "Interpreting Prediction
+  Market Prices as Probabilities" NBER WP w12200
+  Full text: papers/wolfers_zitzewitz_2006_interpreting_prices.txt
+
+This is the formal companion to P3.1. Under log utility + symmetric
+belief distribution + wealth/belief independence, equilibrium
+prediction market price = mean belief of traders. When any of these
+assumptions fails, prices deviate from mean beliefs but by small
+amounts — typically under 5 percentage points in the [0.30, 0.70]
+region, and 10-20 percentage points near the extremes. The
+direction of deviation depends on risk aversion: low risk aversion
+(gamma < 1) pulls prices toward 0.50, meaning longshots are over-
+priced and favorites under-priced relative to the true mean belief.
+
+Numerical tabulation from the paper (CARA with gamma = 1 to 3,
+dispersion ~10 pp) implies the following calibration corrections
+for Polymarket-style binary markets:
+   Market price   True mean (low gamma)    True mean (high gamma)
+   0.10           0.12 - 0.15              0.08 - 0.11
+   0.50           0.50                     0.50
+   0.90           0.85 - 0.88              0.89 - 0.92
+Our existing p_win_by_price table already shows this pattern in the
+0.70-0.80 bucket (actual WR 0.82 > price 0.75). We do not have
+buckets below 0.50 or above 0.80 — a gap the new LongshotBiasAgent
+(see Part 3) could fill.
+
+
+[P4.1] Makarov & Schoar (2020) "Trading and Arbitrage in
+  Cryptocurrency Markets" Journal of Financial Economics 135(2)
+  Full text: papers/makarov_schoar_2020_crypto_arbitrage.txt
+
+Tick-level study of BTC, ETH, XRP across 34 exchanges in 19
+countries during Jan 2017 to Feb 2018. The authors construct an
+arbitrage index that should equal 1.0 in efficient markets; actual
+cross-exchange spreads reach 1.5x (50% over fair value) during BTC
+rallies. Deviations are much larger across COUNTRIES than within —
+capital controls, not market microstructure, are the binding
+constraint on arbitrage capital. A single common factor explains
+80% of BTC returns, leaving 20% for idiosyncratic exchange-level
+movement.
+
+For a Polymarket bot, the analogue is the YES + NO < 1.00
+sum-to-one arbitrage already implemented in arb_scanner. The paper's
+key insight is that opportunities widen with volatility and persist
+for days when capital cannot rebalance across venues. For Polymarket
+specifically: high-volume political / sports peaks are the
+equivalent of BTC rally periods and should trigger higher arb_scanner
+poll frequency. The 80%/20% split also justifies keeping the
+dual-trading-module architecture (one module hunts common-factor
+drift, another the 20% idiosyncratic arb).
+
+
+[P4.2] Baur & Dimpfl (2019) "Price Discovery in Bitcoin Spot or
+  Futures?" Journal of Futures Markets 39(7), DOI 10.1002/fut.22004
+  Full text: papers/baur_dimpfl_2019_btc_price_discovery.txt
+
+Applies Hasbrouck (1995) Information Share and Gonzalo-Granger
+(1995) Component Share techniques to CME/CBOE Bitcoin futures vs
+spot exchanges during the December 2017 - 2018 window. Finding:
+Bitcoin SPOT price leads the futures price. This is the opposite
+of most traditional assets (equities, commodities) where futures
+dominate price discovery. The explanation is microstructure: spot
+markets trade 24/7 globally with enormous volume and low friction;
+BTC futures in 2017 had restricted US access and shorter hours.
+
+For Polymarket, the transferable principle is "the faster, lower-
+friction, 24/7 venue leads". Polymarket itself is a 24/7 on-chain
+venue; sportsbook futures and UK political betting sites are
+slower. When Polymarket price and external reference (e.g., sports
+book fair odds) disagree, Baur-Dimpfl theory says Polymarket is
+likely correct. This justifies our copy_trader design that acts on
+Polymarket signal without waiting for external confirmation, and
+the chain_watcher latency target of <30 seconds after block
+inclusion.
+
+
+[P5.1] Mark Douglas (2000) "Trading in the Zone"
+  Prentice Hall / NYIF (book)
+  Full text: papers/douglas_2000_trading_in_the_zone.txt
+
+Psychology rather than quant: the book's thesis is that consistent
+profitability is impossible without a probabilistic mindset,
+because all edges are statistical and therefore occasionally
+produce strings of losses. The Five Fundamental Truths and Seven
+Principles of Consistency codify this: an edge is nothing more than
+a higher probability of one thing over another; every moment in the
+market is unique; define risk before entry; act without hesitation;
+monitor your susceptibility to error. Douglas gives no explicit
+numeric rules, but the principles translate directly into hard
+coded circuit breakers.
+
+The implications for Polybot are mechanical. Principle 2
+(predefined risk) → MAX_TRADE_USDC and stop_loss_fraction must be
+immutable once a trade fires. Principle 6 (monitor susceptibility)
+→ consecutive-loss circuit breakers both per-leader and globally.
+Truth 1 (anything can happen) → hard bankroll floor and total
+exposure cap regardless of Kelly recommendation. Truth 3 (random
+distribution of wins/losses) → never adjust strategy based on a
+single trade outcome; require N >= 50 before altering parameters
+(which matches our existing MIN_APPLICABLE rule from quant
+refinements). Our existing draw_max_price = 0.68 and per-leader
+consec_loss stake reduction are consistent with Douglas; the
+missing piece is a GLOBAL circuit breaker.
+
+
+================================================================
+PART 2 — NEW TESTABLE HYPOTHESES (H10 - H18)
+================================================================
+
+H10  LONGSHOT BIAS — short side
+     Rule: when Polymarket price in [0.05, 0.15] on a binary event
+     market, sell (or refuse to buy), target p_true = price * 0.85.
+     Source: Wolfers-Zitzewitz 2004 + 2006.
+     Test: check 100M parquet dataset — for trades with entry price
+     in [0.05, 0.15], what is the realised resolution rate?
+     Expected: < price, confirming over-pricing.
+     n_required: >=500 trades in the bucket.
+
+H11  FAVORITE BIAS — long side
+     Rule: when Polymarket price in [0.80, 0.90], treat true
+     probability as price + 0.03 to 0.05. Kelly-size accordingly.
+     Source: Wolfers-Zitzewitz 2006 + existing 0.70-0.80 bucket
+     showing actual WR 0.82 > 0.75 price.
+     Test: extend p_win_by_price table to add 0.80-0.90 bucket from
+     parquet data.
+     Expected: bucket WR around 0.85-0.90. If >= 0.87, exploitable.
+
+H12  LEADER SELECTION BY BRIER SCORE not DOLLAR VOLUME
+     Rule: rank leaders by rolling 50-trade Brier score, not by
+     total USDC traded. Promote any leader with Brier <= 0.22 over
+     any whale with Brier >= 0.25.
+     Source: Servan-Schreiber et al 2004.
+     Test: backtest: rank current leaders by Brier vs dollar
+     volume, compare aggregated follow-trade PnL.
+
+H13  POLYMARKET PRICE LEADS EXTERNAL ODDS
+     Rule: when Polymarket implied probability diverges from a
+     fast external source (sportsbook fair odds) by >= 3 pp and
+     Polymarket is the more extreme value, Polymarket is correct.
+     Source: Baur-Dimpfl 2019 spot-leads-futures principle.
+     Test: compare Polymarket price to betfair fair odds on 100
+     matched sports events at t-60min before start.
+     n_required: 100.
+
+H14  ARB WIDENS DURING VOLATILITY PEAKS
+     Rule: arb_scanner polling frequency should scale with
+     Polymarket hourly trade volume. During top 5% volume hours,
+     poll every 10s; otherwise 60s.
+     Source: Makarov-Schoar 2020 (arb spreads open during BTC
+     appreciations).
+     Test: measure captured arb $ per hour as function of volume
+     decile from historical chain_watcher logs.
+
+H15  CONSEC-LOSS GLOBAL CIRCUIT BREAKER
+     Rule: after 3 consecutive global losses (any leader, any
+     market), freeze new entries for 2 hours.
+     Source: Douglas Principle 6 + human trader industry consensus.
+     Test: compare realised PnL with and without the rule on the
+     journal.jsonl history. Confirm negative-drift tail trades are
+     caught.
+     Status: partially implemented per-leader at 0.5x stake. New:
+     add hard freeze + global scope.
+
+H16  REVENGE-TRADE DETECTOR
+     Rule: if engine re-enters same market_id within 15 minutes
+     of a stop-loss exit, block the re-entry regardless of signal.
+     Source: Douglas Truth 3 + emotional hygiene.
+     Test: count how many such re-entries exist in journal history
+     and compute their PnL vs baseline.
+
+H17  PAY-YOURSELF PROFIT SIPHON
+     Rule: at every +20% vs starting capital milestone, siphon
+     50% of the gain to a safe address. Reset anchor to new
+     balance.
+     Source: Douglas Principle 5.
+     Test: simulate on journal history.
+
+H18  RESOLUTION-ORACLE CROSS-CHECK (risk, not edge)
+     Rule: for crypto-resolution markets, compare Polymarket
+     resolution oracle (e.g., UMA, Chainlink) vs Binance spot
+     at planned resolution timestamp. If cross-venue divergence
+     > 0.5%, flag the market as resolution-risk and refuse new
+     entries within 4h of resolution.
+     Source: Makarov-Schoar 2020 cross-exchange spreads ~1.5x.
+
+
+================================================================
+PART 3 — PROPOSED NEW SUB-AGENTS
+================================================================
+
+[A1] LongshotBiasAgent  (PRIORITY — HIGHEST EXPECTED VALUE)
+-----------------------------------------------------------
+Purpose:  Exploit the systematic over-pricing of tails in binary
+          prediction markets (Wolfers-Zitzewitz).
+
+Module path (proposed): engine/modules/longshot_bias_agent.py
+
+Core logic:
+  - Subscribe to market_watcher stream
+  - Filter: binary event markets, price in [0.05, 0.15] OR
+    [0.85, 0.95], time_to_resolution >= 6h (avoid last-minute
+    news trades)
+  - For price in [0.05, 0.15]:
+      p_true = price * (1 - BIAS_COEF)       # default 0.15
+      If price / p_true > 1.10 → SHORT-side (buy NO shares)
+  - For price in [0.85, 0.95]:
+      p_true = price + 0.03
+      If p_true / price > 1.02 → LONG-side (buy YES shares)
+  - Sizing: Kelly with gamma=1, max 3% of bankroll per trade
+  - Position caps: MAX_LONGSHOT_OPEN_USDC = 20% of bankroll
+  - DO NOT use on draw-titled markets (our draw_max_price rule
+    still applies — draws have a different bias structure).
+
+Calibration:
+  BIAS_COEF must be learned from parquet before enabling live.
+  Start disabled; enable only after H10/H11 backtest validates.
+
+Integration:
+  - Uses existing Kelly engine
+  - Writes to trade_journal with signal="longshot_bias"
+  - Kill-switch via existing KillSwitch class
+  - Independent from copy_trader (does NOT require a leader
+    trigger — it acts on market price alone)
+
+
+[A2] BrierRankingLeaderAgent  (refinement of copy_trader)
+---------------------------------------------------------
+Purpose:  Re-rank copied leaders by Brier score rather than dollar
+          volume (Servan-Schreiber et al).
+
+Not a new file — a refinement to elite_copy_trader.py selection
+criterion. Implementation: add rolling 50-trade Brier calculation
+for each tracked leader, use it as primary sort key. Dollar
+volume becomes a secondary tiebreaker.
+
+
+[A3] OracleLeadAgent (advisory role, no trades)
+------------------------------------------------
+Purpose:  Cross-venue price discovery monitor (Baur-Dimpfl).
+
+Module path (proposed): engine/modules/oracle_lead_monitor.py
+Emits signals to the event_bus when Polymarket and external
+odds diverge. DOES NOT place trades — pure signal provider.
+Other modules subscribe if they want.
+
+
+[A4] EmotionalCircuitBreaker (Douglas — ENGINE LEVEL)
+------------------------------------------------------
+Purpose:  Global hard freeze on consecutive losses, revenge
+          re-entries, and sigma events.
+
+Module path (proposed): engine/modules/emotional_circuit_breaker.py
+
+Rules (from Douglas, codified):
+  R1. After 3 consecutive GLOBAL losses → 2h freeze on new entries.
+      (Existing per-leader consec_loss is 0.5x stake — keep it,
+       but add the global layer on top.)
+  R2. After 4 consecutive global losses → 8h freeze + telegram
+      alert for manual review.
+  R3. Re-entry to the same market_id within 15 min of a stop-loss
+      exit → blocked.
+  R4. After any single trade with |PnL| > 3 * stddev of the
+      rolling-30-trade PnL distribution → 1h cooldown on ALL
+      entries (winning euphoria too).
+  R5. Pay-yourself: at every +20% vs anchor capital, log a
+      recommendation to manually withdraw 50% of gain. (Do not
+      auto-withdraw — that is a transaction we cannot self-
+      authorize per safety rules.)
+
+Integration:
+  - Runs as a bus subscriber; on trigger, sets a global
+    "trading_frozen_until" timestamp in CONFIG that all trader
+    modules must check before placing orders.
+  - All freezes logged to journal.jsonl with reason codes.
+
+
+================================================================
+PART 4 — REFINEMENTS TO EXISTING MODULES
+================================================================
+
+copy_trader.py
+  - Add p_win calibration buckets for [0.05-0.15] and [0.80-0.95]
+    once H10/H11 validated. Current table stops at 0.70-0.80.
+  - Add Brier-score leader ranking alongside dollar-volume rank.
+  - Respect new global circuit-breaker freeze timestamp.
+
+kelly_engine.py
+  - get_range_win_prob() should fall back to the longshot-bias
+    formula when price is in tail buckets and the journal data
+    is thin. Specifically:
+      if price < 0.15 and n_samples < 100:
+          return price * 0.85   # theoretical prior
+      if price > 0.85 and n_samples < 100:
+          return min(price + 0.03, 0.98)
+
+arb_scanner.py
+  - Dynamic poll frequency scaling with hourly volume decile
+    (H14). Use event_bus "volume_update" topic to drive the
+    interval.
+
+whale_detector.py
+  - Re-weight whale signals by the whale's historical Brier.
+    A whale with Brier > 0.25 is a "reverse signal" — consider
+    fading rather than following.
+
+knowledge.json / calibrations
+  - Add new section "bias_corrections":
+      longshot_bias_coef : 0.85 (multiply price to get p_true in
+                                 [0.05, 0.15])
+      favorite_bias_add  : 0.03 (add to price in [0.85, 0.95])
+      source             : "Wolfers-Zitzewitz 2004, 2006"
+      status             : "theoretical_prior, pending H10/H11
+                            backtest"
+
+
+================================================================
+PART 5 — KEY NUMERICAL TAKEAWAYS
+================================================================
+
+- IEM poll error: 2.1 pp; market error lower. (W-Z 2004)
+- Saddam contract: Corr(Market,Actual)=0.91 vs experts 0.73,
+  polls 0.22. (W-Z 2004)
+- NFL 208 games: TradeSports MAE 0.443, NewsFutures MAE 0.439;
+  RMSE 0.476 vs 0.468. No significant difference. (Servan-Schreiber
+  et al 2004)
+- Corr(TradeSports, outcome) = 0.96; Corr(NewsFutures, outcome)
+  = 0.94. (ibid)
+- Horse-race regression gave 0.50 and 0.51 coefficients — markets
+  equally informative. (ibid)
+- Longshot bias numerical range: 10-20 pp divergence near
+  extremes, <5 pp in [0.30, 0.70] region. (W-Z 2006)
+- BTC cross-exchange arb spreads: up to 1.5x (50%) during 2017
+  rally. (Makarov-Schoar 2020)
+- BTC returns: 80% explained by single common factor. (ibid)
+- BTC spot leads futures price discovery (Hasbrouck IS).
+  (Baur-Dimpfl 2019)
+
+================================================================
+END OF REPORT
+================================================================

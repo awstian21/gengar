@@ -1,0 +1,145 @@
+"""
+SharedLogHub — Single eth_subscribe(OrderFilled) shared by all consumers.
+
+Saves ~70% of WSS RPC credits by replacing 3 duplicate subscriptions with 1.
+
+Consumers:
+  - ChainWatcher  (copy_trader leader detection)
+  - WhaleDetector (large-taker detection)
+  - BracketSniper (burst-wallet pattern detection)
+
+All three listen to the same event on the same contract.
+This hub maintains ONE WebSocket, parses each log ONCE,
+and fires all registered handlers via asyncio.create_task.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from typing import Callable, Awaitable
+
+import websockets
+
+from core.config import derive_polygon_wss
+
+_CTF_EXCHANGE   = "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E"
+_ORDER_FILLED   = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfec0f6"
+_PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
+
+LogHandler = Callable[[dict], Awaitable[None]]
+
+
+class SharedLogHub:
+    """
+    Single WebSocket subscription for OrderFilled logs on CTF Exchange.
+    Distributes each log to all registered handlers via asyncio.create_task.
+
+    Usage:
+        hub = SharedLogHub()
+        hub.register(chain_watcher._handle_log)
+        hub.register(whale_detector._handle_log)
+        hub.register(bracket_sniper._handle_log)
+        await hub.run()  # runs forever, one WSS connection
+    """
+
+    def __init__(self):
+        self._handlers: list[LogHandler] = []
+        self._premium_wss = derive_polygon_wss()
+        self._use_premium = bool(self._premium_wss)
+        self._premium_retry_at: float = 0.0
+        self._log_count: int = 0
+
+    def register(self, handler: LogHandler) -> None:
+        """Register a coroutine handler that receives raw log dicts."""
+        self._handlers.append(handler)
+        logging.info(
+            f"[LOG_HUB] Handler registrado ({len(self._handlers)} total)"
+        )
+
+    @property
+    def handler_count(self) -> int:
+        return len(self._handlers)
+
+    @property
+    def log_count(self) -> int:
+        return self._log_count
+
+    async def run(self):
+        if not self._handlers:
+            logging.warning("[LOG_HUB] Sin handlers registrados — no arranca")
+            return
+
+        logging.info(
+            f"[LOG_HUB] Iniciado — 1 suscripción → "
+            f"{len(self._handlers)} consumidores"
+        )
+        backoff = 1.0
+        while True:
+            if (not self._use_premium and self._premium_wss
+                    and time.time() >= self._premium_retry_at):
+                logging.info("[LOG_HUB] Reintentando premium WSS...")
+                self._use_premium = True
+
+            wss_url = (self._premium_wss if self._use_premium
+                       else _PUBLICNODE_WSS)
+            try:
+                await self._subscribe(wss_url)
+                backoff = 1.0
+            except Exception as e:
+                err_str = str(e)
+                if "429" in err_str and self._use_premium:
+                    logging.warning(
+                        "[LOG_HUB] Premium 429 → PublicNode fallback (5 min)"
+                    )
+                    self._use_premium = False
+                    self._premium_retry_at = time.time() + 300
+                    backoff = 1.0
+                else:
+                    rpc = "Premium" if self._use_premium else "PublicNode"
+                    wait = min(backoff, 30)
+                    logging.warning(
+                        f"[LOG_HUB] Reconectando en {wait:.0f}s "
+                        f"[{rpc}] — {e}"
+                    )
+                await asyncio.sleep(min(backoff, 30))
+                backoff = min(backoff * 2, 30)
+
+    async def _subscribe(self, wss_url: str):
+        async with websockets.connect(
+            wss_url, ping_interval=20, ping_timeout=10
+        ) as ws:
+            await ws.send(json.dumps({
+                "jsonrpc": "2.0",
+                "id":      1,
+                "method":  "eth_subscribe",
+                "params":  ["logs", {
+                    "address": _CTF_EXCHANGE,
+                    "topics":  [_ORDER_FILLED],
+                }],
+            }))
+            raw = await asyncio.wait_for(ws.recv(), timeout=5)
+            resp = json.loads(raw)
+            sub_id = resp.get("result", "?")
+            rpc_label = "Premium" if self._use_premium else "PublicNode"
+            logging.info(
+                f"[LOG_HUB] Suscrito a OrderFilled [{rpc_label}] "
+                f"(sub={sub_id[:8]}...) → "
+                f"{len(self._handlers)} handlers"
+            )
+
+            async for raw_msg in ws:
+                try:
+                    msg = json.loads(raw_msg)
+                    if msg.get("method") != "eth_subscription":
+                        continue
+                    if msg["params"].get("subscription") != sub_id:
+                        continue
+                    log = msg["params"]["result"]
+                    self._log_count += 1
+                    # Fire all handlers concurrently — each has its own dedup
+                    for handler in self._handlers:
+                        asyncio.create_task(handler(log))
+                except Exception as e:
+                    logging.debug(f"[LOG_HUB] Parse error: {e}")

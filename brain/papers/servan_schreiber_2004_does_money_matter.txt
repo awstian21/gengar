@@ -1,0 +1,60 @@
+PAPER: Servan-Schreiber, E., Wolfers, J., Pennock, D. & Galebach, B. (2004)
+"Prediction Markets: Does Money Matter?"
+Electronic Markets, 14(3), 243-251. DOI: 10.1080/1019678042000245254
+
+=== SAMPLE ===
+- 208 independent NFL games, 2003-04 season (14-16 games/week)
+- TradeSports.com (real money, Ireland) vs NewsFutures.com (play money)
+
+=== KEY ACCURACY NUMBERS (Table 1 of paper) ===
+
+Measure              TradeSports   NewsFutures   50/50 baseline   Diff (TS-NF)
+Correct picks         135/208       139/208       104/208          -4
+Mean Absolute Error   0.443 (.012)  0.439 (.011)  0.500            +0.003
+Root Mean Sq Error    0.476 (.025)  0.468 (.023)  0.500            +0.008
+Avg Quadratic Score   9.323         12.410        0                -3.09
+Avg Logarithmic Score -0.649        -0.631        -0.693           -0.018
+
+Correlation(price, actual outcome):
+  TradeSports  = 0.96
+  NewsFutures  = 0.94
+
+=== HEAD-TO-HEAD REGRESSION ===
+  Pr(Team_i wins) = -0.004 + 0.50*TradeSports_price + 0.51*NewsFutures_price
+                    (0.092)  (0.75)                    (0.72)
+  n = 416 teams (208 games × 2); R² = 0.12
+
+Both markets receive approximately equal weight — neither dominates
+information content. Statistical tests (randomization) found no
+significant accuracy difference at any conventional confidence level.
+
+=== CORE FINDING ===
+Play-money markets were AS ACCURATE as real-money markets. The two
+opposing forces proposed:
+  (a) Real money motivates information discovery (incentive to dig)
+  (b) Play money enables more efficient aggregation because the only
+      way to get wealth is prediction skill (no noise from whales
+      betting for fun)
+
+=== IMPLICATION FOR POLYMARKET ===
+
+1. VOLUME IS NOT THE ONLY SIGNAL. A small-stake leader with good
+   track record is as informative as a whale with random trades.
+   Our copy_trader should weight leaders by historical Brier/WR,
+   NOT by dollar volume.
+
+2. Polymarket is a real-money market → has the "amass wealth from
+   non-prediction sources" problem. Informed PnL leaders (long-run
+   winners who literally can't get rich except via accurate picks)
+   are the closest analogue to NewsFutures top traders. Our
+   elite_copy_trader selection is theoretically correct.
+
+3. 50-50 BRIER NULL: binary markets baseline MAE = 0.500; any
+   systematic MAE below ~0.44 is an exploitable edge. Our p_win
+   table implies MAE well below this for price bucket 0.70-0.80.
+
+4. NO ARBITRAGE between TradeSports and NewsFutures existed in 2003
+   due to real/play regime split. For Polymarket, analogous case:
+   Polymarket (USDC) vs sportsbook odds (USD/EUR). These ARE
+   convertible — so monitoring sportsbook fair odds and Polymarket
+   prices IS a genuine arbitrage signal (unlike 2003).

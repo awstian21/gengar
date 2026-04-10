@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: Act Wisely: Cultivating Meta-Cognitive Tool Use in Agentic Multimodal Models
+Source: arxiv
+Date: 2026-04-09
+Authors: Shilin Yan, Jintao Tong, Hongwei Xue
+URL: https://arxiv.org/abs/2604.08545v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:57.491189+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+The advent of agentic multimodal models has empowered systems to actively interact with external environments. However, current agents suffer from a profound meta-cognitive deficit: they struggle to arbitrate between leveraging internal knowledge and querying external utilities. Consequently, they frequently fall prey to blind tool invocation, resorting to reflexive tool execution even when queries are resolvable from the raw visual context. This pathological behavior precipitates severe latency
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: prediction market efficiency information aggregation

@@ -1,0 +1,77 @@
+PAPER: Almgren, R. & Chriss, N. (2000) "Optimal Execution of Portfolio Transactions"
+JOURNAL: Journal of Risk, 3(2), 5-39
+DOI: 10.21314/JOR.2001.041
+
+=== CORE INSIGHT ===
+A trader who must liquidate X shares by time T faces a trade-off: trade FAST and suffer market impact, or trade SLOW and suffer variance exposure. Almgren-Chriss (A-C) formalize this as a mean-variance optimization and derive a closed-form trading trajectory x_t that depends on a risk-aversion parameter lambda.
+
+=== CORE FORMULAS ===
+
+Discrete model with N intervals, interval tau = T/N, trading n_k in interval k:
+  x_k = X - sum_{j<=k} n_j        (shares remaining)
+
+Price dynamics:
+  S_k = S_{k-1} + sigma*sqrt(tau)*xi_k  -  tau*g(n_k/tau)
+  where g() is PERMANENT impact, xi_k = N(0,1).
+
+Execution price:
+  S_k_tilde = S_k - h(n_k/tau)
+  where h() is TEMPORARY impact.
+
+Linear impact (most-used case):
+  g(v) = gamma_p * v         (permanent)
+  h(v) = epsilon*sign(v) + eta*v   (temporary)
+
+Expected implementation shortfall:
+  E[C] = 0.5 * gamma_p * X^2 + epsilon * sum|n_k| + (eta_tilde/tau) * sum n_k^2
+  where eta_tilde = eta - 0.5*gamma_p*tau
+
+Variance:
+  V[C] = sigma^2 * sum_k tau * x_k^2
+
+Optimization: minimize  E[C] + lambda * V[C]
+
+Closed-form optimal trajectory:
+  x_k = X * sinh(kappa * (T - t_k)) / sinh(kappa * T)
+  with decay:
+    kappa = sqrt( lambda * sigma^2 / eta_tilde )
+    or approximately kappa ~ sqrt(lambda*sigma^2/eta)
+
+Trade rate:
+  n_k = 2 * X * sinh(kappa*tau/2) * cosh(kappa*(T - t_{k-1/2})) / sinh(kappa*T)
+
+=== LIMIT CASES ===
+  lambda -> 0  : risk-neutral -> TWAP (linear schedule) x_k = X*(1 - k/N)
+  lambda LARGE : trade fast, exponentially front-loaded (high urgency)
+
+=== POLYMARKET APPLICATION ===
+A-C applies WHEN polybot needs to enter or exit a position larger than the
+top-of-book liquidity AND has a time budget > 0. Example: copy-trading a
+whale whose position is $500 but the book only absorbs $80 at the bid.
+Splitting over N ticks with kappa-based schedule beats a single market
+sweep.
+
+Relevance to $4 max-trade current setup: LOW today, because polybot positions
+are tiny vs. Polymarket top-of-book liquidity. BUT as bankroll grows or for
+BtcCopyTrader scaling to $50+ per bet, impact will appear and A-C becomes
+necessary.
+
+Latency note: 85ms RTT is more than enough for a 5-10 slice schedule over
+30-60 seconds.
+
+=== NUMERIC CALIBRATION TARGETS ===
+  eta (temporary): measure $ impact per share traded on a test slice
+  epsilon (fixed): ~half the bid-ask spread
+  gamma_p (permanent): from regression of post-trade price drift
+  sigma: realized vol on the token's mid-price
+  lambda: policy choice; 1e-6 to 1e-4 typical for equities
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+LOW PRIORITY until trade size approaches book-top liquidity. Keep as a
+"future scaling" module. Could live as a helper inside copy_trader.py when
+leader position_usdc > 5x top-of-book depth. No immediate code change.
+
+Sources:
+- https://www.smallake.kr/wp-content/uploads/2016/03/optliq.pdf
+- https://dm13450.github.io/2024/06/06/Solving-the-Almgren-Chris-Model.html
+- https://www.cis.upenn.edu/~mkearns/finread/costestim.pdf

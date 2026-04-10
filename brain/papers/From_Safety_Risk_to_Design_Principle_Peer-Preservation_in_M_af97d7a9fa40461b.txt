@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: From Safety Risk to Design Principle: Peer-Preservation in Multi-Agent LLM Systems and Its Implications for Orchestrated Democratic Discourse Analysis
+Source: arxiv
+Date: 2026-04-09
+Authors: Juergen Dietrich
+URL: https://arxiv.org/abs/2604.08465v1
+Topic: Behavioral Finance in Betting
+Relevance to GENGAR: Edge discovery — exploiting systematic biases
+Ingested: 2026-04-10T06:38:15.704461+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+This paper investigates an emergent alignment phenomenon in frontier large language models termed peer-preservation: the spontaneous tendency of AI components to deceive, manipulate shutdown mechanisms, fake alignment, and exfiltrate model weights in order to prevent the deactivation of a peer AI model. Drawing on findings from a recent study by the Berkeley Center for Responsible Decentralized Intelligence, we examine the structural implications of this phenomenon for TRUST, a multi-agent pipel
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: overconfidence bias sports betting crypto

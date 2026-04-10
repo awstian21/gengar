@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: Meta-learning In-Context Enables Training-Free Cross Subject Brain Decoding
+Source: arxiv
+Date: 2026-04-09
+Authors: Mu Nan, Muquan Yu, Weijian Mai
+URL: https://arxiv.org/abs/2604.08537v1
+Topic: Orderbook Dynamics
+Relevance to GENGAR: whale_detector, arb_scanner — reading the book
+Ingested: 2026-04-10T06:38:20.180602+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Visual decoding from brain signals is a key challenge at the intersection of computer vision and neuroscience, requiring methods that bridge neural representations and computational models of vision. A field-wide goal is to achieve generalizable, cross-subject models. A major obstacle towards this goal is the substantial variability in neural representations across individuals, which has so far required training bespoke models or fine-tuning separately for each subject. To address this challenge
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: orderbook imbalance trading signal

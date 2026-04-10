@@ -1,0 +1,721 @@
+SPECIAL ISSUE: INNOVATIVE AUCTION MARKETS
+Copyright © 2004 Electronic Markets
+Volume 14 (3): 243–251. www.electronicmarkets.org DOI: 10.1080/1019678042000245254
+Prediction Markets: Does Money Matter?
+EMILE SERVAN-SCHREIBER, JUSTIN WOLFERS, DAVID M. PENNOCK AND
+BRIAN GALEBACH
+Abstract
+The accuracy of prediction markets has been
+documented both for markets based on
+real money and those based on play money.
+To test how much extra accuracy can
+be obtained by using real money versus
+play money, we set up a real-world online
+experiment pitting the predictions of
+TradeSports.com (real money) against those
+of NewsFutures.com (play money) regarding
+American Football outcomes during the
+2003–2004 NFL season. As expected, both
+types of markets exhibited significant pre-
+dictive powers, and remarkable performance
+compared to individual humans. But, perhaps
+surprisingly, the play-money markets per-
+formed as well as the real-money markets.
+We speculate that this result reflects two
+opposing forces: real-money markets may
+better motivate information discovery
+while play-money markets may yield more
+efficient information aggregation.
+Keywords: forecasts, prediction markets,
+play-money, NewsFutures, TradeSports
+Authors
+Emile Servan-Schreiber
+(ejss@newsfutures.com) is a founder of
+NewsFutures.com, a leading provider of
+prediction markets software and services.
+He is also a consultant for the OECD’s
+Brain Research and Learning Sciences
+project. As a cognitive scientist, he is
+primarily interested in learning systems
+event outcomes and emergent
+phenomena.
+Justin Wolfers
+(jwolfers@wharton.upenn) is an
+Assistant Professor of Economics at the
+Wharton School, University of
+Pennsylvania and a faculty research
+fellow of the National Bureau of
+Economic Research. An economist, his
+research interests include behavioural
+finance, prediction markets, labour
+economics and macroeconomics.
+David M. Pennock
+(david.pennock@overture.com) is a
+Senior Research Scientist at Yahoo!
+Research Labs. His research interests
+include prediction markets, auctions,
+Web analysis and modeling,
+recommender systems, machine
+learning, and artificial intelligence.
+Brian Galebach
+(research@ProbabilitySports.com) is the
+founder of ProbabilitySports.com, a
+company that operates online sports
+contests. He has combined his passion
+of mathematics and sports by creating
+and operating these free contests
+designed to objectively determine the
+accuracy of participants’ probability
+estimations of sports outcomes.
+INTRODUCTION
+Prediction markets — also called
+‘idea futures markets’ or ‘informa-
+tion markets’ — are designed to
+aggregate information and produce
+predictions about future events: for
+example, a political candidate’s re-
+election, or a box-office take, or the
+probability that the Federal Reserve
+will increase interest rates at its next
+meeting. To elicit such predictions,
+contract payoffs are tied to unknown
+future. For example, a contract
+might pay $100 if George W. Bush is
+re-elected in 2004, or nothing if he
+is not. Thus, until the outcome is
+decided, the trading price reflects the
+traders’ collective consensus about
+the expected value of the contract,
+which in this case would be propor-
+tional to the probability of Bush’s
+re-election.
+Such markets have been available
+online to the general public since
+the mid-1990s, in both real-money
+(gambling) and play-money (game)
+formats, and a few have devel-
+oped large communities of regular
+traders. Popular play-money markets
+include the Hollywood Stock
+Exchange (http://www.hsx.com),
+which focuses on movie box-office
+returns, NewsFutures’ World News
+Exchange (http://us.newsfutures.
+com) which covers sports, finance,
+politics, and entertainment and the
+Foresight Exchange (http://www.
+ideosphere.com), which focuses on
+244 Emile Servan-Schreiber, Justin Wolfers, David M. Pennock and Brian Galebach /L50123 Does Money Matter?
+long-term scientific discoveries and some current
+events. Real-money exchanges that are popular with the
+American public include the Iowa Electronic Markets
+(http://www.biz.uiowa.edu/iem), which focuses on
+political election returns (under a special no-action
+agreement with the CFTC, in part due to its university
+affiliation and individual investment limit of US$500),
+and TradeSports (http://www.tradesports.com), a
+betting exchange headquartered in Ireland.
+In the past few years, researchers have closely studied
+the predictions implied by prices in these markets, and
+have found them to be remarkably accurate, whether they
+operate with real money or play money. For instance, the
+researchers who operate the Iowa Electronic Market have
+found that their markets routinely outperform opinion
+polls in predicting the ultimate result of political elections
+in the US and abroad (Berg et al. 2000, Forsythe et al.
+1999). Pennock et al. (2001a, b) looked at the trading
+prices from the Foresight Exchange and the Hollywood
+Stock Exchange, showing them to be closely correlated
+with actual outcome frequencies in the real world, in
+some cases outperforming expert prognostications.
+Prices in many sports gambling markets have shown
+excellent predictive accuracy while financial derivatives
+prices have been shown as good forecasts of the fate of
+their underlying instruments (Jackwerth & Rubinstein
+1996, Roll 1984). In a series of experiments, researchers
+at Hewlett-Packard enrolled some of the company’s
+employees as prediction traders, and found that their
+forecasts of product sales systematically outperform the
+official ones (Chen and Plott 2002). Other controlled
+laboratory experiments have verified the power of predic-
+tion markets to aggregate information diffused across a
+trading population (Plott and Sunder 1988). Wolfers and
+Zitzewitz (2004) provide a survey of the performance of
+prediction markets across these and other contexts.
+Early successes have attracted the attention of
+corporations and policymakers, and most famously the
+Pentagon, eager to improve their forecasting methods by
+leveraging a wider base of knowledge and analysis. For
+example, the Pentagon agency DARPA had backed
+a project called the Policy Analysis Market (PAM), a
+futures market in Middle East-related outcomes (Polk
+et al. 2003), until a political firestorm killed the project.
+Academic and policy interest in these markets
+remains robust, and it appears likely that private-sector
+firms will step into this void (Kiviat 2004). Part of the
+allure is that whereas only so many people can be practi-
+cally gathered into the same room at the same time for a
+coherent discussion, online prediction markets can easily
+aggregate the insights of an unlimited number of
+potentially knowledgeable people asynchronously.
+Roughly speaking, prediction markets perform three
+tasks: they provide incentives for truthful revelation, they
+provide incentives for research and information discovery,
+and they provide an algorithm for aggregating opinions.
+An oft-repeated assertion in the literature as to why
+prediction markets work so well is that, in contrast to
+professional pundits and respondents to opinion polls,
+traders must literally ‘put their money where their mouth is’
+(Hanson 1999). The clear implication, and the common
+belief among economists especially, is that markets where
+traders risk their own money should produce better
+forecasts than markets where traders run no financial
+risk. This belief pervades the experimental economics
+community, which largely insists that monetary risk is
+required in order to obtain valid conclusions about
+economic behaviour. However, the relative efficiency of
+real-versus play-money markets is an open empirical
+question; we are not aware of any prior study that has
+directly compared the accuracy of actual- and virtual-
+currency markets in a real-world setting.
+In terms of the taxonomy suggested above, real money
+probably yields particularly robust incentives for informa-
+tion discovery, and the large number of analysts on Wall
+Street is an example of these incentives in action. It is also
+likely that individuals will be willing to bet more on pre-
+dictions they are more confident about, suggesting an
+advantage in intrapersonal opinion weighting. However,
+in a market, the weights given to participants’ opinions
+reflect the amounts that they are willing to bet, which
+might be affected by their wealth levels. Thus, in real
+money markets, these interpersonal opinion weights
+probably reflect the distribution of wealth, which can
+often reflect returns to skills other than predictive ability
+or luck (such as an inheritance). By contrast, the only way
+to amass wealth in a play-money exchange is by a history
+of accurate predictions. As such, it seems plausible that
+play money exchanges have a countervailing advantage in
+producing arguably more efficient opinion weights.
+This research question also has important implications
+in practice. First, the distinction between ‘gambling’ and
+‘trading’ in prediction markets, while not well-grounded
+in economics, is important for both an ethical assessment
+of these markets (as DARPA learned), and for the
+legality of a specific prediction market, since gambling is
+outlawed or subject to a state-run monopoly in many
+jurisdictions. Second, even in those countries that offer
+betting licences, setting up an operation based on real
+money necessarily incurs huge technical, regulatory, and
+fiduciary costs far in excess of those required to operate
+the prediction-market technology itself. When one is the
+custodian of other people’s money, any mistake, system
+failure, or fraud becomes business-critical. Third, it is
+difficult to imagine a corporation requiring its employees
+to risk some of their own money on producing better
+company forecasts.
+The alternative is to operate markets where traders run
+no financial risk. This does not preclude, however, some
+material or psychological upside for the traders in the
+form of bragging rights, prizes, or cash. Typically, the
+participants in such markets are given an initial amount of
+play money to invest, and a few of those with the largest
+245Electronic Markets Vol. 14 No 3
+net worth when markets close win something. While
+participants in real money markets are probably trying to
+maximize wealth levels, the play money markets typically
+offer incentives that are more likely to depend on rank-
+order. As the popularity of diverse play-money exchanges
+attests, such incentives are often enough to motivate
+intense trading (Robinson 2001).
+In view of the legal, technical, financial and ethical
+obstacles to implementing real-money prediction mar-
+kets, it is important for someone interested in using this
+technology to ask: ‘how much accuracy (if any) am I
+going to lose if I use play money instead?’ The following
+experiment was designed to seek some initial answers.
+EXPERIMENTAL DESIGN
+We chose to compare the predictions of two popular
+online sports trading exchanges, one based on real
+money, the other on play money. Some reasons for
+choosing sports are:
+1. the sheer frequency of games can yield many data
+points over a short period;
+2. the intense media reporting of sports events and scru-
+tiny of sports teams and personalities insures that
+enough information is publicly available that traders
+can be considered generally knowledgeable about the
+issues;
+3. the standardization and objectivity of sporting events
+and rulings insures that contracts on both exchanges
+are defined equivalently, and that traders on both sites
+are indeed trading the same contracts; and
+4. two popular and liquid exchanges already exist that are
+largely comparable, with the primary distinction being
+that one operates with real money (TradeSports.com)
+and the other does not (NewsFutures.com).
+TradeSports.com, based in Ireland for legal reasons, but
+targeted at US consumers nonetheless, is a real gambling
+site that operates with real money. NewsFutures.com’s
+Sports Exchange, based in the US, is a play-money game
+operated, throughout the experiment, in partnership
+with USA Today. Both exchanges propose similar con-
+tracts on sporting events valued at 100 if a team wins, and
+0 if it does not, with the trading price therefore directly
+reflecting the traders’ collective assessment of the prob-
+ability that the team will prevail. On both websites, trades
+are conducted directly between traders, with no inter-
+mediary, although TradeSports does levy a small fee on
+each transaction.
+To become a trader on TradeSports, one must first
+deposit some money to play with, using, for instance, a
+credit card. Winnings can similarly be charged back to
+one’s credit card. In contrast, NewsFutures’ registration
+is free, and a small amount of play-money is given to each
+new trader and also to each trader who falls below
+a certain level of net worth. Because this inflationary
+system has been operating for more than two years, some
+skilled traders have been able to accumulate enormous
+amounts of play money, worth up to 20,000 times the
+initial allowance. This play money is not entirely worth-
+less: the richest players can use it to bid on a few real
+prizes — worth a few hundred dollars — offered through
+auctions at the end of every month. So, even though
+NewsFutures traders cannot lose money by playing the
+game (in contrast to TradeSports gamblers), a few are
+able to convert their play-money winnings into real
+prizes.
+The experiment started at the beginning of the US
+professional National Football League (NFL) season on
+4 September 2003, and ran 14 weeks until 8 December,
+spanning 208 NFL games (14 to 16 games per week-
+end). For each game, the prediction of each website was
+taken to be the last trade before noon (US east coast
+time) on the day of the game. Prices were recorded auto-
+matically by a specially designed web crawler program.
+Typically the game would not start until several hours
+after we recorded the market predictions. Traders were
+neither informed nor aware that their trading prices were
+being sampled for this experiment. With prices on both
+sides of each game, we have 416 observations, although
+only 208 are independent (the buy price of one team is,
+by construction, equal to 100 minus the sell price of its
+opponent).
+On average, each NFL game on NewsFutures attracted
+about 100 traders, rarely less than 50, and rarely more
+than 200, out of a pool of about 11,000 active
+NewsFutures members over of the 14 weeks of the
+experiment. The number of traders per contract was not
+available for TradeSports, but we do know that there
+were around 10,000 registered and active TradeSports
+members at the time of the experiment, and that in our
+sample each contract attracted on average US$7,530 in
+trades. If one assumes a typical average bet of less than
+US$100 per person, we can deduce that the number of
+participants per contract on TradeSports is of the same
+order of magnitude as on NewsFutures.
+To compare the forecasting ability of the markets
+with that of individual human (self-declared) experts,
+we entered the trading prices from both markets
+into a popular Internet prediction contest called
+ProbabilityFootball (http://ProbabilityFootball.com).
+This contest is original and well-fitted to the purpose
+because, rather than asking participants to just predict
+who is going to win each game, it asks them to rate the
+probability that the team will win. So one would enter
+67% if one believes that the team has 67% probability of
+winning the game. The contest then rewards or penalizes
+participants according to the quadratic scoring rule, one
+of a family of so-called proper scoring rules (Winkler
+1968) that reward players such that each player maxi-
+mizes his or her expected score by reporting true
+probability assessment. The specific scoring function
+employed by the contest is +100−400* lose_prob
+2, where
+lose_prob is the ProbabilityFootball probability the player
+246 Emile Servan-Schreiber, Justin Wolfers, David M. Pennock and Brian Galebach /L50123 Does Money Matter?
+assigns to the eventual losing team. The scoring rule
+rewards confident predictions more when they are
+correct, and penalizes confident predictions more when
+they are wrong. For example, a prediction of 90% (prob-
+ability 0.9) earns 96 points if the chosen team wins and
+loses 224 points if the chosen team loses. In contrast, a
+prediction of 60% earns 36 points if correct and loses 44
+points if incorrect. A prediction of 50% earns no points,
+but equally, loses no points. Participants in this contest
+were also required to produce their probability predic-
+tions before noon (US east coast time) on the day of
+the game. On the 14th week of the experiment, 1,947
+individual human participants were competing against
+our two prediction markets. For comparison, a
+“ProbabilityFootball average” predictor was also entered
+into the contest. This predictor’s probability assessment
+for each football game is the simple (unweighted) aver-
+age of all of the participants’ predictions for that game.
+RESULTS
+Overall, 65.9% of TradeSports’ favourite teams actually
+won their games (135 out of 208), and its average pre-
+game trading price was 65.1 for the favourite.
+NewsFutures fared similarly with 66.8% favourite team
+victories (139 out of 208), and an average pre-game
+trading price of 65.6 for the favourite. We observe at this
+level a close correspondence between the markets’
+trading prices and the actual frequency of victory in the
+field. Both types of markets also had almost exactly the
+same prediction accuracy.
+To analyse the correspondence between trading prices
+and outcome frequency in finer detail, we sorted the data
+into buckets by rounding each home team trading price
+to the nearest whole factor of 10. Figure 1 plots the
+frequency with which home teams within each bucket
+won. It shows, again, but at a finer level, significant cor-
+relation between trading prices and outcome frequencies.
+The points at the extremes are based on fewer data points
+(because most NFL games are expected to be highly
+competitive), yet even so, these sample are extremely
+accurate. For TradeSports, the correlation coefficient
+is 0.96, while it is 0.94 for NewsFutures. Again, neither
+market seems to reliably outperform the other.
+We turn to assessing the relative forecast performance
+of each prediction market. Table 1 presents four
+common metrics of forecast accuracy, comparing
+TradeSports with NewsFutures. As a baseline compari-
+son, the table also reports the forecast accuracy of the
+ProbabilityFootball ‘average’ predictor.
+One simple scoring rule is to consider a victory as a
+score of one, and a loss as a score of zero, and to assess
+the forecast errors as the (absolute value of the) differ-
+ence between the ex-post outcome and the market
+ex-ante predicted probability of winning. As such, the
+forecast error is equal to the probability or price assessed
+for the losing team. The first row shows the average of
+these forecast errors, taking the prices from each predic-
+tion market as their prediction. The losing team was
+typically slightly more favored on TradeSports than on
+NewsFutures, although the final column shows that this
+difference is both extremely small and statistically
+insignificant. The square root of the mean squared error
+Pre-game home team prices for each game are rounded to the nearest ten percentage points, and the observed frequency of victory is plotted
+against these prices.
+Figure 1. Prediction accuracy: market forecast winning probability and actual winning probability
+
+247Electronic Markets Vol. 14 No 3
+is a familiar measure of forecast errors, and the second
+row of Table 1 shows that under this scoring rule there is
+no statistically significant difference in the accuracy of the
+two prediction markets. The ProbabilityFootball contest
+employs a quadratic scoring rule, in which the loss func-
+tion varies with the square of the prediction error, shown
+in the third row of Table 1. The fourth row shows the
+average logarithmic score, another common proper scor-
+ing rule also appropriate for judging the accuracy of
+probability assessments. The logarithmic score is the
+logarithm of probability assigned to the winning team (in
+this context, the probability is the winning team’s price
+divided by 100); the table reports this quantity averaged
+over the 208 samples. Across these four measures of
+forecast accuracy, the advantage to NewsFutures is tiny,
+and in no case comes close to being statistically signifi-
+cant. The forecast accuracy of the ProbabilityFootball
+average is worse than either of the two market’s predic-
+tions. The difference between the ProbabilityFootball
+average and either market is greater than the difference
+between the two markets themselves. Note that the
+forecast accuracy of the ProbabilityFootball average is
+better than the vast majority of individual predictions.
+An alternative accuracy test computes how much profit
+could theoretically be made in one market by trading
+according to the probabilities given in the other market.
+Note that this is a hypothetical test only, since the precise
+availability of trades was not recorded, only the last
+traded price. A strategy of buying exactly one contract at
+the TradeSports price if the NewsFutures price is greater
+(or selling exactly one contract at the TradeSports price if
+the NewsFutures price is smaller) yields a positive rate of
+return of 4.8%. A strategy of buying exactly one contract
+at the NewsFutures price if the TradeSports price
+is greater (or selling exactly one contract at the
+NewsFutures price if the TradeSports price is smaller)
+yields a slightly greater return of 8.0%, suggesting a slight
+edge for the TradeSports predictions according to this
+measure. The fact that both strategies yield a positive
+profit suggests that a more efficient estimator of the likely
+outcome lies somewhere between the two prices.
+This leads us to our third approach, which is to run a
+simple linear regression of the winning team against the
+prices in each market:
+Team i wins = − 0.004 + 0.50*TradeSports
+(.092) (0.75)
++ 0.51*NewsFutures
+(0.72)
+n = 416 teams; R 2 = 0.12 (Standard errors  in parentheses
+adjusted to reflect 208 independent games)
+The regression puts equal weight on the TradeSports’
+and NewsFutures’ prices, thus treating them as equally
+accurate. Across all of our tests the differences in predic-
+tive power are quite small and we conclude that the
+predictive accuracies of the two markets are statistically
+indistinguishable.
+To further investigate the statistical significance of our
+results, we employed the so-called randomization test
+(Fisher 1966, Noreen 1989). Results are reported in
+Table 2. We describe the testing procedure for determin-
+ing the statistical significance of the difference between
+the mean absolute error of TradeSports’ predictions and
+the mean absolute error of NewsFutures’ predictions; the
+remaining tests are analogous. First we record the differ-
+ence between the mean absolute error of TradeSports
+predictions and the mean absolute error of NewsFutures
+predictions. Call this quantity OrigDiff. In this case,
+OrigDiff = 0.003, as reported in Table 1. Next we ran-
+domly swap NewsFutures’ and TradeSports’ predictions,
+creating two new groups of randomly re-shuffled
+predictions. We then compute the new difference in
+Table 1. Assessing the relative prediction accuracy of real-money markets, play-money markets, and opinion averages
+ProbabilityFootball Avg TradeSports (real-money) NewsFutures (play-money) Difference TS - NF
+Mean Absolute Error 0.443 (0.012) 0.439 (0.011) 0.436 (0.012) 0.003 (0.016)
+= lose_price
+[lower is better]
+Root Mean Squared Error 0.476 (0.025) 0.468 (0.023) 0.467 (0.024) 0.001 (0.033)
+=√ Average( lose_price
+2 )
+[lower is better]
+Average Quadratic Score 9.323 (4.75) 12.410 (4.37) 12.427 (4.57) −0.017 (6.32)
+= 100−400*( lose_price
+2 )
+[higher is better]
+Average Logarithmic Score −0.649 (0.027) −0.631 (0.024) −0.631 (0.025) 0.000 (0.035)
+= Log(win_price)
+[higher (less negative) is better]
+win_price = winning team’s price/100.
+lose_price = losing team’s price/100.
+Best score for each metric shown in bold; standard errors shown in parentheses.
+248 Emile Servan-Schreiber, Justin Wolfers, David M. Pennock and Brian Galebach /L50123 Does Money Matter?
+mean absolute error of the two (randomized) groups.
+Call this quantity RandDiff. The statistical confidence
+values reported in Table 2 are the percentage of times
+(out of 10,000 trials) that | OrigDiff | > |RandDiff |. If
+the TradeSports and NewsFutures predictions arose from
+the same distribution, this confidence value would not be
+very high. On the other hand, a high confidence value
+means that, with high probability, the differences
+reported in Table 1 are statistically significant. The
+table shows that, with high confidence ( > 95%), we
+can say that NewsFutures’ predictions are better than
+ProbabilityFootball prediction averages. With not quite
+as high confidence (90%) we can say that TradeSports
+predictions are better than ProbabilityFootball average
+predictions (except for the mean absolute error metric).
+Finally, in agreement with all of our previous tests, the
+difference between NewsFutures’ and TradeSports’ pre-
+dictions is not statistically significant to any reasonable
+degree.
+Were there differences in prediction behaviour even
+if there was little difference in predictive performance?
+Figure 2 plots the NewsFutures prices against the
+corresponding TradeSports prices for all 208 games. We
+observe a tendency for NewsFutures prices to be
+Table 2. Assessing the statistical confidence of the differences in prediction accuracy of real-money markets, play-money market s, and
+opinion averages. For example, the upper-left entry in the table should be interpreted as saying that ‘with 62.3% confidence, t he
+mean absolute error of NewsFutures predictions is statistically significantly lower than the mean absolute error of TradeSports predictions’
+NewsFutures vs TradeSports vs NewsFutures vs
+TradeSports (%) ProbabilityFootball Avg (%) ProbabilityFootball Avg (%)
+Statistical confidence of difference 62.3 65.3 97.7
+in mean absolute error
+Statistical confidence of difference 1.3 91.9 99.0
+in root mean squared error
+Statistical confidence of difference 1.2 91.8 99.0
+in average quadratic score
+Statistical confidence of difference 2.9 92.8 99.1
+in average logarithmic score
+Confidence scores are computed using the randomization test (Fisher 1966, Noreen 1989).
+Confidences above 95% shown in bold.
+NewsFutures prices plotted against the corresponding TradeSports prices for each of 208 NFL games. The correlation coefficient between the
+two sets of data is .90. NewsFutures prices are slightly more disperse than TradeSports.
+Figure 2. Prices: TradeSports and NewsFutures
+249Electronic Markets Vol. 14 No 3
+somewhat more dispersed (standard deviation = 18.1 
+percentage points) than TradeSports (standard
+deviation = 17.4 percentage points), meaning that the
+chosen favourite was given a greater chance to win,
+though the distinction is slight. On average, News-
+Futures and TradeSports prices differed by 3.4%, with a
+standard deviation of 2.8%. These reasonably large differ-
+ences in forecasts are not surprising because real- and
+play-money markets are not directly linked by arbitrage.
+Finally, let us look at the how well the markets per-
+formed against the 1,947 individual experts in the
+ProbabilityFootball forecasting contest. Figure 3 plots
+the progression of both TradeSports and NewsFutures in
+the contest rankings. Both real-and play-money predic-
+tion markets quickly and steadily closed in on the top
+ranks, and at the end of the 14th week of the NFL
+season, NewsFutures ranked 11th and TradeSports
+ranked 12th, comfortably within the top 1% of the
+participants. By the end of the 2003–04 NFL season,
+which included a total of 21 weeks (17 weeks in the regu-
+lar season plus 4 weeks of playoffs), NewsFutures ranked
+6th and TradeSports ranked 8th, both falling within the
+top ten among almost two thousand participants. Alter-
+natively phrased, for both markets we can reject the
+hypothesis that they yield forecasts that are only as
+accurate as the average individual. For comparison, the
+ProbabilityFootball averages ranked 39th, performing
+better than the vast majority of individuals, but not as
+well as the two markets.
+Figure 4 plots the actual accumulation of contest
+points from week to week for both NewsFutures and
+TradeSports. The difference is visibly negligible.
+Participants in the ProbabilityFootball contest earn points for each victory predicted with over 50% probability, and earn more points when they
+assigned a higher probability to a victory than when they assigned it a lower probability. Conversely, predicted victories that  end in defeat
+subtract points in proportion to the strength of the failed prediction. Both types of markets ran neck-and-neck.
+Figure 4. Absolute accumulation of points in the ProbabilityFootball contest
+Figure 3. Prediction performance of markets relative to individual experts
+250 Emile Servan-Schreiber, Justin Wolfers, David M. Pennock and Brian Galebach /L50123 Does Money Matter?
+DISCUSSION
+Both types of markets performed remarkably well
+compared to individual human probability estimators,
+ranking 6th and 8th in a competition against 1,947 indi-
+viduals and covering more than two hundred NFL
+games. Their trading prices also correlated well with
+actual outcome frequencies, which suggests that the trad-
+ing prices can indeed be read as probability estimations of
+real-world outcomes. Both of these results confirm
+earlier findings in the literature (e.g., Pennock et al .
+2001a).
+The original research question we tried to address
+with our experiment was whether one type of market
+(real-money) performs better than the other type (play-
+money). The answer from this experiment appears to be
+‘no’. We found no significant difference in predictive
+accuracy. The differences in trading prices seems to
+suggest that the two markets did not simply both align
+their prices on publicly available bookmaker odds; similar
+accuracies were not purely a function of equivalent prices.
+The two websites we chose to compare are quite
+similar in that they offer mechanically and conceptually
+equivalent markets, and they are both populated by
+traders recruited primarily from the general US popula-
+tion. The primary difference between them is that one
+uses real money whereas the other uses play money. This
+probably has some impact as well on the kind of person
+that registers to trade on one or the other. But, other
+than that, traders on both websites are obviously moti-
+vated and, at least in general, knowledgeable about the
+issues being traded.
+In declaring a draw between real- and play-money pre-
+diction markets, it is worth reiterating the context of this
+experiment. The presence of deep intrinsic interest in
+NFL football and the existence of large betting markets
+already serves to motivate substantial information discov-
+ery in these markets, with team abilities already scruti-
+nized in the daily press, on ESPN, and around the water
+cooler. This is also a context in which there is little reason
+to believe that forecasters will not truthfully report their
+views (except perhaps when team bias gets in the way).
+Thus perhaps the most important factor in generating an
+efficient forecast is weighting the relative opinions of
+many forecasters. On this score, it appears that real and
+play money markets perform around as well as each
+other.
+In light of our results, we would argue that knowledge
+and motivation are the essential factors responsible for
+the accuracy of prediction markets, and that the use of
+real money is just one among many ways of motivating
+knowledgeable traders to participate. In the case of play
+money, knowledgeable traders can be motivated, for
+example, by community bragging rights, or by prizes
+awarded to the best forecasters. In practice, the problem
+of recruiting knowledgeable traders to a play-money
+market can be reduced to the matter of expending some
+marketing effort.
+CONCLUSION
+The question we tried to address was: how much predic-
+tion accuracy is lost when one operates prediction
+markets with play money rather than real money, the big
+difference being whether one requires traders to take a
+personal financial risk or not. Besides its intrinsic scien-
+tific merit regarding the psychological importance of
+hard currency, this question is also very much of practical
+importance in view of the geographical, financial, techni-
+cal, fiduciary, regulatory, and, perhaps, ethical obstacles
+to the establishment of real-money predictions markets,
+which, in most parts of the world, are viewed as just a
+fancy kind of betting shop. If the play-money alternative
+doesn’t force one to compromise too much accuracy,
+then the ease of implementing them should help predic-
+tion market technology find wider uses in public policy,
+corporate forecasting, and product research. Theory
+suggests that real money may better motivate informa-
+tion discovery, while in play-money markets those with
+substantial wealth are those with a history of successful
+prediction, suggesting potential for more efficient
+weighting of individual opinions.
+To find some answers, we compared the predictions of
+two popular sports trading websites, one that operates
+play-money markets of the type that can be easily
+implemented in corporate settings or in accordance with
+strict anti-gambling legislation (NewsFutures.com), and
+another that operates as a sophisticated betting operation
+(TradeSports.com).
+We found that neither type of market was syste-
+matically more accurate than the other across 208
+games. In other words, prediction markets based on
+play money can be just as accurate as those based on
+real money. In this case, (real) money does not matter.
+The essential ingredient seems to be a motivated and
+knowledgeable community of traders, and money is
+just one among many practical ways of attracting such
+traders.
+References
+Berg, J. E., Forsythe, R., Nelson, F. and Rietz, T. A. (2000)
+‘Results From a Dozen Years of Election Futures Markets
+Research’, Technical report, University of Iowa.
+Chen, K. Y. and Plott, C. R. (2002) ‘Information Aggregation
+Mechanisms: Concept, Design, and Implementation for a
+Sales Forecasting Problem’, Lee Center Workshop.
+Debnath, S., Pennock, D. M., Giles, C. L. and Lawrence, S.
+(2003) ‘Information Incorporation in Online
+In-game Sports Betting Markets’, Fourth ACM Conference
+on Electronic Commerce, 258–9.
+Fisher, R. A. (1966) Design of Experiments, 8th edn, New
+York: Hafner (Macmillan).
+251Electronic Markets Vol. 14 No 3
+Forsythe, R., Rietz, T. A. and Ross, T. W. (1999) ‘Wishes,
+Expectations, and Actions: A Survey on Price Formation in
+Election Stock Markets’, Journal of Economic Behavior and
+Organization 39: 83–110.
+Hanson, R. (1999) ‘Decision Markets’, IEEE Intelligent
+Systems 14(3): 16–19.
+Jackwerth, J. C. and Rubinstein, M. (1996) ‘Recovering
+Probability Distributions From Options Prices’, Journal of
+Finance 51(5): 1611–31.
+Kiviat, B. (2004) ‘The End of Management?’, TIME, Inside
+Business, 12 July.
+Noreen, E. W. (1989) Computer-Intensive Methods for Testing
+Hypotheses: An Introduction, New York: Wiley.
+Pennock, D. M., Lawrence, S., Giles, C. L. and Nielsen, F. A.
+(2001a) ‘The Real Power of Artificial Markets’, Science
+291(5506): 987–8.
+Pennock, D. M., Lawrence, S., Nielsen, F. A. and Giles, C. L.
+(2001b) ‘Extracting Collective Probabilistic Forecasts
+From Web Games, Proceedings of the 7th ACM SIGKDD
+International Conference on Knowledge Discovery and Data
+Mining, 174–83.
+Plott, C. R. and Sunder, S. (1988) ‘Rational Expectations and
+the Aggregation of Diverse Information in Laboratory
+Security Markets’, Econometrica 56(5): 1085–118.
+Polk, C., Hanson, R., Ledyard, J. and Ishikida, T. (2003)
+‘Policy Analysis Market: An Electronic Commerce
+Application of a Combinatorial Information Market’,
+Fourth ACM Conference on Electronic Commerce, 272–3.
+Robinson, S. (2001) ‘Play Money? Not to These News
+Investors’, New York Times, 5 July.
+Roll, R. (1984) ‘Orange Juice and Weather’, American
+Economic Review 74(5): 861–80.
+Winkler, R. L. and Murphy, A. H. (1968) ‘Good Probability
+Assessors’, Journal of Applied Meteorology 7: 751–8.
+Wolfers, J. and Zitzewitz, E. (2004) ‘Prediction Markets’,
+Journal of Economic Perspectives, Spring.
+Wolfers, J., Leigh, A. and Zitzewitz, E. (2003) ‘What Do
+Financial Markets Think of War in Iraq?’ NBER Working
+paper no. 9587.

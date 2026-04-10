@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: AVGen-Bench: A Task-Driven Benchmark for Multi-Granular Evaluation of Text-to-Audio-Video Generation
+Source: arxiv
+Date: 2026-04-09
+Authors: Ziwei Zhou, Zeyuan Lai, Rui Wang
+URL: https://arxiv.org/abs/2604.08540v1
+Topic: Crypto Microstructure
+Relevance to GENGAR: latency_arb, auto_btc, haunter — crypto strategies
+Ingested: 2026-04-10T06:38:07.175256+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Text-to-Audio-Video (T2AV) generation is rapidly becoming a core interface for media creation, yet its evaluation remains fragmented. Existing benchmarks largely assess audio and video in isolation or rely on coarse embedding similarity, failing to capture the fine-grained joint correctness required by realistic prompts. We introduce AVGen-Bench, a task-driven benchmark for T2AV generation featuring high-quality prompts across 11 real-world categories. To support comprehensive assessment, we pro
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: crypto market making high frequency trading

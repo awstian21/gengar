@@ -1,0 +1,43 @@
+PAPER: Thorp, E.O. (1969) "Optimal Gambling Systems for Favorable Games"
+JOURNAL: Review of the International Statistical Institute, 37, 273-293
+
+=== CORE INSIGHT ===
+Thorp generalized Kelly (1956) to practical gambling settings (blackjack, sports betting, markets) and proved that the same strategy f* both maximizes long-run wealth AND minimizes the expected time to reach a fixed target. He also gave the first formal treatment of why practitioners should use FRACTIONAL Kelly.
+
+=== CORE FORMULAS ===
+Growth rate:
+  G(f) = p*log(1+f) + (1-p)*log(1-f)     (even money case)
+
+Optimal fraction:
+  f* = 2p - 1                             (even money)
+  f* = (bp - q)/b                          (general)
+
+Wealth after n trials with S wins, F losses:
+  X_n = X_0 * (1+f)^S * (1-f)^F
+
+Critical fraction f_c where G(f_c) = 0:
+  Beyond f_c, geometric growth becomes NEGATIVE -> certain ruin in the limit.
+  Always f_c = 2*f* (Thorp showed), so overbetting by 2x = bankruptcy.
+
+Drawdown (half-Kelly result):
+  Using f = 0.5 * f* gives ~3/4 of the maximum growth rate but substantially
+  reduces variance and the probability of large drawdowns. Thorp recommended
+  fractional Kelly (typically 0.25-0.5) for real-world use.
+
+=== NUMERIC INTUITION ===
+Full Kelly at 55% edge: E[drawdown to 50% of peak] ~= 50% (too scary).
+Half-Kelly: drawdown prob to 50% ~= 25%. Growth ~75% of full.
+Quarter-Kelly: drawdown prob to 50% ~= 12.5%. Growth ~44% of full.
+
+=== POLYMARKET APPLICATION ===
+Estimates of p_win on Polymarket are NOISY (parquet-derived averages over heterogeneous markets). Thorp's estimation-error argument is decisive: if your estimate of p is biased high by 5%, full Kelly goes negative EV. Use fractional Kelly both as drawdown control AND as hedge against p_win miscalibration. Polybot's current cap (0.10) is effectively ~quarter-to-half Kelly against empirical p_win 0.72-0.91.
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+- Confirms current 0.10 cap is defensible (Thorp advocates this level).
+- Adds argument for a dynamic fraction that tightens when p_win estimate variance is HIGH (few trades) and loosens as data accumulates. Already partly done via Bayesian Beta posterior.
+- Introduces the concept of "time to goal" as an alternative objective; could be used to size aggressively when the bankroll is below a recovery target.
+
+Sources:
+- https://finance.martinsewell.com/money-management/Thorp1969.pdf
+- https://www.adrian.idv.hk/2018-06-15-t69-optgambling/
+- https://exhibits.lib.uci.edu/sites/exhibits/files/thorp/images/048.pdf

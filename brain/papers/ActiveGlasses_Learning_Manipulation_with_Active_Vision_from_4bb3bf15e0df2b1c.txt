@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: ActiveGlasses: Learning Manipulation with Active Vision from Ego-centric Human Demonstration
+Source: arxiv
+Date: 2026-04-09
+Authors: Yanwen Zou, Chenyang Shi, Wenye Yu
+URL: https://arxiv.org/abs/2604.08534v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:55.869180+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Large-scale real-world robot data collection is a prerequisite for bringing robots into everyday deployment. However, existing pipelines often rely on specialized handheld devices to bridge the embodiment gap, which not only increases operator burden and limits scalability, but also makes it difficult to capture the naturally coordinated perception-manipulation behaviors of human daily interaction. This challenge calls for a more natural system that can faithfully capture human manipulation and 
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: Polymarket Kalshi prediction market arbitrage

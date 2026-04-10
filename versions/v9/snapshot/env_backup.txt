@@ -1,0 +1,27 @@
+# ============================================================
+# POLYBOT — Credenciales
+# ============================================================
+
+# Polymarket API
+POLY_API_KEY=019d558d-3824-740a-a2c8-53f234aa8080
+POLY_API_SECRET=5Gc1c8Pm3PhHVcxtPaV-OZ8LxjHivP6TAFYD80i6lnM=
+POLY_API_PASSPHRASE=cd4bbab6f1fe5050e1ec0056513f88f8127cd89ebda824e137a10b2933658019
+
+# Clave privada del wallet
+POLY_PRIVATE_KEY=0x3a7234f24d67ecbf9d12b1864537d81b98734bb0492aa2a61502f4002571f888
+
+# Polygon RPC
+POLYGON_RPC_URL=https://rpc.ankr.com/polygon/b0e8280bd14846afa2f683e4186113a030161d7a64dfab01a1c53ed4892bc816
+
+TELEGRAM_BOT_TOKEN=8771774282:AAFujHe6aonSi7pllg8MnoFfNHjW-tb9STw
+TELEGRAM_CHAT_ID=1195920483
+
+# Capital y riesgo
+BANKROLL_USDC='170.00'
+KELLY_FRACTION=0.25
+MAX_DAILY_LOSS_USDC=10
+
+# Empezar siempre en simulación
+DRY_RUN=false
+
+HAUNTER_BUDGET_USDC=4.0

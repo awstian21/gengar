@@ -1,0 +1,732 @@
+Relativistic Black-Scholes model
+Maciej Trzetrzelewski ?
+M. Smoluchowski Institute of Physics,
+Jagiellonian University,
+L(cid:32) ojasiewicza, St. 11, 30-348 Krako?w,
+Poland
+Abstract
+Black-Scholes equation, after a certain coordinate transformation,
+is equivalent to the heat equation. On the other hand the relativistic
+extension of the latter, the telegraphers equation, can be derived from
+the Euclidean version of the Dirac equation. Therefore the relativistic
+extensionoftheBlack-Scholesmodelfollowsfromrelativisticquantum
+mechanics quite naturally. We investigate this particular model for
+the case of European vanilla options. Due to the notion of locality
+incorporated in this way, one finds that the volatility frown-like effect
+appears when comparing to the original Black-Scholes model.
+1 Introduction
+AmongmanyunrealisticassumptionsmadeintheBlack-Scholesmodel
+[1], one is particularly problematic - constant volatility ?. When the
+current market data are used against the Black-Scholes formula one
+finds that ? must in fact depend on the strike K, and time to expiry
+T, in order to make the pricing formula work. Therefore the market
+data imply that ? is not constant but a function ? (K,T) - called
+I
+implied volatility. The curve ? (K,T) with T fixed, is often U shaped
+I
+?e-mail: maciej.trzetrzelewski@gmail.com
+1
+8102
+beF
+11
+]RP.nif-q[
+3v2215.7031:viXra
+sothatitbecameastandardpracticetocallitavolatilitysmile. How-
+ever that shape can also look more like a skew (a smirk) or a frown
+depending on the data/market one is considering.
+Clearly, the fact that ? (K,T) is not constant falsifies the Black-
+I
+Scholes model. However, it is also well known that this situation was
+completely different before the market crash in late 80?. In the equity
+market before 1987, the implied volatility was indeed fairly constant
+- why it is not constant nowadays [2] ?
+One could explain this problem by blaming everything on yet an-
+other unrealistic assumption of the Black-Scholes model - that the
+underlier S undergoes the geometric Brownian motion
+t
+dS /S = ?dt+?dW , ? ? R, ? > 0 (1)
+t t t
+(where W is a Wiener process). It follows form (1) that log-returns
+t
+(i.e. returns of lnS ) have Gaussian distribution. However it is very
+t
+well known [3] that the actual log-returns are not distributed like that
+- instead they exhibit fat tails. Therefore a rather natural way to
+generalize (1) is to replace W with the process whose PDF exhibits
+t
+fat tails corresponding to the ones observed in the markets. However
+a careful inspection shows that this cannot be the main reason of the
+volatility smile observed today. The point is that even before 1987
+the log-return distribution revealed fat tails (note that Mandelbrot?s
+paper [3] was published in 1963) but at the same time the Black-
+Scholesmodelwasworkingwell. Thisisclearlyanissue. Iffattailsare
+the reason of all these discrepancies then why the constant volatility
+assumption was correct before 1987?
+Because of practical reasons, models that consider generalizations
+of W are not very popular and the development in this subject went
+t
+in a completely different direction. Instead of changing W , financial
+t
+practitioners prefer to leave W unchanged and assume that ? is a
+t
+function ? = ?(S,t) - called local volatility [4]. Then the smile is
+explained by assuming that ? increases for large |lnS | - if this is the
+t
+case then the tails of the Gaussian distribution will become fatter.
+There is a way to find ?(S,t) directly using the market data [5]. How-
+ever it turns out that this model also has its drawbacks i.e. while the
+smile can be accommodated, its dynamics (the dynamics of the smile
+when the strike changes) is not captured correctly. This brings us to
+further generalization by assuming that ? itself is a stochastic process
+[6]
+d? = ?(? ,t)dt+?(? ,t)dW? (2)
+t t t t
+2
+(here ? and ? are some deterministic functions, W? is another Wiener
+t
+process, different from W in (1) ). This generalization is counter in-
+t
+tuitive: the amplitude ?, that multiplies the random factor dW , is
+t
+stochastic now, but shouldn?t dW contain all the randomness? More-
+t
+over, stochastic volatility models also fail in certain situations e.g. in
+the limit T ? 0 where T is the time to maturity [7]. This could be a
+motivation to generalize further and introduce jumps i.e. discontinu-
+ous moves of the underling S [8].1
+t
+It is clear that this way of making the models more general is
+likely to have little explanation power. These models may fit very
+well to the market data but in say 10 years from now they will most
+probably fail in some situations and one will have to make some other
+generalizations to fit the market data again. This implies that the
+stochastic volatility models are non falsifiable.
+Forexample, ifweagreeonthefactthatvolatility? isastochastic
+process and satisfies (2) then there is a priori no reason not to go
+further and assume that ? is also stochastic. This would make our
+model even better calibrated to the market data. The possibilities are
+quite frankly unlimited and if it weren?t for the fact that Monte Carlo
+simulations are time consuming, they would certainly be investigated.
+Because one can always augment the model in such way that it will be
+consistent with the data, it follows that the model cannot be falsified.
+Nevertheless most financial practitioners prefer stochastic volatil-
+ity models because then, one can still use Ito calculus and obtain
+some analytical, robust results (otherwise, when dW is not a Wiener
+t
+process, little exact results/methods are known [9]). It may seem un-
+usual, from the scientific point of view, that robustness of the model
+is used as a criteria of its applicability. However quantitative finance,
+unlikePhysics, isnotaboutpredictingfutureeventsbutaboutpricing
+financial instruments today. Therefore as long as our models are cali-
+brated to the market, minimize arbitrage opportunities and are stable
+against small fluctuations of the data, there is a priori no problem in
+the existence of plethora of possible models in this subject.
+In Physics the situation is much different. There, we care about
+predictions and recalibration is not allowed. A theory that contains
+parameters and degrees of freedom in such amount that can explain
+any experimental data, by just appropriately fitting them, cannot be
+1The reader will note that the line of reasoning presented here differs from the chrono-
+logical way these ideas were considered. Jumps were introduced in 1976, three years after
+the Black-Scholes paper, stochastic volatility in 1993, local volatility in 1994.
+3
+falsified and hence is physically useless2. For every theory, it is ab-
+solutely crucial to have an example of an experiment which outcome
+may, in principle, disagree with the results of the theory. This way of
+thinking is in fact opposite to the way one proceeds in finance.
+Inthispaperwewouldliketoapproachtheseissuesfromadifferent
+perspective. It is well known that algorithmic trading became more
+and more popular in the 80? - increasing the changes of the prices,
+per second. However there exists a concrete underlying limitation for
+market movements: the change of any price S(t) cannot be arbitrary
+large per unit of time i.e. there exist maximal speed c such that
+M
+S?(t) < c (market speed of light, [c ] = s?1). An obvious proof
+M M
+of this assertion comes from the fact that the speed of information
+exchange is limited by the speed of light. It seems that this limi-
+tation should not be very restrictive since light travels about 30cm
+per nano-second(ns). Assuming that servers of two counter parties
+are, say, 30cm from each other, it takes at least 1ns to send an or-
+der. Therefore we should not see any relativistic effects, unless we are
+considering situation in which there are at least billions (109) orders
+per second, sent to a single server. At this point it is clear that fu-
+ture development of high frequency trading may in principle influence
+the situation considerably. In fact it has already been observed that
+spatial separation of trading counter parties is a potential source of
+statistical arbitrage, see e.g. [10].
+However there is one feature of every liquid market whose conse-
+quences are seen already and hence we would like to discuss it in more
+details. Any price S(t) going (say) up from S(t) to S(t+?t) > S(t),
+must overcome all the offers made in the interval [S(t),S(t + ?t)].
+This introduces a natural concept of friction/resistance in the mar-
+kets simply because there is always somebody who thinks that the
+price is too high. This situation is similar to what happens in physical
+systems e.g. electrons in conductors. An electron can a priori move
+with arbitrary (but less than c - the speed of light) velocity. However
+due to constant collisions with atoms of the conductor the maximal
+velocity is in fact bounded even more. The drift velocity of electrons
+can be as small as e.g. 1m/h. Perhaps a better physical example is
+light traveling in a dense media where the effective speed of light is
+c/n where n is the refractive index (e.g. n = 1.3, 1.5, 2.4 for water,
+glass and diamond respectively). In extreme situations, when light
+2At this point it is worth noting that in theoretical physics there are constructions
+(such as string theory) which suffer from making no predictions in this sense.
+4
+travels through the Bose-Einstein condensate, the effective speed of
+light can be as small as 1m/s [11]. Another good examaple is given
+by graphene surfaces (for a review see e.g. [12]) for which description
+of electrons is effectively given by the massless Dirac equation.
+Toseethatthisresistanceeffectisbiginthemarketsletusconsider
+the logarithm x(t) = lnS(t) and the corresponding bound on the
+derivative of x(t), |x?(t)| = |S?|/S < c /S. If we assume that the order
+M
+of the underlying is about 100$ and that c is at least 109s?1 then we
+M
+obtain |x?| < 107s?1. On a daily basis this implies that the difference
+?x := |x(day)?x(previous day)| can a priori be as big as 107?3600?
+24 = 8.64?1012. However at the same time nothing alike is observed
+in the market. The value of ?x for any asset was, to our knowledge,
+neverbiggerthan1. Wehaveanalyzedtop100companies(considering
+their market capitalization as of March 2012) of the SP500 index. We
+order them w.r.t. decreasing maximal absolute value of their log-
+returns. The list of first 5 of them is presented below
+Company log-return market move (close) date
+WMT -0.735707 0.0192 ? 0.0092 Dec 1974
+AAPL -0.730867 26.18 ? 12.60 Sep 2000
+INTC 0.698627 0.0091 ? 0.0183 Jan 1972
+C -0.494691 24.53 ? 14.96 Feb 2009
+ORCL -0.382345 0.61 ? 0.42 Mar 1990
+We see that the magnitude of log-returns may be of order of 100,
+not 1012. This implies that there is a huge resistance in the market
+for the price to move up or down. Therefore one may conclude that
+the effective maximal velocity of S(t) is much smaller than c . For
+M
+completeness we also performed the same analysis for other markets
+like Forex majors, precious metals and major indices and found that
+allthelog-returnsaresmall. Thisconfirmsourclaimthatthemaximal
+value of |x?| is smaller than 1 per day. We will use the notation c for
+m
+the upper bound of |x?|.
+In the next section we present a basic idea investigated in this
+paper - the existence of the bound on log-returns implies that the
+corresponding PDF, p(x,t), cannot be positive everywhere but must
+be 0 for |x| > x := c t. This generically introduces a skew/smirk
+max m
+of the volatility when comparing to the Gaussian distribution. Based
+on the market data analysed above we claim that this effect can in
+fact be noticeable. The main question is then, in what way we can
+generalisetheBlack-Scholesmodelsothatthefinitenessofc istaken
+m
+into account. Towards this direction it seems natural we study the
+5
+relativistic generalisation of the diffusion equation - this idea is of
+course not new, see [13] for a comprehensive review, for more recent
+works on relativistic extensions of pricing equations see [14].
+The paper is organised as follows. In Section 2 we present the
+main idea investigated in the paper. In Section 3 we review the
+correspondence between the relativistic diffusion equation, the tele-
+graphers equation and the Dirac equation found a few decades ago
+[15, 16, 17, 18, 19, 20]. Based on the discussion in Section 3, in Sec-
+tion 4 we propose a generalisation of the geometric Brownian motion
+to the case where finite velocity c is taken into account. We then
+m
+use the pricing formula for vanilla derivatives and perform the 1/c
+m
+expansion for option prices. This result can then be used to evaluate
+the implied volatility exactly, when c is large.
+m
+2 Main idea
+Consider a model that takes into account finite maximal speed of
+propagationofinformation(localityinthemarket). ThespeedofS(t)
+and hence x = lnS(t) is bounded. Let p(x,t) be the corresponding
+probability density and let us expand it about the normal distribution
+as follows
+e? 2 x ? 2 2t (cid:18) 1 (cid:19)
+p(x,t) = ? 1+ f(x,t,?)+... , (3)
+2??2t c2
+m
+where?isthevolatilityintheBlack-Scholesmodelandwheref(x,t,?)
+is of compact support, corresponding to the 1/c2 corrections of this
+m
+expansion (anticipating results from Section 4, we do not consider
+1/c corrections). Note that f(x,t,?) must be such that the distri-
+m
+bution p(x,t) is 0 for |x| ? x := c t (i.e. f is (cid:95) shaped) - a result
+max m
+following simply from locality.
+We are interested in the x, and t dependent volatility ? (x,t,?)
+DI
+(density-implied volatility) so that
+?
+x2
+e 2? D 2 I t
+p(x,t) = . (4)
+(cid:113)
+2??2 t
+DI
+Density implied volatility ? is of course a different concept than the
+DI
+implied volatility (which we denoted as ? ). In this section we would
+I
+like to make a simple, model independent, observation using ? .
+DI
+6
+Expanding (4) and comparing the appropriate terms we find one
+should take
+(cid:32) (cid:33)
+2
+?2 = ?2? 1? f(x,t,?)+... . (5)
+DI c2 (1? x2 )
+m ?2t
+Therefore, since f(x,t,?) is (cid:95) shaped, in general ? will also be (cid:95)
+DI
+shaped in variable x (see Figure 1).
+Figure 1: Density implied volatility for f = ?1 ? 10x4 in x variable for
+c = 3, t = 0.5, ? = 0.15. The choice of f is related to the actual result in
+m
+Section 4 of this paper. Note the spike near the origin due to the singularity
+at x2 = ?2t in (5) which in turn appears due to locality in the market. In
+S = ex variable the plot would represent a skew.
+It is therefore a qualitative evidence of the fact that the volatility
+smile (which often takes the form of the skew) can be fairly easily
+explained by introducing causality to the Black-Scholes model. Note
+that the frown effect discussed above is generic i.e. it should appear
+in any financial model that introduces locality. A study of a concrete
+realization of this idea is the main aim of this paper.
+3 Heat, Dirac and the telegraphers
+In this section we discuss relations between the heat, Dirac and the
+telegraphersequationsin1+1dimensions. Thematerialiswellknown
+to physicists and hence can be omitted if the reader is familiar with
+[15, 16, 17, 18, 19, 20].
+7
+3.1 Euclidean time
+It is well known that the Schr?odnger equation in imaginary time, for
+a free particle, results in the diffusion equation. This correspondence
+is only formal as the map t ? ?it has no physical reason. On the
+other hand, that map immediately suggests that if one would like to
+generalize thediffusion equationto therelativistic caseone shoulduse
+the Euclidean version of the Dirac equation. This reasoning can be
+captured in the following diagram
+v<<c
+Dirac equation ???? Schr?odinger equation
+? ?
+?t ? ?it ?t ? ?it
+(cid:121) (cid:121)
+Euclidean Dirac equation Heat equation
+(where v is a velocity, c is the speed of light) when assumed that it
+closes.
+However, by blindly using the Euclidean Dirac equation in this
+way, onelosesunderstandingoftheunderlyingstochasticprocess. For
+example, the object satisfying the Dirac equation is a spinor which in
+turn has many components (in our case, 1+1 dimensions, the spinor
+has two real components). Therefore the interpretation of these com-
+ponentsintermsofapplicationsinfinance,isnotclear. Howeverthere
+exists a rigorous connection between stochastic processes and the Eu-
+clideanDiracequationwhichfollowsform[16]and[18], whichweshall
+use.
+3.2 Underling Poisson process
+Let us first start with the well known fact that the Wiener process,
+W , underlies the heat equation. We consider a particle on a line that
+t
+follows a simple random walk (probability 1/2 of going to the right
+or left). Given time t define p(x,t) as the probability density of a
+particle at point x. Then it can be easily shown that, in the limit of
+infinitesimal steps, p(x,t) satisfies the heat equation. On the other
+hand, in the same limit considered, a simple random walk becomes
+the Brownian motion. In particular the coordinate of the particle is
+given by
+(cid:90) t
+X(t) = X(0)+? dW (6)
+s
+0
+hence W underlies the heat equation. This derivation is a bit sketchy
+t
+(for a rigorous treatment see e.g. [21] or [22]) however it is very intu-
+8
+itive and useful for further generalizations/modifications.
+Let us now consider a stochastic process in which a particle trav-
+els along the line with constant velocity v and changes the direction
+after time ?t with probability ??t where ? is some constant. Now,
+consider two probability densities related to this process P (x,t),
++/?
+of a particle at time t, point x with velocity to the right/left. It can
+be easily shown that, in the infinitesimal step limit, P (x,t) satisfy
++/?
+the telegraphers equation
+(cid:18) (cid:19)
+2? 1
+? P = ?2? ?2 P . (7)
+v2 t ? x v2 t ?
+The same equation is satisfied for the probability density p(x,t) :=
+P (x,t)+P (x,t) (a particle at time t, point x, any velocity) and the
++ ?
+flow density w(x,t) := P (x,t)?P (x,t).
++ ?
+On the other hand, in the limit ?t ? 0 the coordinate of the
+particle is given by
+(cid:90) t
+X(t) = X(0)+v (?1)N(s)ds (8)
+0
+where N(s) is the number of events of the homogeneous Poisson pro-
+cess, at time s. Therefore a stochastic process underling the telegra-
+pher equation is the Poisson process [15, 16]. Moreover in the v ? ?
+limit one recovers the Wiener process.
+3.3 1+1 Dirac equation
+As pointed out in [18], telegraphers equations are in fact equivalent to
+Euclidean version of the Dirac equation in 1+1 dimensions. This is
+obtained by writing the Dirac equation in 1+1 dimensions, explicitly
+for the components of the wave function ? = (? ,? )T. Introduc-
++ ?
+ing the Euclidean time t = it (consequently the Euclidean speed of
+E
+light c = ?ic), and defining new spinor components u (t ,x) =
+E ? E
+e m (cid:126) c2 EtE? ? one finds that u ? satisfy the telegraphers equations pro-
+videdwemakethefollowingidentification: t ? t ,P ? u ,v ? c ,
+E ? ? E
+mc2
+? ? E.
+(cid:126)
+Therefore one may conclude that the diagram discussed in the
+beginning of this section is not just formal. The Euclidean versions of
+theDiracequationcanbederivedfromtheunderlingPoissonprocess-
+thecomponents? ofthespinor?correspondtoprobabilitydensities
+?
+P multiplied by the factor e??t.
+?
+9
+3.4 Fundamental solution
+As indicated in [16] the telegraphers equation becomes the heat equa-
+tion in the v ? ? limit while keeping ?/v2 fixed. Therefore the
+solutions of the telegraphers equation should converge to the solu-
+tions of the heat equation in that limit. Since telegraphers equation
+is second order in time derivatives one needs to fix the function and
+the first order derivatives at (say) t = 0. Setting
+p(x,t) = ?(x), ? p(x,t) = 0 for t = 0
+t
+one can prove that the solution is [15, 19, 20]
+e??t
+p(x,t) = [?(|x|?vt)+?G(x,t)+? G(x,t)],
+t
+2v
+(cid:40) (cid:16) ? (cid:17)
+I ? v2t2?x2 , for|x| ? vt
+G(x,t) = 0 v (9)
+0, otherwise
+whereI (z)istheorderzero,modifiedBesselfunctionofthefirstkind.
+0
+As shown in [20], this solution indeed converges to the fundamental
+solution of the heat equation in the v ? ? limit.
+4 Generalizing Black-Scholes
+Ideally one would like to use the Poisson process and its relation to
+the Wiener process (c.p. previous section) to derive the generalization
+of the Black-Scholes equation, using the standard hedging argument.
+Comparingthecorrespondingstochasticprocesses(6)and(8)itseems
+reasonable to assume that a good starting point for the process de-
+scribing the underlying asset S(t) would be
+dS
+t = ?dt+c (?1)Ntdt, (10)
+m
+S
+t
+where we replaced v with the maximal log-market velocity c . In
+? m
+the c
+m
+? ? limit, with c
+m
+/ ? = ? the term c
+m
+(?1)Ntdt can be
+replaced by ?dW (in a sense that the process (8) converges to (6))
+t
+andonerecoversthegeometricBrownianmotion. Howeveritdoesnot
+seem clear what is the analog of the Ito lemma for a process like (10)
+and we leave this problem for future investigations. Note that such
+counterpart of the Ito lemma would allow us to perform the standard
+10
+hedging argument by designing the portfolio ? = V(S,t)??S(t), i.e
+buying an option V and selling ? amount of stocks. Then, applying
+the generalized-Ito lemma for d?, and requiring risk free portfolio,
+would result in a generalization of the Black-Scholes PDE.
+In this section we will use a different route to arrive at the option
+prices in the ?relativistic? case. We shall take advantage of the fact
+that under the risk neutral measure the price of the European option
+is given by the expectation value of the discounted payoffs. Denoting
+the payoff function by
+(cid:40)
+max(S ?K,0), for a call option
+P(S) :=
+max(K ?S,0), for a put option
+the price of the European call/put will be
+(cid:90) ? dS(cid:48)
+V(S,t) = e?r(T?t) p(X(S(cid:48)),T ?t)P(S(cid:48)) , (11)
+S(cid:48)
+0
+(cid:18) (cid:19)
+S 1
+X(S(cid:48)) = ln + r? ?2 (T ?t),
+S(cid:48) 2
+where r is the interest rate, p(x,?) is the risk neutral probability
+density. If p(x,?) was given by the fundamental solution of the heat
+equation then (11) would give us the Black-Scholes formula for puts
+andcalls. Inourcasep(x,?)isamorecomplicatedexpressioninterms
+of modified Bessel function (9).
+4.1 1/c expansion
+m
+Since in the c ? ? limit the exact solution (9) becomes the normal
+m
+distribution, it is instructive to see what are the 1/c corrections
+m
+before the limit is performed.
+Following [20] we observe that in the large c limit the argument
+m
+oftheBesselfunctionI (?)in(9)islarge, hencewecantakeadvantage
+0
+of the asymptotic expansion [23]
+ez (cid:18) 1 (cid:19)
+I (z) = ? 1+ +... , z >> 1. (12)
+0
+2?z 8z
+The argument z in our case can also be expanded as
+? (cid:112) ?x2 ?x4
+z = c2 t2?x2 = ?t? ? +... . (13)
+c m 2c2 t 8c4 t3
+m m m
+11
+Note that since we have ? = c2 /?2, all the terms in (12) and (13) are
+m
+necessary to capture all the 1/c2 contributions. On the other hand,
+m
+toprovethatp(x,?)convergestothenormaldistribution, asitisdone
+in [20], one does not need the 1/8z term in (12) and the x4 term in
+(13). Substituting (12) and (13) to (9) and using ? = c2 /?2 we find
+m
+that the solution (9) resolves as
+e? 2? x 2 2 ? (cid:18) 1 (cid:19)
+p(x,?) = ? 1+ f(x,?)+... , (14)
+2??2? c2
+m
+?2 x2 x4
+f(x,?) := ? + ? . (15)
+8? 2?2 8?2?3
+4.2 A crosscheck
+An independent way to verify (15) is to start with the telegraphers
+equation (7) and search for the solutions of the form of (14). Substi-
+tuting (15) to (14) we verify that the result satisfies the telegrapher
+equation up to the terms of order 1/c2 - as expected.
+m
+A more systematic way to see that is as follows. Using only the
+expansion (14) we find that the telegraphers equation implies
+1 x4 3x2 3?2
+?2?2?2f ??x? f ??2? f ? + ? = 0
+2 x x ? 8?2?2 4? 8
+where we neglected the terms of order 1/c4 and smaller. Now, we
+m
+observe that the substitution f(x,?) = w(?)/?, ? = x2/? results in an
+ordinary differential equation for w(?)
+3? ?2 3?2
+2?2?w(cid:48)(cid:48)(?)+(?2??)w(cid:48)(?)+w(?)+ ? ? = 0 (16)
+4 8?2 8
+for which the most general, quadratic in ?, solution is
+(cid:18) (cid:19)
+1 3 a
+w(?) = ? ?2+ ? ?+a, a ? R.
+8?2 8 ?2
+Taking a = ??2/8 we see that w(x2/?)/? coincides with (15). There-
+fore we have shown that the 1/c2 corrections (15) are consistent with
+m
+the expansion (14)
+Thegeneral solutionof(16) canbeobtainedby findingthegeneral
+solution of the corresponding homogeneous equation and adding it to
+the special solution w(?). The result is
+???2 ? 2 ? ? (cid:115) 2 (cid:32) ? ? (cid:33)(cid:18) ?(cid:19) ?
+wgen(?)= c1+? + erfi ? ?? ?c2+w(?)
+2? ? ? 2? ?
+12
+where erfi(x) is the imaginary error function erfi(x) := ?ierf(ix).
+The fact that the above solution is not unique is reasonable since we
+did not specify the boundary conditions for w(?).
+4.3 Black-Scholes formula with 1/c2 correc-
+m
+tions
+A complete treatment of the problem requires calculating the exact
+value of e.g. the call, which we shall do now. Substituting (14) and
+(15) to (11) one finds that the call option is
+V(S,?) = ?
+Ke?r? (cid:90) ymax
+(ey
+?1)e?(x
+2
+?
+?2
+y
+?
+)2 (cid:20)
+1?
+1
+f(y,?)
+(cid:21)
+dy, (17)
+2??2?
+0
+c2
+m
+(cid:18) (cid:19)
+1
+x = lnS/K + r? ?2 ?
+2
+where we changed the integration variables for convenience. The
+upper integration limit y is given implicitly by f(y ,?) = c2
+max max m
+which has four solutions, however only one of them is always real and
+positive
+(cid:113)
+(cid:112)
+y = 2?2? +?? 3?2+8c2 ?.
+max m
+In the limit c ? ? we have y ? ? and the integral (17) results
+m max
+in the Black-Scholes formula. For finite c the integration is more
+m
+complicated. Because of the exponential damping of the integrand we
+willapproximatetheintegralbyassumingthaty = ?. Bydongso
+max
+we introduce a negligible error compared to the 1/c2 corrections that
+m
+are already in the integrand. However now the integral is elementary
+sincef(y,?)isa(quartic)polynomialiny. Thefinalresultisrelatively
+simple in terms of standard d , d parameters
+1 2
+1
+V(S,?) = SN(d )?Ke?rtN(d )+ v, (18)
+1 2 c2
+m
+?2? +x x
+d = ? , d = ?
+1 2
+? ? ? ?
+where
+v=? ?
+8?
+2 [SM(d1)?Ke?rtM(d2)]?
+8
+? S?
+2?
+2
+?
+e? d 2 2 1 (cid:18) 1+ 3
+2
+d2 1+ 3
+2
+d2 2?
+2
+1 ?2? (cid:19)
+13
+where
+1 (cid:90) z
+M(z) := N(z)z2(z2+2), N(z) = ? e?t2/2dt.
+2?
+??
+Having derived the 1/c2 corrections to the Black-Scholes formula we
+m
+are now in the position to find the corresponding implied volatility.
+To this end we make a similar analysis as in Section 2. We examine
+how the Black-Scholes formula changes when ? ? ??(1+s) where s
+is small. The d and d parameters become
+1 2
+(cid:18) ? x (cid:19) sx
+d ? d +s ? ? ? ? , d ? d ? ?
+1 1 2 2
+? ? ? ?
+and hence the Black-Scholes formula V = SN(d )?Ke?r?N(d ) is
+BS 1 2
+V ? V +sv?,
+BS BS
+v?= ? 1 (cid:20) S(?2? ?x)?e? d 2 2 1 +Kxe?r?? d 2 2 2 (cid:21) . (19)
+? 2??
+Comparing (19) with (18) we find that s = v/v?c2 and hence the
+m
+implied volatility is
+(cid:18) (cid:19)
+v
+? = ?? 1+ . (20)
+I c2 v?
+m
+This result is plotted in Figure 2.
+1.
+s 2Is
+cm=0.1
+1.
+s 2Is
+cm=0.5
+1.0? 1.0?
+0.8 0.8
+0.6 0.6
+0.4 0.4
+0.2 0.2
+K K
+0 50 100 150 200 0 50 100 150 200
+Out[18]=
+1.
+s 2Is
+cm=2.5
+1.
+s 2Is
+cm=10
+1.0? 1.0?
+0.8 0.8
+0.6 0.6
+0.4 0.4
+0.2 0.2
+K K
+0 50 100 150 200 0 50 100 150 200
+Figure2: 1/c2 correctionsoftheimpliedvolatilitygivenby(19), forS = 100,
+m
+T ?t = 0.5, r = 0.05, ? = 0.15.
+14
+5 Summary and Outlook
+Relativistic extensions of the Black-Scholes model seem very natural,
+considering future development of high frequency trading. However
+the physical bound on the maximal speed of the asset is, to our un-
+derstanding, still too high to give noticeable effects in the market. On
+the other hand, as we argued in the introduction, the effective maxi-
+mal speed of log-returns, c , is much smaller due to the ?resistance?
+m
+of the market - an analogous phenomena appears in some physical sit-
+uations. Therefore relativistic extensions with such effective velocity,
+instead of the real one, seem reasonable.
+In this paper we considered a certain relativistic extension of the
+Black-Scholes model, based on the observation that the Black-Scholes
+equation, inparticularcoordinates, becomesaheatequation. Thelat-
+ter is clearly non relativistic and therefore it is a good starting point
+for relativistic extensions. The stochastic process behind the heat
+equation is a Brownian motion, which implies that an appropriate ex-
+tension should be related to a process such that in the c ? ? limit
+m
+the Wiener process is recovered. A very well known process which
+satisfies this condition is the telegrapher process. Not only does it
+converge to the Wiener process in the above limit but also, it incor-
+porates the features of relativity in a very clever way: the system
+of PDEs describing the probability densities of the telegrapher pro-
+cess is equivalent to the Euclidean version of the Dirac equation in
+1+1 dimensions. Therefore it provides an extremely elegant frame-
+work. Our most important finance-related conclusion based on these
+remarks is that the geometric Brownian motion should be replaced by
+its relativistic counterpart (10)
+dS /S = ?dt+c (?1)N(t)dt,
+t t m
+where N(t) is the number of events in the homogeneous Poisson pro-
+cess with rate parameter ?. This SDE becomes the geometric Brow-
+nian motion with volatility ? when the c ? ? limit is performed
+m
+(keeping? = c2 /?2). ItisnotanItoprocessandthereforeonecannot
+m
+use the Ito lemma to derive the corresponding equation for a deriva-
+tive instrument. We circumvent this problem by using the derivative
+pricing formula in the risk neutral measure, replacing the Gaussian
+probability distribution (used in the Black-Scholes model) by its rel-
+ativistic counterpart. In that case the pricing formula is given by Eq.
+(11) with risk neutral probability (9). We evaluated the 1/c2 correc-
+m
+15

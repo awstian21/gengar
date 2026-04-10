@@ -1,0 +1,124 @@
+================================================================================
+POLYBOT — VERSION 8 (v8)
+Fecha snapshot: 2026-04-10
+Estado: APLICADA A PRODUCCION (pendiente restart)
+================================================================================
+
+## CAMBIOS RESPECTO A v7
+
+### 1. AUTO_SOL — Estrategia standalone para Solana
+  Archivo: engine/modules/auto_sol.py (NUEVO ~450 lineas)
+  Clase: AutoSOL(client, kill_switch)
+  Calibracion Aronson: p=0.005, Z=+3.95 APPROVED
+  Parametros SOL-especificos:
+    BB_STD=2.30, STOCHRSI_OS=28, STOCHRSI_OB=72
+    ATR_MIN_PCT=0.15%, VOL_SPIKE_MULT=1.15, SMA5_THRESHOLD=0.5%
+  Budget: $25 total, $8 normal / $15 dual-TF
+  Journal: logs/auto_sol_journal.jsonl
+  Prefijo log: [AUTO_SOL]
+
+### 2. AUTO_XRP — Estrategia standalone para XRP con filtro asimetrico
+  Archivo: engine/modules/auto_xrp.py (NUEVO ~500 lineas)
+  Clase: AutoXRP(client, kill_switch)
+  Calibracion Aronson: p=0.005, Z=+5.38 APPROVED
+  Parametros XRP-especificos:
+    BB_STD=2.30, STOCHRSI_OS=30, STOCHRSI_OB=72
+    ATR_MIN_PCT=0.12%, VOL_SPIKE_MULT=1.10, SMA5_THRESHOLD=0.5%
+  FILTRO ASIMETRICO DOWN:
+    UP: normal (K < 30)
+    DOWN: requiere K > 85 (ASYM_DOWN_STOCHRSI_MIN = 85)
+    RSI DOWN: requiere RSI > 80 (vs normal 70)
+    SMA5 DOWN: threshold x1.5
+    Razon: XRP tiene inverse leverage effect — baja menos de lo que sube
+  Budget: $25 total
+  Journal: logs/auto_xrp_journal.jsonl
+  Prefijo log: [AUTO_XRP]
+
+### 3. ta_indicators.py — Modulo compartido de indicadores
+  Archivo: engine/modules/ta_indicators.py (NUEVO)
+  Funciones: calc_bb, calc_rsi, calc_rsi_series, calc_stochrsi,
+             calc_sma, calc_vol_ma, calc_atr
+  Usado por: auto_sol.py, auto_xrp.py
+  auto_btc.py mantiene copias propias (legacy, no romper)
+
+### 4. auto_btc.py — SOL removido de SUPPORTED_ASSETS
+  Antes: v9 multi-asset BTC+ETH+SOL
+  Ahora: v10 BTC+ETH only
+  Razon: SOL ahora tiene su propio modulo (auto_sol.py) con calibracion dedicada
+
+### 5. Migracion RPC: Alchemy -> Ankr Premium
+  Archivos modificados:
+    - .env: POLYGON_RPC_URL cambiado a Ankr endpoint
+    - core/config.py: derive_polygon_wss() soporta Alchemy + Ankr
+    - core/block_monitor.py: _PREMIUM_WSS/REST (antes ALCHEMY_WSS/REST)
+    - engine/modules/chain_watcher.py: _derive_wss() via config compartido
+    - engine/modules/whale_detector.py: _derive_wss() via config compartido
+    - engine/modules/bracket_sniper.py: _derive_wss() via config compartido
+  WSS Ankr: wss://rpc.ankr.com/polygon/ws/{api_key}
+  Fallback: PublicNode wss://polygon-bor-rpc.publicnode.com (sin cambios)
+
+### 6. SharedLogHub — Consolidacion 3 eth_subscribe en 1 (Fase 1)
+  Archivo: engine/modules/shared_log_hub.py (NUEVO)
+  Antes: 3 WebSocket independientes (ChainWatcher + WhaleDetector + BracketSniper)
+  Ahora: 1 WebSocket unico distribuyendo a 3 handlers via asyncio.create_task
+  Ahorro: ~70% creditos WSS RPC
+  Consumidores modificados:
+    - WhaleDetector.__init__(log_hub=None) — si hub, registra _handle_log
+    - BracketSniper.__init__(log_hub=None) — si hub, skip _subscribe_loop
+    - CopyTrader.__init__(log_hub=None) — si hub, ChainWatcher usa hub
+  Backward compatible: sin hub, cada modulo usa su propio WSS
+
+### 7. Gas Oracle TTL: 30s -> 120s (Fase 3B)
+  Archivo: engine/modules/gas_oracle.py
+  Antes: _GAS_PRICE_TTL = 30.0
+  Ahora: _GAS_PRICE_TTL = 120.0
+  Razon: Polygon gas es ultra-estable ($0.001-$0.003/tx), 2min cache es seguro
+  Ahorro: 75% menos eth_call al RPC
+
+### 8. ws_broadcaster.py — Soporte AUTO_SOL + AUTO_XRP
+  _ORDER_FILL_RE: +AUTO_SOL, +AUTO_XRP en prefijos
+  _STRAT_WIN_RE: +AUTO_BTC, +AUTO_SOL, +AUTO_XRP
+  _STRAT_LOSS_RE: +AUTO_BTC, +AUTO_SOL, +AUTO_XRP
+  _SKIP_RE: +AUTO_SOL, +AUTO_XRP
+  20/20 tests passed
+
+### 9. main.py — AutoSOL, AutoXRP, SharedLogHub wired
+  Imports: AutoSOL, AutoXRP, SharedLogHub (con try/except graceful)
+  Hub creado antes de CopyTrader, pasado a copy_trader/whale/bracket
+  Hub.run() en tasks si handler_count > 0
+
+## EVALUACIONES REALIZADAS (NO IMPLEMENTADAS)
+  BNB: RECHAZADO — Z=-2.58, p=1.000, PnL=-$500, WR=57.8%
+       Vol demasiado baja (0.33%/15m), mean-reversion no supera fees
+  HYPE: RECHAZADO — Z=-1.56, p=0.940, PnL=-$278, WR=57.6%
+       Alta vol (0.47%/15m) pero trending > mean-reversion
+       Datos: Hyperliquid API nativa (no existe en Binance)
+
+## ASSETS APROBADOS POR ARONSON
+  BTC: Z=+4.12, p=0.005 — auto_btc.py
+  ETH: Z=+3.01, p=0.005 — auto_btc.py (multi-asset)
+  SOL: Z=+3.95, p=0.005 — auto_sol.py (NUEVO v8)
+  XRP: Z=+5.38, p=0.005 — auto_xrp.py (NUEVO v8, asimetrico)
+  BNB: RECHAZADO
+  HYPE: RECHAZADO
+
+## ARCHIVOS EN SNAPSHOT (20 archivos)
+  auto_btc.py, auto_sol.py, auto_xrp.py, ta_indicators.py,
+  shared_log_hub.py, main.py, config.py, block_monitor.py,
+  copy_trader.py, chain_watcher.py, whale_detector.py,
+  bracket_sniper.py, gas_oracle.py, ws_broadcaster.py,
+  latency_arb.py, elite_copy_trader.py, arb_scanner.py,
+  pattern_trader.py, trade_journal.py, env_backup.txt
+
+## PARA ROLLBACK A v8
+  1. Copiar versions/v8/snapshot/*.py a engine/modules/ y core/
+  2. Copiar env_backup.txt a .env
+  3. Reiniciar bot
+  4. SharedLogHub requiere main.py actualizado (no funciona con main.py viejo)
+
+## PROXIMAS MEJORAS PARA v9
+  - BracketSniper Fase 2 (cuando >=20 bursts validados)
+  - Evaluar DOGE, AVAX, LINK bajo Aronson
+  - SharedLogHub: agregar metricas (logs/s por handler)
+  - AutoBTC/SOL/XRP: validar WR real vs esperado tras 50 trades cada uno
+================================================================================

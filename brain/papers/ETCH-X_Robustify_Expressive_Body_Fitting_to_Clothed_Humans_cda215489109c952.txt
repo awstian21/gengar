@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: ETCH-X: Robustify Expressive Body Fitting to Clothed Humans with Composable Datasets
+Source: arxiv
+Date: 2026-04-09
+Authors: Xiaoben Li, Jingyi Wu, Zeyu Cai
+URL: https://arxiv.org/abs/2604.08548v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:54.352065+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Human body fitting, which aligns parametric body models such as SMPL to raw 3D point clouds of clothed humans, serves as a crucial first step for downstream tasks like animation and texturing. An effective fitting method should be both locally expressive-capturing fine details such as hands and facial features-and globally robust to handle real-world challenges, including clothing dynamics, pose variations, and noisy or partial inputs. Existing approaches typically excel in only one aspect, lack
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: prediction market microstructure pricing 2025 2026

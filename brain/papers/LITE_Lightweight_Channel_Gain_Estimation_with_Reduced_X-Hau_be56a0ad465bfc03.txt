@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: LITE: Lightweight Channel Gain Estimation with Reduced X-Haul CSI Signaling in O-RAN
+Source: arxiv
+Date: 2026-04-09
+Authors: David Goez, Marco Piazzola, Giulia Costa
+URL: https://arxiv.org/abs/2604.08458v1
+Topic: Crypto Microstructure
+Relevance to GENGAR: latency_arb, auto_btc, haunter — crypto strategies
+Ingested: 2026-04-10T06:38:05.596691+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Cell-Free Massive Multiple-Input Multiple-Output (CF-MaMIMO) in Open Radio Access Network (O-RAN) promises high spectral efficiency but is limited by frequent Channel State Information (CSI) exchanges, which strain fronthaul/midhaul/backhaul (X-haul) bandwidth and exceed the capabilities of existing approaches relying on uncompressed CSI or heavy predictors. To overcome these constraints, we propose LITE, a lightweight pipeline combining a 1-D convolutional Autoencoder (AE) at the O-RAN Distribu
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: Bitcoin oracle latency frontrunning MEV

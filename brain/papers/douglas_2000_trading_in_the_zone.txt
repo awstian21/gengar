@@ -1,0 +1,79 @@
+BOOK: Douglas, M. (2000) "Trading in the Zone: Master the Market
+with Confidence, Discipline, and a Winning Attitude"
+Prentice Hall / New York Institute of Finance.
+
+=== THE FIVE FUNDAMENTAL TRUTHS ===
+1. Anything can happen.
+2. You don't need to know what is going to happen next in order to
+   make money.
+3. There is a random distribution between wins and losses for any
+   given set of variables that define an edge.
+4. An edge is nothing more than an indication of a higher probability
+   of one thing happening over another.
+5. Every moment in the market is unique.
+
+=== THE SEVEN PRINCIPLES OF CONSISTENCY ===
+1. Objectively identify your edges.
+2. Predefine the risk of every trade.
+3. Completely accept the risk, or be willing to let go of the trade.
+4. Act on your edges without reservation or hesitation.
+5. Pay yourself as the market makes money available to you.
+6. Continually monitor your susceptibility for making errors.
+7. Understand the absolute necessity of these principles of
+   consistent success and, therefore, never violate them.
+
+=== KEY QUOTES / RULES (paraphrased) ===
+
+- "Trading is a probability game — you cannot be 'right' on every
+  trade, and expecting to be is the root of emotional trading."
+- "The moment you start measuring yourself by the outcome of a single
+  trade you have lost the statistical mindset."
+- "Consecutive losses do NOT mean your edge is gone; they are the
+  tail of a random distribution. BUT they DO mean your emotional
+  state is probably compromised, and the next trade decision will be
+  polluted."
+- "Define risk BEFORE entering; once in the trade the decision is
+  automatic."
+- The "zone" = executing a defined plan without hesitation or emotion.
+
+=== IMPLICATION FOR POLYBOT (ENGINE-LEVEL CIRCUIT BREAKERS) ===
+
+Douglas does not give explicit numeric rules in the book (it is
+psychology not quant), but his principles translate directly to
+engine-level circuit breakers:
+
+1. CONSECUTIVE LOSS CIRCUIT BREAKER (Principle 6 — monitor susceptibility):
+   After N consecutive losses, pause the strategy for M hours and
+   force a manual review. Common industry rule: N=3, M=2h. (For
+   Polymarket 24/7, scale to N=4, M=4h.)
+   Already partially implemented as per-leader consec_loss tracking
+   with stake×0.5 after consecutive losses. Douglas would say: also
+   stop ENTIRELY after 3 in a row, not just reduce size.
+
+2. PREDEFINED RISK (Principle 2): MAX_TRADE_USDC and per-position
+   stop loss must be set BEFORE entry and immutable. No moving stops.
+   We have MAX_TRADE_USDC and stop_loss_fraction=0.50 — check that
+   these are immutable in-memory once trade fires.
+
+3. "PAY YOURSELF" (Principle 5): automatic profit withdrawal when
+   balance exceeds starting capital by X%. This protects PnL from
+   drawdown. E.g., withdraw 50% of profits above +20%.
+
+4. EMOTIONAL HYGIENE (Truth 3 + Principle 6):
+   - After +3 sigma daily PnL event (up OR down), halt new trades
+     for a defined cooldown. (Winning euphoria is as dangerous as
+     losing despair.)
+   - Revenge-trade detector: if the engine ever re-enters the same
+     market within N minutes of a stop-loss, block the trade.
+
+5. PROBABILISTIC FRAMING (Truth 4):
+   - Every trade log entry MUST contain (expected_p_win, price, ev,
+     kelly_f*) so humans reviewing trades see the probability
+     framing, not the outcome.
+   - Never celebrate a single winning trade or regret a single
+     losing one in bot-generated reports. Report sigma, not tales.
+
+6. "ANYTHING CAN HAPPEN" (Truth 1):
+   - Hard cap on total exposure (MAX_OPEN_USDC) regardless of Kelly
+     recommendation. Black swan protection.
+   - stop_loss_balance = $40 floor prevents ruin.

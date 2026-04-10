@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: Self-Improving 4D Perception via Self-Distillation
+Source: arxiv
+Date: 2026-04-09
+Authors: Nan Huang, Pengcheng Yu, Weijia Zeng
+URL: https://arxiv.org/abs/2604.08532v1
+Topic: Orderbook Dynamics
+Relevance to GENGAR: whale_detector, arb_scanner — reading the book
+Ingested: 2026-04-10T06:38:20.190785+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Large-scale multi-view reconstruction models have made remarkable progress, but most existing approaches still rely on fully supervised training with ground-truth 3D/4D annotations. Such annotations are expensive and particularly scarce for dynamic scenes, limiting scalability. We propose SelfEvo, a self-improving framework that continually improves pretrained multi-view reconstruction models using unlabeled videos. SelfEvo introduces a self-distillation scheme using spatiotemporal context asymm
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: orderbook imbalance trading signal

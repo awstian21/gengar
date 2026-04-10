@@ -1,0 +1,2116 @@
+Mean-Field Games with Differing Beliefs for Algorithmic
+(cid:73)
+Trading
+Forthcoming in Mathematical Finance
+Philippe Casgraina, Sebastian Jaimungala
+aDepartment of Statistical Sciences, University of Toronto
+Abstract
+Even when confronted with the same data, agents often disagree on a model of the real-world.
+Here, we address the question of how interacting heterogenous agents, who disagree on what model
+the real-world follows, optimize their trading actions. The market has latent factors that drive
+prices, and agents account for the permanent impact they have on prices. This leads to a large
+stochastic game, where each agents? performance criteria are computed under a different probabil-
+ity measure. We analyse the mean-field game (MFG) limit of the stochastic game and show that
+the Nash equilibrium is given by the solution to a non-standard vector-valued forward-backward
+stochastic differential equation. Under some mild assumptions, we construct the solution in terms
+of expectations of the filtered states. Furthermore, we prove the MFG strategy forms an (cid:15)-Nash
+equilibrium for the finite player game. Lastly, we present a least-squares Monte Carlo based al-
+gorithm for computing the equilibria and show through simulations that increasing disagreement
+may increase price volatility and trading activity.
+1. Introduction
+Financialmarketsareimmenselycomplicateddynamicsystemswhichincorporatetheinteractions
+of millions of individuals on a daily basis. Market participants vary immensely, both in terms of
+their trading objectives and in their beliefs on the assets they are trading. All of these participants
+competewithoneanotherinanattempttoachievetheirownpersonalobjectivesinthemostefficient
+way possible. Traded assets may also be driven by latent factors, and agents must dynamically
+incorporate data into their trading decisions.
+In this paper, we propose a game theoretic model in which a large population of heterogeneous
+agents all trade the same asset. This model considers heterogeneity not only from the point of view
+ofanindividual?stradingobjectivesandriskappetite,butalsofromthepointofviewofeachagent?s
+beliefs regarding the performance of the asset they are trading. We pay particular attention to the
+information each agent is privy to, in an attempt to render the framework as realistic as possible,
+while maintaining analytical tractability. We study the equilibrium of these markets by using
+the theory of mean-field games (MFGs), which studies the system as the number of participating
+agentsbecomesarbitrarilylarge. Thegeneraltheoryofmean-fieldgamesalreadyhasalargebodyof
+research associated with it. The original works stem from Huang et al. (2006), Huang et al. (2007),
+(cid:73)SJ would like to acknowledge the support of the Natural Sciences and Engineering Research Council of Canada
+(NSERC), funding reference numbers RGPIN-2018-05705 and RGPAS-2018-522715. Data sharing is not applicable
+to this article as no new data were created or analyzed in this study.
+Email addresses: p.casgrain@utoronto.ca (Philippe Casgrain), sebastian.jaimungal@utoronto.ca
+(Sebastian Jaimungal)
+1
+9102
+ceD
+21
+]FM.nif-q[
+2v10160.0181:viXra
+and Lasry and Lions (2007). Among the many extensions and generalizations which explore the
+broad theory of MFGs as well as their applications, we highlight the following works: Huang (2010)
+and Nourian and Caines (2013) who investigate MFGs with combinations major and minor agents,
+Carmona and Delarue (2013) who develop a probabilistic analysis of MFGs, as well as the works
+of Cirant (2015); Bensoussan et al. (2018) who introduce MFGs with heterogeneous populations of
+agents. This theory has seen applications in various financial contexts, such as Gu?eant et al. (2011)
+who explores various applications of MFGs in economics, Carmona et al. (2013) and Huang and
+Jaimungal (2017) who study systemic risk, Huang et al. (2019) who studies algorithmic trading in
+the presence of a major agent and a population of minor agents, Cardaliaguet and Lehalle (2016)
+who investigates optimal execution, and Firoozi and Caines (2015), Firoozi and Caines (2016) who
+look at MFGs with partial information on states and apply it to algorithmic trading.
+Other works that study differing beliefs of market participants include Bayraktar and Munk
+(2017), who study a system where agents? believe the asset price is an arithmetic Brownian motion
+with a latent (constant) drift, and agents disagree on the prior distribution of this latent drift,
+as well as on the temporary and permanent impact trading has on prices. The authors do not
+seek an equilibrium, but rather look at how the differences in belief may cause mini-flash crashes.
+Bouchard et al. (2018) study a model where agents, with differing risk aversion who receive random
+endowments, trade assets who?s drifts are determined in equilibrium. Under certain assumptions,
+theequilibriaresultsinassetpriceshavingapermanentpriceimpactcomponentduetotheexistence
+of trading costs (temporary price impact). Choi et al. (2018) study how traders who penalize
+deviations from a target strategy, and have their own private information, form an equilibria.
+In contrast to other work on MFGs, as well as its specific application to algorithmic trading, here,
+motivated by Casgrain and Jaimungal (2016), we include latent states so that agents do not have
+full information about the system dynamics. Furthermore, motivated by Firoozi and Caines (2016)
+and Casgrain and Jaimungal (2018), who study a stochastic game with latent factors where agents
+havethesamemodelbeliefs, here, westudyhowvaryingbeliefsamongtheagentsaffecttheoptimal
+trading behaviour. In our model, we express the belief of agents as a probability measure on the
+dynamics of the asset price process and of any latent processes that may be driving them. As far
+as the authors are aware, this is the first time that MFG with varying beliefs have been treated
+in the literature. This generalization is quite non-trivial, nonetheless, we succeed in characterizing
+the model equilibrium as the solution to a non-standard forward-backward stochastic differential
+equation (FBSDE) defined across the collection of belief measures. We are able to present a closed
+form representation for the solution of the MFG and it incorporates all of the differing market?s
+beliefs into the decisions of the individual agents.
+Our key result, is the optimal mean-field trading rate ?? for the collection of sub-populations
+t
+(within which agents have the same belief) can be written as
+?? = g +g q??? ,
+t 1,t 2,t t
+where g is a deterministic matrix-valued process, g is stochastic and encodes the various be-
+2,t 1,t
+liefs of the agents and their expectations of the future dynamics of the asset price, and q??? is
+t
+the corresponding mean-field inventories. Moreover, the individual agents? trading rates within a
+subpopulation-k can be written as
+?j,? = ?k,?+ 1 hk (qj,?j,? ?q?k,?k,? ) ,
+t t 2a 2,t t t
+k
+where hk is a deterministic function of time. Hence, agents speed up or slow down relative to
+2,t
+the mean-field trading rate depending on whether their current inventory is above or below their
+subpopulation?smean-fieldinventory. Themodelsetupdoesnotpenalizedeviationsfromthemean-
+field, yet agents tend to revert to the mean-field ? this is in constrast to many MFG formulations
+2
+where the deviation from the mean-field is explicitly penalized.
+We structure the remainder of the paper as follows. Section 2 introduces the market model
+and the stochastic game that agents participate in. Section 3 begins by introducing the MFG
+limit of the stochastic game and then proves the collection of optimal strategies in the MFG may
+be represented as the solution to a system of coupled FBSDEs. Next, we solve the system of
+FBSDEs, and find the mean-field and each individual agents? strategy. Section 5 provides a specific
+example of a model where the assumptions in the key results are satisfied. In Section 4 we prove
+the solution to the MFG satisfies the (cid:15)-Nash equilibrium property in the finite population game.
+Lastly, Section 7 provides a least-square Monte Carlo approach to computing certain expecations,
+as well as simulated examples of a market model with agents having differing beliefs.
+2. The Model
+In this section, we provide the market model and the participating agents? performance criteria.
+Our model closely resembles the model for the stochastic game in Casgrain and Jaimungal (2018).
+The stochastic game here aims to characterize a population of agents with several sources of het-
+erogeneity. As in Casgrain and Jaimungal (2018), here, agents have varying trading objectives. In
+addition, however, agents are also characterized by their beliefs regarding the model driving the
+asset price process. In the remainder of this section, we present the trading mechanics which each
+of the agents use to interact with the market, as well as the objectives each of the agents seek to
+achieve with their actions.
+2.1. The Population of Agents
+The market consists of a population of N > 0 rational heterogeneous agents trading a single
+asset. Agents are indexed with an integer j ? N := {1,...,N}. The total population of agents is
+divided into K ? {1,...,N} disjoint sub-populations, which are indexed by k ? K := {1,...,K}.
+K is assumed to be constant and independent of N. All agents within a fixed sub-population have
+homogeneous beliefs and performance criteria. The set
+(N)
+K := {j ? N : j is in sub-population k}, ?k ? K , (1)
+k
+denotes the set of agents within sub-population k, and the superscript (N) indicates the explicit
+(N) (N)
+dependence on the total number of agents. We also define N := |K | to be the total number
+k k
+of agents within sub-population k. We further assume the number of agents contained in each of
+the sub-populations remains stable as we take the population limit to infinity. More specifically,
+we require that the proportion of agents contained within population k satisfies
+(N)
+N
+lim p (N) = p ? (0,1) where p (N) = k . (2)
+N?? k k k N
+2.2. The Agent?s State Processes
+We work on the filtered probability space (?,G = {G } ,P) completed by the null sets of
+t t?[0,T]
+P and where T ? (0,?) is some fixed time horizon. All of processes defined in the remainder of
+this section are G-adapted, unless otherwise specified, and the notation
+EP
+[?] represents expectation
+with respect to the measure P.
+Allagentshavetheabilitytobuyandselltheassetoverthefixedtradingperiod[0,T], afterwhich
+all trading activity comes to a halt. Each agent j ? N controls the amount they wish to purchase
+or sell at a continuous rate denoted ?j = (?j) , where ?j > 0 (?j < 0) indicates the rate of buy
+t t?[0,T] t t
+(sell) orders the agent sends to the market. At the start of the trading period, each agent holds a
+3
+random amount Qj of the asset. This may be interpreted as each agent having private information
+0
+about their own holdings, whereas other market participant know only its distribution. Agents
+keep track of their holdings in the traded asset with the inventory process qj,?j = (qj,?j ) ,
+t t?[0,T]
+where the superscript indicates the explicit dependence on the agent?s controlled rate of trade. The
+relationship between agent-j?s trading rate and their inventory process is
+(cid:90) t
+qj,?j = Qj + ?jdt , (3)
+t 0 t
+0
+and may be interpreted as each agent buying or selling an amount (cid:15)?j in each small time interval
+t
+[t,t+(cid:15)).
+Assumption 2.1. Wemakethetechnicalassumptionthattheinitialinventoryholdingsofallagents
+have a bounded variance, so that ? 0 < C < ? for which EP (Qj)2 < C,?j ? N. Moreover, we
+0
+assume that the mean of the starting inventory levels are the same within a given sub-population,
+so that EP [Qj] = m for each j ? K (N) .
+0 k k
+Buying and selling actions of agents impact the price of the traded asset in a manner to be
+specified below. As well, agents believe the asset midprice follows (potentially) different models.
+We incorporate differing beliefs into our model by assigning a probability measure Pk to each sub-
+population k ? K. The various measures correspond to the model that agents in a particular
+sub-population believes to represent the true dynamics of the asset price.
+We define the asset price process S?(N) = (S?(N)) , where the superscript ?(N) = (?j)
+t t?[0,T] j?N
+indicates the dependence of the price on the actions of all agents in the market. It is useful to
+define the average trading rate ?k,(N) = (? k,(N) ) of all agents within sub-population k as
+t t?[0,T]
+? k,(N) = 1 (cid:88) ?j. (4)
+t (N) t
+N
+k j?K(N)
+k
+Each agent in sub-population k then believes the asset price process follows the dynamics
+(cid:40) (cid:41)
+(cid:90) t
+S?(N) = S + Ak + (cid:88) ? p (N) ?k(cid:48),(N) du+Mk , (5)
+t 0 u k,k(cid:48) k(cid:48) u t
+0 k(cid:48)?K
+where for each k ? K, Ak = (Ak) is a G-predictable process, Mk = (Mk) is a G-adapted
+t t?[0,T] t [0,T]
+Pk-martingale,and? > 0?k,k(cid:48) ? Kareconstants. Wealsoassumetheinitialinventoryholdings
+k,k(cid:48)
+of each agent Qj are all independent of both {Ak} and {Mk} in each measure Pk.
+0j?(N) k?K k?K
+ThemeasurePk effectivelyspecifiesthesub-population-k?sassetpricemodelthroughtheprocesses
+Ak and Mk, as well as the scale of the market impact of each sub-population, through set of
+constants {? } .
+k,k(cid:48) k(cid:48)?K
+Assumption 2.2. We make the technical assumptions that Ak ? H2,k and Mk ? L2,k, where
+T T
+(cid:26) (cid:90) T (cid:27)
+H2,k = f : ??[0,T] ? R: EPk (cid:107)f (cid:107)2dt < ? and (6a)
+T t t
+0
+(cid:110) (cid:111)
+L2,k = f : ??[0,T] ? R: EPk (cid:107)f (cid:107)2 < ? ,?t ? [0,T] , (6b)
+T t t
+for each k ? K and where (cid:107)?(cid:107) represents the Euclidean norm.
+Assumption 2.3. We assume that Pk ? P for all k ? K and the law Qj under each measure Pk is
+0
+the same as that under the measure P.
+4
+Assumption 2.4. Weassumethatforeachk ? K,Ak andMk areuncontrolled?i.e.,areunaffected
+by the agents? actions.
+Our asset price process model does not require explicitly specifying Ak and/or Mk in advance.
+Rather, we only require the integrability conditions in (6), hence there is great flexibility in the
+class of models our approach accommodates. For example, Ak and Mk can be discontinuous or
+non-Markov, as long as they satisfy the appropriate integrability conditions. The key assumption
+we make is that price impact from the order-flow of all agents? trading is linear.
+Remark 2.5. Agents do not change their assigned belief measure, even after observing data from
+(S?(N)) , however, their prior assumptions are updated to posterior estimates as time flows.
+t t?[0,T]
+Each agent tracks their total accumulated cash process
+Xj,?j
+=
+(Xj,?j
+) throughout the
+t t t?[0,T]
+trading period. When buying and selling the asset, each agent pays an instantaneous cost that is
+linearly proportional to amount of shares transacted. This cost is expressed through the controlled
+(N)
+dynamics of the cash process. For an agent j ? K , their corresponding cash process is
+k
+(cid:90) t(cid:16) (cid:17)
+Xj,?j = Xj ? S?(N) +a ?j ?j du , (7)
+t 0 t k u u
+0
+where a > 0 is a parameter that is unique to a sub-population k and sets the scale of the instan-
+k
+taneous cost. The penalty ?a (cid:82)t (?j)2du may be interpreted as a cost of trading too quickly, or a
+k 0 u
+tractable proxy for the cost of crossing the bid-ask spread, as in Bouchard et al. (2018). It is also
+straightforward to include the influence of other agents in this cost, i.e., replace S?(N) +a ?j by
+t k u
+S?(N) + (cid:80) a p (N) ? k,(N) .
+t k?K k k u
+2.3. Information Restriction
+In this market model, agents have restricted information over the course of the trading period.
+Morespecifically,agentshaveaccessonlytotheinformationgeneratedbythepathsoftheassetprice
+process S?(N), their own inventory process qj,?j, and the average order flow of each sub-population,
+?k,(N) = (cid:0) ?k,(N)(cid:1) . Weexpressthisinformationrestrictioninourmodelbyrestrictingthesigma-
+k?K
+algebra to which an agent?s strategy may be adapted. For each j ? N, we only allow agent-j to
+choose strategies contained within the set of asmissible strategies,
+Aj := (cid:8) ? ? H2, ? is Fj-predictable (cid:9) , (8)
+T
+where we define H2 = (cid:84) H2,k, and
+T k?K T
+(cid:16) (cid:17) (cid:16) (cid:17)
+Fj = ? (S?(N) ,?k,(N)) ?? Qj , (9)
+t u u u?[0,t) 0
+which is the sigma-algebra generated by the paths of the asset price process, the total order-flow
+proces,, and the starting inventory level for agent j. In definition (8), we deliberately restrict
+ourselves to processes in H2, to guarantee that S?(N) ? H2,k for all k ? K.
+T t T
+2.4. The Agent?s Optimization Problem
+Eachagentchoosestheirtradingstrategytomaximizeanobjectivefunctionalthatmeasurestheir
+performance over the course of the trading period [0,T]. For each j ? N let A?j := ? Ai.
+i?N,i(cid:54)=j
+Each agent-j within a sub-population k ? K, chooses a control ? ? Aj to maximize a functional
+j
+5
+H : Aj ?A?j ? R defined as follows
+j
+(cid:20) (cid:16) (cid:17) (cid:90) T (cid:21)
+H (?j,??j) = EPk X?j +qj,?j S?(N) ?? qj,?j ?? (qj,?j )2du , (10)
+j T T T k T k u
+0
+where? > 0and? ? 0areparametersthatvaryacross,butareconstantwithin,sub-populations.
+k k
+In definition (10), we use the notation ??j := (cid:0) ?1,...,?j?1,?j+1,...,?N(cid:1) to indicate the depen-
+dence of the objective functional on the actions of all other agents in the population.
+The objective functional corresponds to the agent trying to maximize a weighted average of three
+separate quantities. The first term X?j corresponds to the total amount of cash the agent has
+T
+(cid:16) (cid:17)
+accumulated up until time T. The second term, qj,?j S?(N) ?? qj,?j corresponds to the cost of
+T T k T
+liquidating all of the agent?s leftover inventory at time T, minus a liquidation penalty controlled
+by the parameter ? . The last term, ?? (cid:82)T (qj,?j )2du is a running risk-aversion penalty that
+k k 0 u
+is controlled by the parameter ? , which incentivizes the agent to keep their market exposure
+k
+low during the trading period. As demonstrated in Cartea et al. (2017), this term may also be
+interpretedasstemmingfromanagent?smodeluncertaintywithrespecttoacontinuumofmeasures,
+absolutelycontinuouswithrespecttothereferencemeasure, andpenalizethosecandidatemeasures
+with relative entropy.
+Each agent within sub-population k has an objective functional that is computed by taking
+expectations under the measure Pk. Hence, agents incorporate their own beliefs on the asset price
+dynamics. Furthermore, each functional H depends on the actions of all other players (??j)
+j
+through the dynamics of the asset price S?(N), which implicitly appear in the definition (10).
+t
+Byexpandingthedynamicsofeachofthestateprocessespresentin(10), andbyusingintegration
+by parts, we may re-write the agent?s objective functional as
+(cid:34) (cid:32) (cid:33)(cid:124) (cid:32) (cid:33) (cid:35)
+H (?j,??j) = Cj +EPk (cid:90) T qj,?j dS?(N) ? ? t j (cid:18) a k ? k (cid:19) ? t j dt , (11)
+j 0 0 t t q t j,?j ? k ? k q t j,?j
+where Cj is a term that is constant with respect to ?j and ??j. Each agent?s behaviour is charac-
+0
+terized entirely by the objective functional they are trying to maximize. From (11), it is clear that
+the objective functional is parametric so that the agent?s preferences can be entirely described by
+the tuple (cid:0) a ,? ,? ,Pk(cid:1) and their starting inventory Qj.
+k k k 0
+The market model defined above forms a stochastic game in which all participating agents are
+competing to maximize each of their own objectives. We wish to find and study this market at its
+Nash equilibrium. This equilibrium can be described more formally as the collection of admissible
+strategies {?j ? Aj: j ? N} which satisfies the condition
+?j,? = argmaxH (cid:0) ?,??j(cid:1) , ?j ? N . (12)
+j
+??Aj
+Obtaining this collection of strategies for the stochastic game with a finite number of players
+proves to be a difficult task. As we make no assumptions on {?j} beyond the measurability and
+integrability assumptions required in the definition of Aj, and in particular do not use a feed-back
+from, a Nash equilibrium satisfying (12) will be an open-loop equilibrium in general. One of the
+main obstacles in finding a solution to this problem is that each agent?s strategy is adapted to
+different filtration Fj. Furthermore, each of the objective functionals defined in equation (11) are
+expressed one of K different measures from the collection of measures {Pk} , each representing
+k?K
+the beliefs of a particular individual. These two features make the finite-population stochastic
+game difficult to solve directly. It is, however, possible to solve the stochastic game in the infinite
+population limit, and use the result as an approximation for the finite population game.
+6
+3. Solving the Mean-Field Stochastic Game
+AsthestochasticgamepresentedinSection2.4presentsobstacleswhenaimingtosolveitdirectly,
+wenowtakeadifferentavenue. Inthissection,westudythestochasticgameasthepopulationlimit
+tends towards infinity. The resulting limit is that of a stochastic Mean Field Game (MFG) that
+we can solve. Although we do not explicitly solve the finite player game presented in Section (2),
+by establishing an (cid:15)-Nash equilibrium property in Section 4, we show that the equilibrium solution
+obtained for the MFG provides an approximation to the finite population game, provided that the
+population size is large enough.
+This section begins by taking the population limit as N ? ?, to obtain new objective functionals
+for the agents resulting in a stochastic MFG. Next, using convex analysis methods, we character-
+ize the Nash-equilibrium as the solution to a coupled system of FBSDEs. We then conclude by
+presenting a solution to this FBSDE problem, and thus an exact representation of each agent?s
+optimal control at the Nash-equilibrium.
+3.1. The Limiting Mean-Field Game
+Agent-j?s objective functional (10) only depends on the population size N through the dynamics
+of the mid-price process S?(N), which is given by the dynamics in equation (5).
+t
+Assumption 3.1. To proceed, we assume that the limiting trading rate exists, in particular, there
+exist processes ?k = (?k) for k ? K such that ?k ? H2 and
+t t?[0,T] T
+lim ? k,(N) = ?k, P?? a.e., (13)
+t t
+N??
+where?istheLebesguemeasureontheBorelsigma-algebraB , andwhereP??isthecanonical
+[0,T]
+product measure of P and ?.
+(cid:16) (cid:17)
+As each individual ?j is Fj-predictable, ?k must be (cid:87) Fj -predictable. Moreover, by our
+j?N
+assumption that Pk ? P for each k ? K, the limit (13) also holds Pk ?? almost everywhere. From
+now on, we refer to each of the processes ?k as the mean-field trading rate for sub-population-k.
+(N)
+Using the assumption that p ? p for all k ? K along with (13), we find that in the infinite
+k k
+population limit, from the perspective of agent-j from sub-population k, the dynamics of the asset
+price process is
+(cid:40) (cid:41)
+(cid:90) t
+S? = S + Ak + (cid:88) ? p ?k(cid:48) du+Mk . (14)
+t 0 u k,k(cid:48) k(cid:48) u t
+0 k(cid:48)?K
+In this limit, a single individual?s impact on the price becomes negligible, thus the resulting mean-
+field trading rate ?k is unaffected by a single agent?s trading rate ?j. Therefore, in the limit, each
+agent?s objective H no longer depends on the whole collection of trading rates ??j, but instead
+j
+only depends on the collection of mean-field processes {?k} , which considerably simplifies the
+k?K
+dependence structure within the game. This can be interpreted as agents becoming ?price takers?
+in the mean-field limit resulting from the aggregate of agents? infinitesimal impact.
+By using the objective functional representation in (11), expanding dS? from (14), and noticing
+t
+that the martingale components vanish under expectation, we may write the agents objective
+functional in the infinite population limit as
+(cid:34) (cid:40) (cid:32) (cid:33)(cid:124) (cid:32) (cid:33)(cid:41) (cid:35)
+H ? (?j) = Cj +EPk (cid:90) T qj,?j (cid:16) Ak +? (cid:124) ? (cid:17) ? ? t j (cid:18) a k ? k (cid:19) ? t j dt , (15)
+j 0 0 t t k t q t j,?j ? k ? k q t j,?j
+7
+where for each k ? K we define ? ? RK as ? = (? p ) and where we define ? ? RK as
+k k k,k(cid:48) k(cid:48) k(cid:48)?K t
+? = (?k) . In the expression for H ? in (15) we suppress the argument ??j as, in this infinite
+t k?K j
+population limit, their effect is felt through the mean-fields for each subpopulation. We use the
+?
+superscript in the notation for H to indicate the dependence on the set of mean-fields.
+j
+Our new objective is to obtain the Nash-equilibrium in this newly defined mean-field game. The
+Nash equilibrium for the MFG consists of finding the infinite collection of controls {?j}? that
+j=1
+satisfies the optimality condition
+?j,? = argmaxH
+??
+(?), (16)
+j
+??Aj
+as well as the consistency condition
+?k,? = lim 1 (cid:88) ?j,?, (17)
+N(cid:37)? N (N) t
+k j?K(N)
+k
+for all k ? K.
+In the limit, the explicit dependence of an agent?s actions in another agent?s objective functional
+is replaced with an implicit dependence through the consistency condition.
+3.2. The Agent?s Optimality Condition
+To solve the optimization problem described in Section 3.1, we must determine what strategy
+maximizes the rhs of equation (16) for all agents. This is achieved by using tools from infinite
+dimensional convex-analysis or variational calculus along the lines of Bank et al. (2017) (who inves-
+tigate a single agent tracking problem that does not incorporate price information) and Casgrain
+and Jaimungal (2018) (who look at a multi-agent setting with price imformation, but where all
+?
+agents use the same model). First, we demonstrate that each function H is a strictly concave
+j
+functional of ?j. Next, as H ? is a functional with an infinite-dimensional argument, we show that
+j
+each functional H ? is G?ateaux differentiable within the space Aj and compute the G?ateaux deriva-
+j
+tive explicitly. General results in convex optimization then state that if the derivative vanishes at
+a point within the space Aj, it must be the point at which H ? attains its supremum. The lemmas
+j
+?
+that follow give us the required properties for H .
+j
+Lemma 3.2. The functional H ? defined in equation (15) is strictly concave in Aj up to P?? null
+j
+sets.
+Proof. See Appendix A.1.
+?
+Lemma 3.3. For an agent-j in sub-population k, the functional H defined in equation (15) is
+j
+everywhere G?ateaux differentiable in Aj. The G?ateaux derivative at a point ? ? Aj in a direction
+? ? Aj can be expressed as
+(cid:34) (cid:40)
+(cid:68) (cid:69) (cid:90) T
+DH ? (?),? =EPk ? ?2a ? ?2? qj,?
+j t k t k T
+0
+(18)
+(cid:41) (cid:35)
+(cid:90) T (cid:16) (cid:104) (cid:105) (cid:17)
++ EPk Ak +? (cid:124) ? |Fj ?2? qj,? du dt .
+u k u u k u
+t
+Proof. See Appendix A.2.
+8
+Therefore, since H ? is concave, the supremum of H ? is attained at a point ? ? Aj if and only if
+j j
+the expression (18) vanishes for all ? ? Aj. Moreover, the strict concavity of H ? guarantees that
+j
+such a point is unique up to P?? null sets. Indeed, as the following theorem shows, the collection
+of points {?j}? that ensures (18) vanishes for all j ? N, and for all ? ? Aj, coincides with the
+j=1
+solution of an infinite-dimensional system of FBSDE.
+Theorem 3.4. We have that
+?j,? := argmaxH
+??
+(?) (19)
+j
+??Aj
+for all j ? N if and only if for each agent-j in sub-population k, ?j,? ? H2 and ?j,? is the unique
+T
+strong solution to the FBSDE
+? (cid:16) (cid:104) (cid:105) (cid:17)
+??d(2a
+k
+?
+t
+j,?) = EPk Ak
+t
++? (cid:124)
+k
+??
+t
+|F
+t
+j ?2?
+k
+q
+t
+j,?j,? dt?dMj
+t
+,
+(20)
+? 2a ?j,? = ?2? qj,?j,? ,
+k T k T
+where Mj ? H2 is an Fj-adapted Pk-martingale and where
+T
+?k,? = lim 1 (cid:88) ?j,? , (21)
+t
+N??
+N(N) t
+k j?K(N)
+k
+for all k ? K.
+Proof. See Appendix A.3.
+Theorem 3.4 reduces the convex optimization problem (15), (16), and (17) into an infinite system
+of FBSDEs. The forward component comes from the latent drift processes Ak and inventory
+processes qj,?j,?, while the backwards component comes from the trading rates ?j,?. The coupling
+in this system appears through the mean-field processes ?, which averages out all of the actions
+of other agents within the game. A few difficulties are immediately apparent in the FBSDE (20).
+Firstly, each individual FBSDE, corresponding to a particular agent?s trading rate, is written in
+terms of a martingale that is specific to the agent?s sub-population, and the measure under which
+the process is a martingale corresponds to the agent?s belief about the drift process Ak. Secondly,
+(cid:104) (cid:105)
+the conditional expected value EPk Ak +? (cid:124) ??|Fj appears in the driver of the FBSDE. This is
+t k t t
+a projection of the mean-fields onto the agent?s filtration, and appears because the agent cannot
+directly observe the strategies of other individuals. This projection of the mean-fields adds another
+layer of difficulty.
+RecallthatasolutiontotheFBSDE(20)foragent-j consistsofapairofprocesses(?j,?,Mj)that
+satisfies the SDE and terminal condition in (20) P?? almost everywhere. For the requirements of
+Theorem 3.4 to be met, a solution must simultaneously meet the consistency condition (21) P??
+almost everywhere. If we can find a set of solutions, we can guarantee it is unique up to P?? null
+sets due to the strict convexity of the objective functional and the ?if and only if? nature of the
+statement.
+3.3. Solving the Optimality FBSDE
+In this section, we solve the FBSDE (20), and hence provide an exact form for the Nash-
+equilibrium for the infinite population mean-field game. The key to obtaining a solution lies in
+first postulating a structure for the solution of (20). This form then suggests a vector valued FB-
+SDE that the mean-field processes ?k must satisfy, which are independent of any individual agent?s
+strategy. The resulting non-standard FBSDE system, is defined across the set of K measures
+9
+{Pk} and introduces an obstacle in solving it directly. The key step in obtaining a solution lies
+k?K
+in representing the FBSDE in terms of a single measure, and solving it there.
+Due to the linear form of the FBSDE (20), it is natural to assume that the solution is affine. As
+such, for an agent-j within a sub-population k, we seek for optimal controls of the form
+(cid:16) (cid:17)
+2a ?j,? = 2a ?k,?+hk qj,?j,? ?q?k,?k,? , (22)
+k t k t 2,t t t
+where hk : [0,T] ? R is an unknown deterministic, continuously differentiable, function of time,
+2,t
+and where we define the mean-field inventory process q?k,?k,? = (q?k,?k,? ) for sub-population k
+t t?[0,T]
+as
+(cid:90) t
+q?k,?k,? = m? + ?k,?du.
+t k u
+0
+Plugging this ansatz into (20) and simplifying, we find that
+(cid:110) (cid:111)(cid:16) (cid:17)
+0 = ? hk + 1 (hk )2?2? qj,?j,? ?q?k,?k dt
+t 2,t 2a 2,t k t
+k (23)
+(cid:110) (cid:16) (cid:17) (cid:111)
++ d(2a ?k,?)+ EPk [Ak +? (cid:124) ??|Fj]?2? q?k,?k,? dt?dMj ,
+k t t k t t k t t
+along with the boundary condition that
+0 = {hk +2? }(qj,?j,? ?q?k,?k,? )+{2a ?k,?+2? q?k,?k,? } , (24)
+2,T k T T k T k T
+whichmustbothholdPk??almosteverywhere. Therefore, tosolvetheFBSDE(20), itissufficient
+for us to make the terms in the curly brackets of equation (23) and in the boundary condition (3.3)
+vanish independently of one another. Collecting these equations, we obtain a first-order Riccati-
+type ODE for hk ,
+2,t
+(cid:40) ? hk + 1 (hk )2?2? =0,
+t 2,t 2a 2,t k
+k (25)
+hk =?2? ,
+2,T k
+as well as a linear FBSDE for the mean-field process ?k
+t
+? (cid:16) (cid:17)
+??d(2a
+k
+?k
+t
+,?) = EPk [Ak
+t
++? (cid:124)
+k
+??
+t
+|F
+t
+j]?2?
+k
+q?
+t
+k,?k,? dt?dMj
+t
+,
+(26)
+? 2a ?k,? =?2? q?k,?k,? ,
+k T k T
+(cid:16) (cid:17)
+where Mj = Mj ? H2 is an Fj-adapted Pk-martingale.
+t T
+t?[0,T]
+Let us point out here that the ansatz for ?j,? found in equation (22) satisfies the consistency
+condition as long as there exist solutions to the equations (25) and (26). This can be most easily
+seen by taking the average of (22) over j ? KN and taking the limit as N ? ?.
+k
+The FBSDE (26) suggests that the solution ?k,? should be an Fj-adapted process. Equation (26),
+however, holds for any agent-j(cid:48) for which j(cid:48) ? K , therefore, ?k,? must be Fj(cid:48)-adapted for any
+k
+j(cid:48) ? K . Consequently, each ?k,? must be adapted to the filtration generated by the intersection
+k
+(cid:16) (cid:17)
+(cid:84) Fj(cid:48)
+. Computingthisintersection,wefindthat
+(cid:84) Fj(cid:48)
+=
+(cid:84)
+? (S
+,??,qj,?j,?
+) ?
+j(cid:48)?K t j(cid:48)?K t j(cid:48)?K u u u u?[0,t]
+k k k
+? (cid:0) (S ,??) (cid:1) , which does not depend on the sub-population k. This is easy to see since (i)
+u u u?[0,t]
+each qj is not measurable with respect to ?(qi) for any i (cid:54)= j and (ii) for any j ? N, ?j is not
+0 0
+measurable with respect to ?(??) by definition from (21). Thus, for each k ? K, we have that ?k,?
+is an F-adapted process, where we define F := (cid:86) Fj = ? (cid:0) (S ,??) (cid:1) . As a consequence,
+t j?K t u u u?[0,t]
+k
+10
+we find that ?k,? should satisfy the FBSDE
+? (cid:16) (cid:17)
+??d(2a
+k
+?k
+t
+,?) = EPk [Ak
+t
++? (cid:124)
+k
+??
+t
+|F
+t
+]?2?
+k
+q?
+t
+k,?k,? dt?dM k
+t
+,
+(27)
+? 2a ?k,? =?2? q?k,?k,? ,
+k T k T
+where M k = (M k ) is an F-adapted, Pk-martingale, and the expectation appearing in the
+t t?[0,T]
+drift is conditional on F not Fj.
+t t
+By stacking the FBSDEs (27) over all values of k ? K, we may obtain a vector-valued FBSDE
+for the process ??. To this end, define the column vector of filtered drift processes A(cid:98)= (A(cid:98)t )
+t?[0,T]
+(cid:16) (cid:17)
+where A(cid:98)t = EPk[Ak
+t
+|F
+t
+] . Next, as ??
+t
+is F
+t
+-measurable, stacking the FBSDEs (27) over all
+k?K
+values of k ? K, we have
+? (cid:16) (cid:17)
+??d(2a??
+t
+) = A(cid:98)t +???
+t
+?2?q??
+t
+? dt?dM
+t
+,
+(28)
+? 2a?? =?2?q??? ,
+T T
+where a,?,? and ? are all real-valued K ?K matrices defined as
+a = diag({a } ) , ? = diag({? } ) ,
+k k?K k k?K
+? ?
+? p ... ? p
+1,1 1 1,K K
+. .
+? = diag({? k } k?K ) , ? = ? ? . . . . ? ? ,
+? p ... ? p
+K,1 1 K,K K
+where q??? = m + (cid:82)t ??du, and M = (M k ) is a column vector of the F-adapted processes,
+t 0 0 u k?K
+where as a reminder, M k ? H2, ?k ? K and the k-th element M k is a Pk-martingale.
+t T
+From the linear structure of the FBSDE (28), we can further simplify the problem by seeking for
+affine solutions of the form
+2a?? = g +g q??? , (29)
+t 1,t 2,t t
+where g : [0,T] ? RK?K is a deterministic and continuously differentiable function of time,
+2,t
+and g = (g ) ? H2 is an Rk-valued stochastic process. Plugging the ansatz into (28), and
+1 1,t t?[0,T] T
+following through with the same logical steps as before, we find that the ansatz holds true so long
+as g is the solution to the Ricatti-type matrix-ODE
+2
+(cid:40) ? g = (cid:0) ?+g (cid:1) (2a)?1g ?2?,
+t 2,t 2,t 2,t (30)
+g = ?2?,
+2,T
+and when g solves the BSDE,
+1,t
+(cid:40) ?dg
+1,t
+= (cid:16) A(cid:98)t + (cid:0) ?+g
+2,t
+(cid:1) (2a)?1g
+1,t
+(cid:17) dt?dM
+t
+,
+(31)
+g = 0,
+1,T
+where M is the same vector of processes present in FBSDE (28).
+At this point, we have succeeded in reducing the search for a Nash-equilibrium to solving (i) two
+deterministic ordinary differential equations (ODEs) (25) and (30), and (ii) a non-standard linear
+BSDE (31). The ODEs are straightforward to solve, however, BSDE poses some further challenges.
+One of the primary obstacles in solving the BSDE (31) is that each component of g incorporates
+1
+11
+a process that is a martingale under a different probability measure. Recall that the components
+of M = {M k } are required to be martingales with respect to the k different measures {Pk} .
+k?K k?K
+Each measure is what agents within sub-population k use to compute expectations, and agents
+withinthatsub-populationassumetheassethasdriftAk inexcessoftheorder-flowfromallagents.
+The key step in solving the BSDE is to re-cast it in terms of martingales under a single probability
+measure. This introduces non-trivial drfit adjustments, however, we find that it is indeed possible
+to solve the modified BSDE explicitly.
+Consider the kth dimension of the BSDE (31)
+(cid:16) (cid:17)
+?dgk = A(cid:98) k +Gkgk dt?dM k , (32)
+1,t t t 1,t t
+where M k is a Pk-martingale, and where Gk is defined as the k-th row of the deterministic matrix-
+t
+valued function G = (cid:0) ?+g (cid:1) (2a)?1. The solution of BSDE (32) can be expressed implicitly as
+t 2,t
+follows
+g 1 k ,t = EPk (cid:20) (cid:90) T (cid:110) A(cid:98) k u +Gk u g 1,u (cid:111) du (cid:12) (cid:12) (cid:12) F t (cid:21) . (33)
+(cid:12)
+t
+Next, weaimtorepresent(33)intermsofexpectationunderanothermeasureQsuchthatQ ? Pk
+for all k. By the assumption that Pk ? Pk(cid:48) for all k,k(cid:48) ? K, there always exists such a measure. For
+example, Q = Pk for some k. Given this measure, define the F-adapted Radon-Nikodym derivative
+processes
+Z t Q,k = d d P Q k(cid:12) (cid:12) (cid:12) (cid:12) := E (cid:20) d d P Q k (cid:12) (cid:12) (cid:12) (cid:12) F t (cid:21) , ?k ? K. (34)
+Ft
+Using this process, we find that we may write equation (33) as an expected value under the Q
+measure as,
+Z t Q,kg 1 k ,t = EQ (cid:20)(cid:90) T (cid:110) Z u Q,kA(cid:98) k u +Z u Q,kGk u g 1,u (cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t (cid:21) . (35)
+t
+Defining the diagonal RK?K valued process Z Q = (Z Q ) , where Z Q = diag(Z Q,k) , allows
+t t?[0,T] t t k?K
+(cid:16) (cid:17)
+us to write a linear BSDE for Z Q g = Z Q,kgk using a single measure Q. More specifically,
+t 1,t t 1,t
+k?K
+from (35), we have that
+(cid:16) (cid:17) (cid:16) (cid:17)
+?d Z Q
+t
+g
+1,t
+= Z Q
+t
+A(cid:98)t +Z Q
+t
+G
+t
+g
+1,t
+dt?dM?
+t
+, (36)
+where M? = (M? ) is an RK-valued Q-martingale. The BSDE (36) is linear and its solution
+t t?[0,T]
+can be expressed in closed form. The following theorem provides a representation for the solution
+of g as well as {hk} , and g .
+1 2 k?K 2
+Theorem 3.5 (Solutions to the Mean-Field BSDEs).
+I) Let Q be any probability measure such that Q ? P. Then the BSDE (31) admits a closed
+form solution,
+(cid:20)(cid:90) T (cid:12) (cid:21)
+g
+1,t
+= EQ (E Q
+t
+)?1E Q
+u
+A(cid:98)u du(cid:12)
+(cid:12)
+F
+t
+, (37)
+t
+where E is the solution to the forward matrix-valued SDE
+t
+(cid:16) (cid:17)
+dE Q = E Q G dt+(Z Q )?1dZ Q , E Q = Z Q , (38)
+t t t t t 0 0
+12
+where the deterministic matrix valued function G := (cid:0) ?+g (cid:1) (2a)?1 and
+t 2,t
+Q
+(cid:32) dPk(cid:12)
+(cid:12)
+(cid:33)
+Z = diag (cid:12) . (39)
+t dQ(cid:12)
+Ft
+k?K
+II) There exists a unique solution g to the matrix valued ODE (30) that is bounded over the
+2,t
+interval [0,T].
+Moreover, let Y : [0,T] ? R2K?K be defined as
+t
+(cid:16) (cid:17)(cid:124)
+Y = e(T?t)B I(K?K), ?2? , (40)
+t
+where B ? R2K?2K is the block matrix
+(cid:18) 0(K?K) ?(2a)?1(cid:19)
+B = , (41)
+?2? ?(2a)?1
+then, using the matrix partition Y = (Y ,Y ) (cid:124) , where Y ,Y ? RK?K, the function
+t 1,t 2,t 1,t 2,t
+g may be expressed as
+2,t
+g = Y Y?1 . (42)
+2,t 2,t 1,t
+III) The ODE (25) admits the unique solution
+(cid:18) (cid:19)
+? cosh(?? (T ?t) )?? sinh(?? (T ?t) )
+hk = ?2? k k k k , ?k ? K, (43)
+2,t k ? cosh(?? (T ?t) )?? sinh(?? (T ?t) )
+k k k k
+?
+(cid:112)
+where the constants ? = ? /a and ? = ? a . Moreover, hk ? 0 for all t ? [0,T].
+k k k k k k 2,t
+Proof. See Appendix A.4.
+This theorem shows that g may be expressed in terms of any measure Q ? P, which includes any
+1
+of the {Pk} . The representations for g , g and hk in (37), (42) and (43), respectively, together
+k?K 1 2 2
+with the form of ?j,? in (22), provides us with a candidate for the optimal control in the population
+limit. It only remains to ensure that this optimal control is indeed admissible, i.e., ?j,? ? Aj. The
+following theorem provides sufficient conditions for this to hold.
+Theorem 3.6. Let us assume that g ? H2. Then the optimality equation (20) admits the solution
+1 T
+?j,? = ?k,?+ 1 hk (qj,?j,? ?q?k,?k,? ) , (44)
+t t 2a 2,t t t
+k
+and the mean-field trading rate process ?? = (cid:0) ?k,?(cid:1) may be written
+k?K
+?? = g +g q??? , (45)
+t 1,t 2,t t
+where g , g and hk are the functions defined in Theorem 3.5, and the mean-field inventory process
+1 2 2
+q??? = (q?k,?k,?) is
+k?K
+(cid:90) t
+q?? = m? + ??du.
+t u
+0
+Moreover, the collection of proposed optimal solutions satisfies
+?j,? = argmaxH
+??
+(?) (46)
+j
+??Aj
+13
+for all j ? N.
+Proof. See Appendix A.5.
+Theorem 3.6 guarantees, under the technical assumption that g ? H2, our proposed solution
+1 T
+forms a Nash-equilibrium for the limiting mean-field game. Moreover, Theorem (3.4) guarantees
+that the solution is unique up to P?? null sets. The condition g ? H2 holds for the class of
+1 T
+models presented in Sections 5 and 7. While these models are not exhaustive, they provide an
+instructive class to study.
+3.4. Properties of the Optimal Control
+The optimal solution provided in Theorem (3.6) admits many interesting properties. Firstly, the
+mean-field trading rate in (45) contains two parts: (i) a ?risk control? portion g q???, which is
+2,t t
+independent of the dynamics of the asset price process; and (ii) an ?alpha trading? or statistical
+arbitrage portion g .
+1
+The ?risk control? portion (g q???) survives even when Ak = 0 ?k ? K, i.e., the midprice process
+2,t t
+subtracted from total order-flow is a martingale and induces interactions between the various sub-
+populations due to the their permanent impact. It can be shown through numerical examples that
+this function scales with the parameter matrix ? and ? to make agents liquidate their inventories
+faster when either ? or ? become large, thereby controlling the risk agents take while trading.
+In the ?alpha trading? portion (g ), agents adjust their trading based on a weighted average of
+1,t
+A(cid:98), the estimated drift of the asset price for all agents. The weighting process E encodes both
+information about the ?risk? portion of the algorithm, g , as well as information about all other
+2
+agent?s measures through the process Z, which implicitly appears through the dynamics of E. The
+weighting function compensates for the differing models agents use for the asset price, and adjusts
+the individual trading rates to account for the price impact due to ?alpha trading? of all other
+agents.
+The Nash equilibrium, provided in Theorem 3.6, resembles the one obtained in Casgrain and
+Jaimungal (2018), with the main differences lying in the expression for the value of the function
+g . The differences are important and reveal themselves in two ways.
+1
+First, here, we have a stochastic weighting process E defined by the SDE (38) which replaces
+the deterministic time-ordered exponential function present Casgrain and Jaimungal (2018). In
+fact, we can view E as the natural extension of the time-ordered exponential appearing in Casgrain
+and Jaimungal (2018) to the case of stochastic processes. Second, to determine the correction
+to trading, rather than weighting a single estimate of future alpha as in Casgrain and Jaimungal
+(2018), all posterior estimated alphas? A(cid:98) k under all measures Pk, k ? K, play a role. Finally, when
+Pk = Pk(cid:48) for all k,k(cid:48) ? K, the optimal controls in Theorem 3.6 match the one presented in Casgrain
+and Jaimungal (2018).
+Thus far, we discussed the optimal mean-field strategy. The individual agents? trading rates also
+admit an interesting structure. An arbitrary agent trades at their own sub-population mean-field
+rate ?k plus a correction term proportional to the difference between their individual inventory and
+themean-fieldinventory: (qj,?j,??q?k,?k). Thisdifferencecanbesolvedforintermsofthedifference
+between the initial inventory of the agent and its sub-population prior mean:
+(q t j,?j,? ?q? t k,?k,? ) = (Qj 0 ?m? k )e (cid:82) 0 thk 2,u du, (47)
+where hk ? 0 for all t ? [0,T]. Therefore, the difference in inventories shrinks towards zero
+2,t
+at a deterministic rate, and agents are consistently drawing their inventories closer to their sub-
+14
+population?s mean-field. As time elapses, all agents in a sub-population resemble that of their
+sub-population?s mean-field.
+4. The (cid:15)-Nash Equilibrium Property
+In Section 3, we solve the stochastic game in the infinite population limit, and provide an exact
+representation of each agent?s control at the Nash-equilibrium. One important question to ask is
+how the optimal MFG strategy performs in a finite-population game. We study the properties of
+the limiting strategy in the finite game by looking at how close the collection of limiting strategies,
+defined in Theorem (3.6) is to the true Nash-equilibrium of a game with only N agents.
+Let us consider a finite game with N players, as described in Section 2. Let us assume that each
+of the agents in this population use the strategy described in Theorem 3.6. Each agent computes
+the process ? according to equation (45), and then uses these values to compute their own trading
+t
+rates, ?j,?, according to equation (44). In the theorem that follows, we show that this collection of
+t
+controls can serve as aquasi-Nash-equilibrium in afinite player game, provided that the population
+size is large enough.
+Theorem 4.1 ((cid:15)-Nash equilibrium). Consider the collection of objective functionals {H : j ? N}
+j
+defined in equation (10) and the set of optimal mean-field controls {?j,?}N defined in Theo-
+j=1
+rem (3.6). Suppose that there exists a sequence {? }? such that ? ? 0 and
+N N=1 N
+(cid:12) (cid:12)
+(cid:12)N(N) (cid:12)
+(cid:12) (cid:12) N k ?p k(cid:12) (cid:12) = o(? N ) (48)
+for all k ? K, then
+H (?j,?,??j,?) ? supH (?,??j,?) ? H (?j,?,??j,?)+o(1)+o(? ) (49)
+j j j N N
+??A
+for each j ? N.
+Proof. See Appendix A.8.
+Theorem 4.1 shows that for any (cid:15) > 0, there exists N such that for all N > N agent-j may
+(cid:15) (cid:15)
+improve their performance by at most (cid:15) by unilaterally deviating away from ?j,?. The statement
+of the theorem also reveals that the rate N must be at least linear in (cid:15)?1 and is dependent on the
+(cid:15)
+rate at which ? vanishes in the limit. This theorem effectively demonstrates that the mean-field
+N
+equilibrium {?j,?}N serves as a viable alternative to the true finite-game equilibrium, provided
+j=1
+the population size is large enough.
+5. An Example Model of Disagreement
+In this part, we provide an example model where the asset price process is modulated by a
+latent Markov chain similarly to that in Casgrain and Jaimungal (2016). In our model, we assume
+each sub-population disagrees on the distribution of initial value of the latent process, while they
+do agree on what the possible values of the latent state are, and agree on the transition rates
+between states. One can view this as all agents believing there are positive, neutral, and negative
+drift environments, but disagree on what is the current environment. We prove that the resulting
+optimal control presented in Theorem 3.6 exists and is well-defined, i.e., that g ? H2, under this
+1 T
+general model assumption.
+15
+To this end, assume that the asset price satisfies the SDE
+(cid:32) J (cid:33)
+dS?(N) = (cid:88) ?i1 + (cid:88) ? p (N) ?k(cid:48),(N) dt+?dW , (50)
+t t {?t=?i} k,k(cid:48) k(cid:48) u t
+i=1 k(cid:48)?K
+where ? is a continuous-time Markov chain taking values in the set {? } (J = {1,...,J})
+t i i?J
+and where the processes ?i = (?i) are F-predictable processes satisfying ?i ? H2 for all
+t t?[0,T] T
+i ? J. In this model, agents across different sub-populations have different prior probabilities on
+the initial value of the latent process, so that under the measure Pk(? = ? ) = ?k,i ? (0,1) with
+0 i 0
+(cid:80) ?k,i = 1. We assume that under each measure Pk, the latent Markov chain ? has the same
+i?J 0 t
+infinitesimal generator matrix1 C. Furthermore, we assume that W is a stardard Brownian motion
+in each measure Pk and that ? > 0 is constant. We also simplify the impact model, and assume
+all agents have the same impact term ? in each measure, so that, in the notation of section 2, we
+have ? = ? for all k ? K.
+k
+This model may be interpreted as a case in which agents all agree on the dynamics of the asset
+price S? and the latent process ? but disagree on the initial value of the latent process. The
+Pk
+specification allows us to compute the expression for the processes {Z } , which are used to
+t k?K
+compute each agent?s optimal strategy. With this model, we may compute the Radon-Nikodym
+derivative process Z Pk for any measure Pk.
+t
+Proposition 5.1. Fix Q = Pk for some k ? K. If the asset price dynamics follow the latent Markov
+Pk
+chain model of equation (50), then Z , defined in Theorem 3.5, may be expressed as
+t
+Z P
+t
+k = (cid:88) Mk
+j
+Pk(cid:0) ?
+0
+= ?
+j
+(cid:12) (cid:12)F
+t
+(cid:1) , (51)
+j?J
+(cid:16) (cid:46) (cid:17)
+where for each j ? J we define the diagonal matrix Mk = diag ?k(cid:48),j ?k,j .
+j 0 0
+k(cid:48)?K
+Proof. See Appendix A.6.
+From expression (51), it is clear that Z
+Pk
+is almost surely bounded, since
+Pk(cid:0)
+?
+0
+= ?
+j
+(cid:12)
+(cid:12)F
+t
+(cid:1)
+? [0,1]
+and ?k,i ? (0,1) for all k ? K, i ? J. We use this fact in the proof of the following proposition.
+0
+Proposition 5.2. Suppose that the asset price process is given by Equation (50), then the solution
+g defined in Theorem 3.5 satisfies g ? H2 and thus the results of Theorem 3.6 apply to the model
+1 1 T
+described in this section.
+Proof. See Appendix A.7.
+Although we show that there exist models for which the mean-field optimal control presented in
+Theorem 3.5 is well defined, computing these controls presents us with another challenge. In par-
+Q
+ticular, due to the complicated nature of the process E , the conditional expected value appearing
+in the expression (37), for obtaining g , is difficult to compute. In section 7, we address this issue
+1
+by presenting a computational method to approximate such expressions.
+1The generator matrix C ? RJ?J can be any matrix satisfying the conditions C ? 0 for all i (cid:54)= j ? J
+i,j
+(cid:80)
+and C = C . C defines the transition dynamics of the latent Markov chain ? through the relation,
+i,i j(cid:54)=i?J i,j t
+Pk (cid:16) ? =? (cid:12) (cid:12)? =? (cid:17) = (cid:0) ehC(cid:1) , where ehC represents the matrix exponential.
+t+h i(cid:12) t j i,j
+16
+6. A Simulation-Based Computational Method
+For most non-trivial models, obtaining a closed-form expression for the solution to the BSDE (37)
+for g proves to be very difficult. To overcome this difficulty, we present a simulation-based
+1,t
+computationalmethodtoapproximatesolutions. WeproposeaLeast-Square-Monte-Carlo(LSMC)
+based method, which closely resembles the methods used to approximate solutions of BSDEs, as
+in Bender and Steiner (2012) and Gobet et al. (2005). Unlike these two methods, however, we do
+not concern ourselves with the computation of the martingale portion of the BSDE (36), since it is
+not required to compute g .
+1
+To this end, define the M-point uniform partition of the interval [0,T], T := {t := m??, m =
+m
+0,1,...,M} where M is a positive integer and where ? := T/M is the discretization interval .
+We aim to approximate the process g over the partition T with a discrete-time stochastic process
+1
+g? = (cid:8) g? (cid:9) , where each g? ? RK.
+1 1,tm tm?T 1,tm
+To derive an expression for g? , we first study the expression for g ,
+1 1,t
+(cid:20)(cid:90) T (cid:12) (cid:21)
+g
+1,t
+= EQ (E Q
+t
+)?1E Q
+u
+A(cid:98)u du(cid:12)
+(cid:12)
+F
+t
+(52)
+t
+at the points t ? T. This expression may be written recursively over T as follows
+m
+g
+1,tm
+= EQ
+(cid:20)(cid:90) tm+1
+(E Q
+tm
+)?1E Q
+u
+A(cid:98)u du+(E Q
+tm
+)?1E Q
+tm+1
+g
+1,tm+1
+(cid:12)
+(cid:12)
+(cid:12)
+F
+tm
+(cid:21)
+. (53)
+tm
+Next, approximating the time-integral in the previous expression with its left end-point, we obtain
+the approximation
+(cid:104) (cid:12) (cid:105)
+g
+1,tm
+? EQ A(cid:98)tm ?+(E Q
+tm
+)?1E Q
+tm+1
+g
+1,tm+1
+(cid:12)
+(cid:12)
+F
+tm
+. (54)
+A further simplification follows by approximating the term (E Q )?1E Q for small values of
+tm tm+1
+?. Using the definition of E Q in Equation (38), we may factor E Q as E Q = E? Q Z Q , where E? Q
+t t t t
+is the solution the the matrix-valued SDE dE? Q = E? Q(cid:16) Z Q G (Z Q )?1 (cid:17) dt with initial condition
+t t t t t
+Q
+E? = I(K?K). For ? (cid:28) 1, we freeze the process in parenthesis at their t values, so that
+0 m
+dE? Q ? E? Q(cid:16) Z Q G (Z Q )?1 (cid:17) dt over each interval [t ,t ), resulting in
+t t tm tm tm m m+1
+(E? Q )?1E? Q ? exp (cid:110) Z Q G (Z Q )?1? (cid:111) = Z Q exp{G ?}(Z Q )?1 , (55)
+tm tm+1 tm tm tm tm tm tm
+where exp represents matrix exponential. By plugging in this last result into equation (54), we
+obtain an approximation g? for the process g at t as
+1 1 m
+(cid:104) (cid:12) (cid:105)
+g?
+1,tm
+= EQ A(cid:98)tm ?+exp{G
+tm
+?}(Z Q
+tm
+)?1Z Q
+tm+1
+g?
+1,tm+1
+(cid:12)
+(cid:12)
+F
+tm
+. (56)
+The final step in obtaining values of g? is to approximate the conditional expected value in the
+1
+rhs of equation (56). As is often done, we project the conditional expectation onto a finite basis of
+stochastic processes. In particular, let the (vector-valued) stochastic process Y = (Y ) , with
+t t?[0,T]
+Y ? RL where L is some positive integer, and we write
+t
+(cid:104) (cid:12) (cid:105)
+EQ A(cid:98)tm ?+exp{G
+tm
+?}(Z Q
+tm
+)?1Z Q
+tm+1
+g?
+1,tm+1
+(cid:12)
+(cid:12)
+F
+tm
+? (cid:10) Y
+tm
+,?
+tm
+(cid:11) (57)
+for some collection {? } , where each ? ? RL?K, and where the process Y can be chosen fairly
+t t?T t
+17
+arbitrarily. A common and sensible choice for Y is a finite basis expansion of the state processes
+of the problem (i.e. S?, Z Q , etc.) and combinations of them.
+t t
+The algorithm then estimates the coefficients ?(cid:98) in a sequential manner. This is done by first
+simulatingpathsofY forwardoverthetimepartitionT usingthemeasureQ, andthenproceeding
+t
+backwards in time from the boundary condition, solving a least-square regression problem at each
+time step t
+m
+? T to obtain each of the coefficients ?(cid:98). The details of this algorithm are illustrated
+in Algorithm 1 below. Algorithm 1 is an application of the LSMC methods that already exist for
+BSDEs and we point the reader to Bender and Steiner (2012) and Gobet et al. (2005) for more
+details on the convergence rates and error bounds.
+Q
+Data: Simulate M
+0
+paths of (Y
+t
+,Z
+t
+,A(cid:98)) over T using measure
+Q
+Set ?(cid:98) = 0(L?2)
+tM
+Set g? (Y) = 0(L?2)
+1,tM
+for m = M ?1,M ?2,...,1 do
+Set
+?(cid:98) = argmin (cid:88)
+M0
+(cid:16) (cid:10) Yn ,? (cid:11)
+tm
+?
+tm
+n=1
+? (cid:110) A(cid:98) n
+tm
+?+exp{G
+tm
+?}(Z Q
+tm
+,n)?1Z Q
+tm
+,n
++1
+g?
+1,tm+1
+(Yn
+tm+1
+) (cid:111)(cid:17)2
+(cid:68) (cid:69)
+Set g? (Y) = Yn ,?(cid:98)
+1,tm tm tm
+end
+Algorithm 1:TheLSMCalgorithmusedtoapproximatethevalue
+of the process g given in Equation (37).
+1
+Q
+As the process Z is defined as a diagonal matrix of Radon-Nikodym derivatives, it is possible
+to re-write conditional expected value over Q in equation (56) in an element-wise fashion as
+g
+(cid:98)1
+k
+,tm+1
+= A(cid:98) k
+tm
+?+ (cid:88) (exp{G
+tm
+?})
+k,k(cid:48)
+EPk(cid:48) (cid:104) g
+(cid:98)1
+k
+,
+(cid:48)
+tm+1
+(cid:12) (cid:12)
+(cid:12)
+F
+tm
+(cid:105) , ?k ? K, (58)
+k(cid:48)?K
+where( ? ) representselement(k,k(cid:48))ofthematrix. Theaboverepresentationallowsonetomod-
+k,k(cid:48)
+Q
+ify Algorithm 1 such that it eliminates the dependence on the process Z in the LSMC procedure,
+but at the cost of having to simulate the basis process Y across all measures {Pk} . We find that
+k?K
+Q
+in examples where simulating the process Z is straightforward, this is much less efficient than
+t
+Algorithm 1 due to the need of simulating and storing K copies of the process Y. In cases where
+Q
+Z is intractable, however, this modification may be a viable alternative for computing g? .
+1
+Equation (58) also provides additional insight into how the optimal policy is trading. As pointed
+outinSection3.4, theprocessg representsthe?statisticalarbitrage?portionoftheagent?soptimal
+1
+trading strategy. Equation (58) further reveals that, over one step, agent?s of type-k trade propor-
+tionally to the sum of their best estimate of the asset?s drift (A(cid:98) k ?) and a weighted average of the
+tm
+expected end of period ?alpha? from all sub-populations. Hence, agents trade based on expected
+exogenous price movements plus what they anticipate other traders? actions to have on price. The
+weights generated by the matrix exp{G ?} serve to risk adjust the agent?s own alpha trading
+tm
+and to adjust for the impact of other agents based on the scale of their market impacts.
+18
+7. Numerical Experiments
+Thissectionshowcasesnumericalexperimentsresultingfromaparticularmodelofdifferingbeliefs.
+We first assess the performance of the LSMC algorithm presented in Section 6 by comparing, in
+the case of equal beliefs, to the analytical results in Casgrain and Jaimungal (2018). The algorithm
+is then used to approximate and simulate a finite collection of agents trading at the mean-field
+Nash-equilibrium when the agents have differing beliefs.
+Fortheremainderofthesection, weassumetheassetpriceprocessfollowsalinearmean-reverting
+model described in Section 5 with K = 2 sub-populations. Define the un-impacted asset price
+process F = (F ) to be the solution to the SDE
+t t?[0,T]
+dF = ?(? ?F ) dt+?dW , (59)
+t t t t
+where?,? > 0,W = (W ) isaWienerprocessinbothmeasuresP1 andP2,and? = (? )
+t t?[0,T] t t?[0,T]
+isalatentMarkovchainwithgeneratormatrixC whichcantakeoneoftwovaluesintheset{? ,? }.
+1 2
+The asset price process including the price impact is then defined as having the dynamics
+(cid:16) (cid:17)
+dS?(N)
+= dF + ? p
+(N)
+?
+1,(N)
++? p
+(N)
+?
+2,(N)
+dt
+t t 1 1 t 2 2 t
+(N)
+with ? ,? > 0 and (p ) defined in Section 2. We assume sub-population 1 believes the initial
+1 2 k k?K
+value of ? has distribution ?1, while sub-population 2 believes the initial value has distribution
+0 0
+?2. The dynamics of the asset price process causes it to mean-revert towards the value of ? ,
+0 t
+which may change over the course of the trading period [0,T]. Furthermore, this model falls into
+the class of models described in Section 5, which guarantees that the mean-field optimal solution
+from Theorem 3.6 exists and is well defined.
+7.1. The LSMC Algorithm
+To assess the LSMC algorithm described in Section 6, we choose a special, non-trivial, case where
+g can be computed in closed form. The case we study is when P1 = P2 = P. This reduces the
+1
+market model to one where all agents agree on the dynamics of the asset price process. We may
+then assess the accuracy of the approximation by comparing the results produced by the LSMC
+algorithm to the closed-form solution of the optimal control in Casgrain and Jaimungal (2018).
+For this particular experiment, we use the model presented in the previous section, but where the
+prior on the initial states of the latent process is the same for all agents. The two sub-populations
+of agents may, however, differ in their parameter triplet (? ,? ,a ). For the experiments we use
+k k k
+the parameters in Table 1. The parameters chosen for this experiment match the parameters used
+in the simulations in Section 5 of Casgrain and Jaimungal (2018). Due to the large value of the
+parameter ? , agents in both sub-populations are incentivized to fully liquidate their inventory
+k
+positions before the end of the trading horizon. The risk-aversion parameter ? is 10 times larger
+k
+insub-population2thaninsub-population1. Thiscanbeinterpretedasamodelinwhichagentsin
+sub-population 2 are averse to holding any inventory and are intent on liquidating their inventories
+as quickly as possible, while agents in sub-population 1 do not feel such urgency and are more open
+to trading on alpha.
+k N ? ? a
+k k k k
+1 20 10 10?2 10?4
+2 10 10 10?6 10?4
+Table 1: Population and impact parameters for the two sub-populations of agents.
+19
+We set T = 1 to be the trading horizon for the model. The asset price process follows the Markov
+modulated Ornstein-Uhlenbeck dynamics in (59), with parameters provided in Table 2. Table 2
+also defines the parameters for the dynamics of the latent process ? . ? is defined so that the
+t t
+asset price process either mean reverts to ? = 4.95 or ? = 5.05, depending on the state of ?. In
+1 2
+this particular experiment, we set the distribution of ? so that there is an equal chance of starting
+0
+in each of the states. We also choose an asymmetric generator matrix so that the latent process is
+twice as likely to spend time in state 1 than state 2.
+? = (0.5), C =
+(cid:2)?1 1(cid:3)
+, ? = {4.95,5.05},
+0 0.5 2 ?2
+? = 5.4, ? = 0.185, and ? = 10?3
+k
+Table 2: The parameters used for the asset price dynamics and for the latent process.
+We run Algorithm 1 using 104 simulated paths over a partition of size 3600 over the interal [0,T]
+and compare the results from the LSMC algorithm applied to these simulated paths to the closed
+form solution for g in Casgrain and Jaimungal (2018). In this particular case, we set the basis
+1
+process, Y , to be a second-order monomial expansion of (S?,? ) with product terms included,
+t t t
+where we define ?i
+t
+= P(cid:0) ?
+t
+= ?
+i
+(cid:12) (cid:12)F
+t
+(cid:1) for i = 1,2. For details on how to compute such conditional
+probabilities, see Section Appendix B and (Casgrain and Jaimungal, 2016, Section 3).
+Figure 1: Error plots for the LSMC algorithm described in Section 6. In these plots, we compare the value of the
+LSMCestimate,g? ,withthetruevalueofg ,inaspecialcasewherewecancomputeg inclosedform. Theupper
+panelshowsthesta 1 ndarddeviationoftheerro 1 r,SD (cid:0) g?k ?gk (cid:1) computedover104simula 1 tions,foreachk=1,2over
+1,t 1,t
+the interval [0,T]. The lower panel, plots the quantity E(cid:2) |gk ?g? | (cid:3) (cid:14)E(cid:2) |gk | (cid:3) computed over 104 simulations,
+1,t 1,t 1,t
+and provides a measure of relative error.
+Figure 1 shows that the LSMC algorithm performs well and with a high level of accuracy with
+this particular model. In particular, from the lower panel, we see that the largest relative error is
+about 1.5%, meaning that the error is reliably no more than 1.5% of the absolute size of g . We
+1
+have also observed, as elsewhere in the LSMC literature such as in Letourneau and Stentoft (2016)
+and Wang and Caflisch (2009), that randomizing the initial value of the state process, (S ,? ), for
+0 0
+the forward simulation portion of the algorithm significantly improves the estimates. Furthermore,
+the errors reported in this figure appear to be consistent across a wide variety of model parameters.
+For the more general case in which there are different measures assigned to each population, we
+set Q = P1 and we enlarge the basis process Y to be a monomial expansion of the forward state
+t
+process (S?,{?k} ,{Z P1,k} ). Expansions with respect to different bases, such as Laguerre or
+t t k?K t k?K
+20
+Hermite polynomials, are also possible, however, in our experiments, we find the monomial basis
+expansion performs well enough.
+7.2. A Simulation of the Market
+In this section, we simulate the full market with agents of differing beliefs disagreement. The
+example continues to use the model in Section 7.1 with the parameters in Table 1 and 2, with the
+exceptionthatthedistributionson? nowdiffersacrosseachofthesub-populations. Inparticular,
+0
+weassumeagent?sinsub-population1believethatpriordistributionoverinitialstatesis?1 = (0.1),
+0 0.9
+while the sub-population 2 believe it is ?2 = (0.9). In other words, sub-population 1 believes that
+0 0.1
+the latent process will much more likely begin in the higher state, while sub-population 2 assumes
+the reverse. In the simulation, we also assume the starting inventory of agents in sub-population
+k has distribution Qj ? N(?? ,??), where we set ?? = 100, ?? = 0 and ? = 50. The rationale
+0 k 1 2
+is so that the risk-averse sub-population 1 begins the trading period long 100 shares on average,
+while agents in sub-population 2 begin the trading period with zero shares on average. Over the
+course of the simulation, we fix the path of the latent process to begin in the upper state and then
+jump down to the lower state at t = 0.5. To compute the trading strategy of each participating
+agent, we use the LSMC method from the preceding section to approximate the value of g and
+1
+then use this value in Theorem 3.6 to determine the optimal trading rate of the fictitious mean-
+field and then each individual agent. At each time step, we compute the basis process Y by
+t
+using a fifth-order polynomial expansion of the state process (S?,{?k} ,{Z P1,k} ), and use
+t t k?K t k?K
+the coefficients obtained by the LSMC algorithm to obtain an approximation for g . Computing
+1,t
+the values of ?k and Z P1,k requires the computation of a collection of posterior probabilities at
+t t
+each time step. To do this, we make use of the filtering and smoothing equations which are detailed
+in Appendix Appendix B.
+Figure 2: State processes from a single simulated scenario of the market. Left panel: inventory path process from
+all agents (sub-populations separated by color), the sub-population mean-field inventory process q?k, and the sub-
+population empirical mean inventory q?k,(N). Right panel: (top) the unimpacted F and impacted S asset price
+processes, and the latent Markov chain ?; (middle) sub-population filters ?
+t
+k,j = Pk(cid:0) ?
+t
+=?
+j
+(cid:12) (cid:12)F
+t
+(cid:1) for the latent
+process state; (bottom) the Radon-Nikodym process Z t P1,2 = d d P P 1 2(cid:12) (cid:12) Ft .
+Figure2showsonesamplepathofthesimulationofallagents. Thefiguredemonstratesanumber
+of path-wise properties of the trading algorithm and of the beliefs of each of the sub-populations
+of agents. Firstly, the left panel shows that the agents inventory paths differ significantly between
+21
+the sub-populations. As mentioned in Section 7.1, and resulting from the population parameters
+in Table 1, sub-population 1 is far more risk-averse than sub-population 2. This is reflected in the
+path-wise variance of their inventory.
+Agents in sub-population 1 begin long the asset on average. As these agents are risk-averse,
+their main concern is to unwind their position quickly. They are, however, conscious of their own
+expectations of the future path of the asset price as well as the expectations of sub-population 2,
+which they use to adjust the rate at which their inventory is liquidated. This last effect can be seen
+through the variations of the inventory paths of sub-population 2 in Figure 2.
+Agents in sub-population 2 are instead concerned with profiting from statistical arbitrage. They
+begin the trading period by incorrectly assigning a 90% probability that the latent process is in
+the upper state. Because of this, they expect the asset price to mean-revert downwards slightly,
+so they begin by taking a slight short position in the asset over the time period t ? [0,0.15]. By
+time t = 0.15, the asset price has approximately reached the lower mean reverting level. The agent
+expects that the asset price will now be reverting upwards in the long run, since it expects the state
+of the latent process to switch, which would cause the price to begin reverting upwards. Because
+of this, the agent begins reverting their short position into a long position in the asset over the
+course of the time period t ? [0.15,0.4]. The asset price trajectory indeed reverts upwards, and
+these agents gradually update their posterior state distributions. By time t = 0.4, agents from
+group 2 are now confident that the latent process is in the upper state. Moreover, using the same
+train of logic as before, it expects the price to mean revert downwards in the long run, due to an
+expected switch in the latent process. Thus it gradually shifts to a short position and repeats the
+same process. The magnitude of the long and short positions for sub-population 2 decrease as the
+end of the trading period approaches. This is due to the fact that the agent is highly insentivized
+to completely liquidate their inventory before time t = 1, and therefore reduces their absolute
+exposure so that it is easier to completely liquidate their inventory.
+From the ceter-right part of Figure 2, we also see that the posterior distribution over latent states
+for each group converge to one another as time progresses. This is since, although their priors
+are different, the agents are able collect information so that the effect of the priors on the final
+posterior computation is negligible by a certain time. Furthermore, as was pointed out in the
+discussion following equation (58), the strategies of agents from different sub-populations feed into
+one another. This causes agents from different sub-population to move synchronously with respect
+to one another, as seen in the left of Figure 2, where the upwards and downward variations in
+agent?s strategies happen simultaneously.
+The actions of agents from both sub-populations demonstrate that the optimal control incorpo-
+rates the beliefs of all agents and weighs them against their own. The filter paths in the middle
+right panel of Figure 2 show how both agents eventually learn the true value of the latent state
+with high confidence. And this occurs by observing the paths of the price process only, even if their
+beliefs on its initial state are incorrect. The Radon-Nikodym derivative path in the bottom middle
+panel of Figure 2 provides a sense of how far apart are the measures for sub-populations 1 and 2.
+This process varies significantly over the course of the trading period since agents are constantly
+updating their estimate of the latent price process by observing order-flow and the price paths.
+The variation in this process also demonstrates there is a non-trivial interdependence between the
+actions of each agent and the beliefs of all other agents.
+7.3. The Effect of Disagreement on Markets
+UsingthesamelatentMarkovmodelasinSection7.2,westudythepredictedbehaviourofmarket
+prices and of market participant as we vary the degree of disagreement across sub-populations. We
+investigate the effect of disagreement on both the volatility of market prices and the total trading
+turnover of market participants.
+22
+We assume K = 2 sub-populations of equal size, each with N = 30 agents. Each of sub-
+k
+population has identical preferences, but differ in their beliefs of the market and set the agents?
+preference parameters to ? = a = 10?4, ? = 5?10?4 for k = 1,2, and ? = a (so that agents
+k k k k k
+are not necessarily forced to arrive at time T with zero inventory). The initial inventory positions
+of agents are drawn from Qj ? N(0,??) for all j ? N, with ?? = 50.
+0
+The two-state latent Markov process ? has generator matrix C = 0, and hence ? = ? for all
+t t 0
+t ? [0,T], however, ? is random and inaccesible to agents. Table 3 lists the assumed parameters
+0
+of the mean-reverting asset price pocess, as well as the latent process.
+S = 5, ? = {4.95,5.05}, ? = 5.4, ? = 0.14, and ? = ? = 10?1.
+0 1 2
+Table 3: The parameters used for the asset price dynamics to generate Figure 3.
+Tointroducedisagreementintothissetup,weassumethatsub-populationshavedifferentpriorbe-
+(cid:16) (cid:17) (cid:16) (cid:17)
+liefsonthedistributionof? . Inparticular,weassume?1 = 0.5+??0 and?2 = 0.5???0 ,where
+0 0 0.5???0 0 0.5+??0
+?? ? [0,0.5)quantifiesthelevelofdisagreementacrossthetwosub-populations. Insimulations,we
+0
+assumethetrueprobabilitydistributionofthelatentprocessisP(? = 4.95) = P(? = 5.05) = 0.5.
+0 0
+Figure3: Estimatedstatisticsofthesimulatedmarketasthedegreeofdisagreement?? varies. leftpanel: standard
+0
+deviation of the asset price. center panel: absolute deviation of asset price from un-impacted price. right panel:
+average absolute trading rate.
+Figure 3 shows various statistics (standard deviation of price, average absolute deviation from
+the un-impacted price, and average absolute trading rate) of trading activity within the market
+resulting from 104 simulations. All three panels show a unilateral increase in all of the plotted
+statistics as the level of disagreement increases. In particular, the right panel shows that trading
+volume increases, driving up the standard deviation of the asset price process (as see in the left
+panel), and driving up the net impact of trading as shown in the center panel.
+Extrapolating from the results of these experiments, we can conclude that an increase in disagree-
+ment amongst a population of agents appears to increase market volume and increase asset price
+volatility. These observations are consistent with those seen in Bayraktar and Munk (2017), who
+also observe an increase in market activity as disagreement increases in markets.
+8. Conclusion
+This paper introduced a stochastic game for a market in which sub-populations of agents have
+different risk-preferences and beliefs on the model for the asset price process. By taking the infinite
+population limit of the model, we obtained a more tractable mean-field game (MFG) model for
+the market. By using tools from convex analysis we provide an FBSDE characterization of the
+23
+optimal control of each agent and thus the Nash-equlibirum of the MFG. This FBSDE is high
+dimensional, and non-standard as the martingale components for each dimension are martingales
+across different probability measures. Through some change-of-measure techniques we manage to
+obtain a solution to this FBSDE system and for the collection of mean-field optimal controls. We
+also demonstrated that the MFG optimal control satisfies the (cid:15)-Nash property, which implies that
+the limiting Nash-Equilibrium can be arbitrarily close to the Nash-equilibrium in the finite player
+game as long as the population size is large enough. Lastly, we provide a LSMC approximation
+to the MFG optimal control, and use it to study example simulations of markets near their Nash-
+equilibrium. In a simulation setting, increasing disagreement among market participants appears
+to increase price volatility, price deviation from the un-impacted market price, and trading volume.
+24
+Appendix A. Proofs
+Appendix A.1. Proof of Lemma 3.2
+Proof. To show that the claim holds, we need to show that for any ??(0,1),
+? ? ?
+H (??+(1??)?)??H (?)?(1??)H (?)>0 (A.1)
+j j j
+for all ?,??Aj where ? =? at most on P?? null sets. By noting that
+t t
+qj,??+(1??)? =?qj,?+(1??)qj,? , (A.2)
+t t t
+?
+we may compute the difference (A.1) using the representation (11) of H to obtain,
+j
+(cid:34)
+LHS of (A.1)=EPk (cid:90) 0 T (cid:110) ? (cid:16) q ? t j, t ? (cid:17)(cid:124) ? k (cid:16) q ? t j, t ? (cid:17) +(1??) (cid:16) q ? t j, t ? (cid:17)(cid:124) ? k (cid:16) q ? t j, t ? (cid:17)
+(cid:35)
+? (cid:16) ? (cid:16) q ? t j, t ? (cid:17) +(1??) (cid:16) q ? t j, t ? (cid:17)(cid:17)(cid:124) ? k (cid:16) ? (cid:16) q ? t j, t ? (cid:17) +(1??) (cid:16) q ? t j, t ? (cid:17)(cid:17)(cid:111) dt
+(cid:34) (cid:35)
+(completing the square)=EPk (cid:90) 0 T (cid:110) ?(1??) (cid:16)(cid:16) q ? t j, t ? (cid:17) ? (cid:16) q ? t j, t ? (cid:17)(cid:17)(cid:124) ? k (cid:16)(cid:16) q ? t j, t ? (cid:17) ? (cid:16) q ? t j, t ? (cid:17)(cid:17)(cid:111) dt ,
+(cid:16) (cid:17)
+where we define the matrix ? = ak ?k .
+k ?k ?k
+By defining the terms ? =? ?? , q? =qj,??qj,?, we can expand the above expression to obtain
+t t t t t t
+LHS of (A.1)=?(1??)EPk (cid:20)(cid:90) T (cid:26) a ?2+? (cid:16) q? (cid:17)2 +2? ? q? (cid:27) dt (cid:21) . (A.3)
+k t k t k t t
+0
+As??(0,1), weonlyneedtodemonstratethattheexpectedvalueisgreaterthanzero. As? ?0, themiddleterm
+k
+in (A.3) is ?0. Next, let us focus on the right-most term in (A.3). Because q? =0, we may write q? = (cid:82)t? du.
+0 t 0 u
+Using integration by integrating by parts then yields
+EPk (cid:90) T 2? q?dt=EPk (cid:20)(cid:16) q? (cid:17)2 (cid:21) ?0. (A.4)
+t t T
+0
+As ? ? 0, this inequality implies the right-most term in (A.3) is non-negative. Lastly, notice that if (P??)(? (cid:54)=
+k t
+? )>0, then (Pk??)(? (cid:54)=? )>0 by absolute continuity of the measures, and therefore
+t t t
+(cid:20)(cid:90) T (cid:21)
+EPk ?2 dt >0. (A.5)
+t
+0
+Asa >0,thisresulttogetherwiththeinequalityfromtheothertwoterms,showsthat(A.1)isstrictlygreaterthan
+k
+zero.
+Appendix A.2. Proof of Lemma 3.3
+Proof. Using the definition of the Ga?teaux derivative,
+? ?
+(cid:68) (cid:69) H (?+(cid:15)?)?H (?)
+DH ? (?),? = lim j j (A.6)
+j (cid:15)(cid:38)0 (cid:15)
+we aim to show this limit exists and is equal to the result provided in the lemma. Using the representation for the
+objective H ? in (11), canceling out the t=0 terms, and using the linearity of the process qj,? ?qj,? in the variable
+j t 0
+?, we have
+H ? j (?+(cid:15)?)?H ? j (?)= (cid:15)EPk (cid:20)(cid:90) 0 T (cid:110) (q t j,??q 0 j,?)(Ak t +? (cid:124) k ? t )?2 (cid:16) q ? t j, t ? (cid:17)(cid:124) ? k (cid:16) qt j,? ? ? t q 0 j,? (cid:17)(cid:111) dt (cid:21) (A.7)
+?(cid:15)2EPk (cid:20)(cid:90)
+0
+T (cid:16) qt j,? ? ? t q
+0
+j,? (cid:17)(cid:124) ? k (cid:16) qt j,? ? ? t q
+0
+j,? (cid:17) dt (cid:21) ,
+25
+(cid:18) (cid:19)
+a ?
+where ? = k k . Dividing by (cid:15) and taking the limit yields
+k ? ?
+k k
+(cid:68) DH ? j (?),? (cid:69) =EPk (cid:20)(cid:90) 0 T (cid:110) (q t j,??q 0 j,?)(Ak t +? (cid:124) k ? t )?2 (cid:16) q ? t j, t ? (cid:17)(cid:124) ? k (cid:16) qt j,? ? ? t q 0 j,? (cid:17)(cid:111) dt (cid:21) . (A.8)
+Expanding the right part of the integrand in (A.8) and re-grouping terms,
+(cid:68) DH ? (?),? (cid:69) =EPk (cid:20)(cid:90) T (qj,??qj,?) (cid:16) Ak+? (cid:124) ? ?2(? qj,?+? ? ) (cid:17) dt
+j t 0 t k t k t k t
+0 (A.9)
+(cid:90) T (cid:16) (cid:17) (cid:21)
+?2 ? a ? +? qj,? dt .
+t k t k t
+0
+As?,??Aj and?,A(cid:98)?H2
+T
+,thesufficientconditionsforFubini?stheoremaremet. ApplyingFubini?stheorem,the
+tower property and the fact that ? is Fj-measurable,
+t t
+(cid:68) DH ? (?),? (cid:69) = (cid:90) T EPk (cid:20) ? (cid:18) ?2a ? ?2? qj,?+ (cid:90) T (cid:110) Ak +? (cid:124) ? ?2? qj,? (cid:111) du (cid:19)(cid:21) dt
+j t k t k T u k u k u
+0 t
+(cid:34) (cid:32) (cid:34) (cid:12) (cid:35)(cid:33)(cid:35)
+= (cid:90) T EPk ? ?2a ? ?2? qj,?+EPk (cid:90) T (cid:110) Ak +? (cid:124) ? ?2? qj,? (cid:111) du (cid:12) (cid:12)Fj dt
+t k t k T u k u k u (cid:12) t
+0 t (cid:12)
+= (cid:90) T EPk (cid:20) ? (cid:18) ?2a ? ?2? qj,?+ (cid:90) T EPk(cid:104) Ak +? (cid:124) ? ?2? qj,? |Fj (cid:105) du (cid:19)(cid:21) dt
+t k t k T u k u k u t
+0 t
+= (cid:90) T EPk (cid:20) ? (cid:18) ?2a ? ?2? qj,?+ (cid:90) T EPk(cid:104) EPk(cid:104) Ak +? (cid:124) ? |Fj (cid:105) ?2? qj,? |Fj (cid:105) du (cid:19)(cid:21) dt
+t k t k T u k u u k u t
+0 t
+= (cid:90) T EPk (cid:20) ? (cid:18) ?2a ? ?2? qj,?+ (cid:90) T EPk(cid:104) Ak +? (cid:124) ? ?2? qj,? |Fj (cid:105) du (cid:19)(cid:21) dt
+t k t k T u k u k u t
+0 t
+= (cid:90) T EPk (cid:20) ? (cid:18) ?2a ? ?2? qj,?+ (cid:90) T (cid:110) EPk(cid:104) Ak +? (cid:124) ? |Fj (cid:105) ?2? qj,?du (cid:111)(cid:19)(cid:21) dt
+t k t k T u k u u k u
+0 t
+which gives the desired result.
+Appendix A.3. Proof of Theorem 3.4
+Proof. Byusinglemmas3.2and3.3wemayapplytheresultsof(EkelandandTemam,1999,Section5)whichstate
+that, for each j ?J
+(cid:104)DH ? (?j,?),?(cid:105)=0, ???Aj ? ?j,? =argmaxH ? (?). (A.10)
+j j
+??Aj
+Further,thestrictconcavityofH impliesthat?j,?isuniqueuptoP??nullsets. Thereforeweneedonlydemonstrate
+that (cid:104)DH ? (?j,?),?(cid:105)=0, ???Aj, if and only ?j,? is the solution to the FBSDE (21).
+j
+Sufficiency: Supposethat?j,? isthesolutiontotheFBSDE(21)andthat?j,? ?H2. Wenowshowthat?j,? ?Aj
+T
+and that (cid:104)DH ? (?j,?),?(cid:105)=0, ???Aj.
+j
+First, the solution to the FBSDE may be represented implicitly as
+2a k ? t j,? =EPk (cid:20) ?2? k q T j,?j,? + (cid:90) T (cid:110) EPk(cid:104) Ak u +? (cid:124) k ? u |F u j (cid:105) ?2? k q u j,?j,?(cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t j (cid:21) , (A.11)
+t
+which demonstrates that ?j,? is Fj-adapted. Therefore, since ?j,? ? H2 and ?j,? is Fj-adapted, we have that
+T
+?j,? ?Aj. Second,byinserting(A.11)intotheexpressionfortheGa?teauxderivative(18)fromLemma3.3andusing
+the tower property, we find that it vanishes almost surely.
+Necessity: Suppose that (cid:104)DH ? (?j,?),?(cid:105)=0, ???Aj, then
+j
+EPk (cid:20) ?2a k ? t j,??2? k q T j,?j,? + (cid:90) T (cid:110) EPk(cid:104) Ak u +? (cid:124) k ? u |F u j (cid:105) ?2? k q u j,?j,?(cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t j (cid:21) =0, P??a.e. (A.12)
+t
+To see this, suppose that (cid:104)DH ? (?j,?),?(cid:105)=0 for all ??Aj, but (A.12) does not hold. Then, choose ?=(? )
+j (cid:101) (cid:101)t t?[0,T]
+s.t.,
+? (cid:101)t =EPk (cid:20) ?2a k ? t j,??2? k q T j,?j,? + (cid:90) T (cid:110) EPk(cid:104) Ak u +? (cid:124) k ? u |F u j (cid:105) ?2? k q u j,?j,?(cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t j (cid:21) . (A.13)
+t
+26
+Such ? is Fj-adapted by its very definition. Second, as ?k, ?j,?, Ak ? H2, Jensen?s and the triangle inequality
+(cid:101) T
+applied to (A.13) implies the bound
+EPk (cid:20)(cid:90) T (? )2dt (cid:21) ?C (cid:18) EPk (cid:20)(cid:90) T (?j,?)2dt (cid:21) +EPk (cid:20)(cid:90) T (cid:16) (Ak)2+?2(? )2 (cid:17) dt (cid:21)(cid:19) <?,
+(cid:101)t k t t t
+0 0 0
+where the constant C = 4 (cid:0) 1+a2+T?2+T2?2(cid:1) . Hence, ? ? H2 and therefore ? ? Aj. Inserting this choice of
+k k k k (cid:101) T (cid:101)
+? into the expression for the Ga?teaux derivative (18), we see that (cid:104)DH ? (?j,?),?(cid:105) > 0, and hence contradicts the
+(cid:101) j (cid:101)
+assumption that (cid:104)DH ? (?j,?),?(cid:105)=0, ???Aj.
+j
+Thus, using (A.12) and noting that ?j,? is Fj-adapted, using the tower property, we may write
+t
+2a k ? t j,? =EPk (cid:20) ?2? k q T j,?j,? + (cid:90) T (cid:110) EPk(cid:104) Ak u +? (cid:124) k ? u (cid:12) (cid:12) (cid:12) F u j (cid:105) ?2? k q u j,?j,?(cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t j (cid:21) , (A.14)
+t
+and
+2a k M j t =EPk (cid:20) ?2? k q T j,?j,? + (cid:90) T (cid:110) EPk(cid:104) Ak u +? (cid:124) k ? u (cid:12) (cid:12) (cid:12) F u j (cid:105) ?2? k q u j,?j,?(cid:111) du (cid:12) (cid:12) (cid:12) (cid:12) F t j (cid:21) , (A.15)
+0
+which solves the FBSDE in the statement of the proposition.
+Appendix A.4. Proof of Theorem 3.5
+We separate this proof in 3 parts, corresponding to each of the claims of the proposition.
+Part (I):
+To obtain the solution to g , we first compute the SDE for EQg , using the SDE for g in Equation (31) and the
+1 1 1
+SDE of EQ in Equation (38). After expanding the SDE for EQg , and grouping terms, we find
+1
+(cid:16) (cid:17) (cid:110) (cid:104) (cid:105) (cid:111)
+?d E Q
+t
+g
+1,t
+=E Q
+t
+A(cid:98)t dt?E Q
+t
+dM
+t
+?(Z Q
+t
+)?1d Z Q ,M +(Z Q
+t
+)?1dZ Q
+t
+E Q
+t
+g
+1,t
+} . (A.16)
+t
+AsZQisaRadon-Nikodymderivativeprocess,itmustbeaQ-martingale,andbyextension,thetermEQ(ZQ)?1dZQEQg
+t t t t 1,t
+istheincrementofaQ-martingale. Next,bytheGirsanov-MeyertheoremProtter(2005)[ChapterIII,Thm. 35],the
+remainderofthetermsinthecurlybracketsofEquation(A.16)sumtotheincrementofaQ-martingale. Becauseof
+this, we may re-write the BSDE for EQg as
+t 1,t
+(cid:16) (cid:17)
+?d E Q
+t
+g
+1,t
+=E Q
+t
+A(cid:98)t dt?dM?
+t
+, (A.17)
+for some martingale term M?. Using this last result, we may write out the implicit form of the solution as
+(cid:20)(cid:90) T (cid:12) (cid:21)
+E Q t g 1,t =EQ E Q u A(cid:98)u du (cid:12) (cid:12) (cid:12) F t j . (A.18)
+t
+Lastly, multiplying the result on both sides by (EQ)?1, we obtain the stated solution.
+t
+Part (II):
+TheODE(30)isamatrix-valuednon-symmetricRiccati-typeODE.WeprovetheclaimsconcerningtheODE(30)
+byapplyingtheoremsandtoolsfornon-symmetricRiccatiODEsinFreilingetal.(2000)andFreiling(2002). Firstly,
+define g? =g . We show that all of the claims hold for g? , and hence also for g .
+2,t 2,T?t 2,t 2,t
+From ODE (30)
+(cid:26) ? g? = (cid:0) ?+g? (cid:1) (2a)?1g? ?2?
+t 2,t 2,t 2,t . (A.19)
+g? =?2?
+2,0
+Next we aim to use Theorem 2.3 of Freiling et al. (2000) on g? to prove existence and boundedness of a solution.
+2,t
+Using the notation in Freiling et al. (2000), define
+B =0, B =?J, B =?2?,B =?J , (A.20)
+11 12 21 22
+andW =?2?,whereJ =(2a)?1. TomeettherequirementsofTheorem2.3inFreilingetal.(2000),wemustfind
+0
+C,D?RK?K, C =C(cid:124) so that L+L(cid:124) ?0 and C+DW +W(cid:124)D(cid:124) >0, where
+0 0
+(cid:18) (cid:19)
+?2D? ?CJ+D?J
+L= 0 ?J(cid:124)D . (A.21)
+Let D = I(K?K) and C = 5?. With these choices of C,D, and using the fact that ? is a diagonal matrix with
+27
+positive entries, we find that
+(cid:124) (cid:124)
+C+DW +W D =?>0, (A.22)
+0 0
+which meets one of the necessary conditions. The choices of C and D also imply that the matrix L takes the form
+(cid:18) (cid:19)
+?2? ?(5?+?)J
+L= . (A.23)
+0 ?J
+Next, as det(L)=det(?2?)?det(?J), the set of eigenvalues of L is the union of the set of eigenvalues of ?2? and
+those of ?J. Because ?2??0 and ?J <0, all eigenvalues of L are guaranteed to be non-positive, and at least one
+of them is guaranteed to be non-zero, implying that L < 0. Hence, L+L(cid:124) < 0 which meets the second condition
+of Theorem 2.3 of Freiling et al. (2000), and guarantees the existence of a solution to the ODE (A.19) and hence of
+(30).
+As the solution to g exists and is continuous on the interval [0,T], it follows that it is also bounded on this
+2,t
+interval. Sincethesolutionisguaranteedtoexistandtobebounded,wemayapply(Freiling,2002,Thm3.1),which
+guarantees that the solution is unique and takes the form (42), as desired.
+Part (III):
+The reader may verify that the presented solution for the Ricatti ODE (25) is valid. Moreover, it is also easy to
+verify that the solution is bounded and continuous in the interval [0,T]. All that remains is to show that hk ? 0
+2,t
+for all t?[0,T]. If we notice that since t<T and ? ?0 that sinh(?? (T ?t))?0 and cosh(?? (T ?t))?1. As
+k k k
+? ,? ?0 we then get that
+k k
+? cosh(?? (T ?t) )?? sinh(?? (T ?t) )
+k k k k ?0, (A.24)
+? cosh(?? (T ?t) )?? sinh(?? (T ?t) )
+k k k k
+and the desired result follows.
+Appendix A.5. Proof of Theorem 3.6
+To demonstrate the claim of the theorem, we need to show that the optimality conditions of Theorem (3.4) are
+fulfilled. As demonstrated in Section 3.3, if there exists solutions to the Ricatti-type ODEs (25) for {hk } , a
+2,t k?K
+matrix-valuedRicatti-typeODE30forg aswellasthevector-valuedBSDE(31)forg , thenthesolutiontothe
+2,t 1,t
+optimalityFBSDE(20)followstheexactformpresentedinthestatementofthistheorem. InTheorem3.5,weshowed
+that there exist solutions to these FBSDEs, and hence the solution to the optimality FBSDE of Theorem (3.4) is
+solved.
+All that remains to be shown is that the solution to the optimality FBSDE also belongs to an individual agent?s
+set of admissible strategies, Aj and that the consistency conditions are met.
+First, we show that ?j,? ?Aj. To do this, we must demonstrate that ?j,? is Fj-predictable and contained in H2.
+T
+BythedefinitionofZQ inequation(39),itisanF-adaptedprocess,andbyextensionEQ mustalsobeF-predictable.
+t
+Therefore, by the definition of the conditional expected value, the solution to g presented in Theorem 3.5 must
+1,t
+be F-predictable, and hence the mean-field processes {?k} must all be F-predictable as well. Lastly, since
+k?K
+?j,? = ?k + hk 2,t(qj,?j,? ?q?k,?k ) and since q?k,?k is F-predictable, and since hk is deterministic, we have that ?j,?
+t t 2ak t t t 2,t t
+must be Fj-adapted.
+Next,wemustshowthat?j,? ?H2. Notingthatdq??? =??dt=(g +g q??? )dtandthatq??? =(m? ) =m?,
+T t t 1,t 2,t t 0 k k?K
+we can solve for q? directly as
+t
+(cid:18)(cid:90) t (cid:19) (cid:90) t (cid:18)(cid:90) s (cid:19)
+q???
+=E g ds m? + E g ds g ds, (A.25)
+t 2,s 2,s 1,s
+0 0 0
+where E
+(cid:16)(cid:82)tg
+ds
+(cid:17)
+is the solution to the time-ordered matrix exponential of g . Thus by Yonge?s inequality and
+0 2,s 2,s
+the boundedness of g ,
+2,t
+(cid:90) T (cid:18) (cid:90) T (cid:18)(cid:90) t (cid:19) (cid:90) T (cid:18)(cid:90) s (cid:19) (cid:19)
+EPk (cid:107)q??? (cid:107)2du?2 (cid:107)m?(cid:107)2 (cid:13) (cid:13)E g ds (cid:13) (cid:13) 2ds+T (cid:13) (cid:13)E g ds (cid:13) (cid:13) (cid:13) (cid:13)g (cid:13) (cid:13) ds (A.26)
+u 2,s 2 2,s 2 1,s
+0 0 0 0 0
+(cid:90) T
+(cid:13) (cid:13)
+?C 0 +C 1 (cid:13)g 1,s (cid:13) ds<?, (A.27)
+0
+for some C ,C >0, where (cid:107)?(cid:107) represents the (cid:96)2 operator norm, . Hence, q??? ?H2.
+0 1 2 T
+28
+Next, using this last fact, if we compute the expected integrated squared norm of ? over [0,T], we find that
+EPk (cid:90) T (cid:107)??(cid:107)2du=EPk (cid:90) T (cid:13) (cid:13)g +g q?? (cid:13) (cid:13) 2 du (A.28)
+u (cid:13) 1,t 2,t u(cid:13)
+0 0
+(cid:18) (cid:90) T (cid:90) T (cid:19)
+?2 EPk (cid:13) (cid:13)g 1,t (cid:13) (cid:13) 2 du+EPk (cid:107)g 2,t (cid:107)2 2 (cid:107)q?? u (cid:107)2du (A.29)
+0 0
+(cid:90) T
+?C +C EPk (cid:107)q??(cid:107)2du<?, (A.30)
+2 3 u
+0
+for some constants C ,C > 0 and where in the third line of the inequality we use the fact that the function g
+2 3 2,t
+is bounded over the interval [0,T] and the fact that g ? H2 (as stated in the conditions of the theorem). Hence,
+1 T
+? ?H2.
+T
+Next, notice that
+(cid:90) T (cid:18) (cid:90) T (cid:90) T (cid:19)
+EPk |?j,?|2du?2 EPk |?k,?|2du+EPk |?j,???k,?|2du . (A.31)
+u u u u
+0 0 0
+As?k,? ?H2,theabovedemonstratesthatitissufficienttoshowthat?j,???k,? ?H2 toguaranteethat?j,? ?H2.
+T u u T T
+Similarly to q?, if we notice that d(qj,?j,? ?q?k,?k,? )=(?j,???k,?)dt= hk 2,t(qj,?j,? ?q?k,?k,? )dt and that (qj,?j,? ?
+t t t t t 2ak t t 0
+q?k,?k,? )=Qj ?m? , we can solve exactly for this difference as
+0 0 k
+q t j,?j,? ?q? t k,?k,? = (cid:16) Qj 0 ?m? k (cid:17) e (cid:82) 0 th 2 k 2 a , k t . (A.32)
+As EPk (Qj)2 <? and hk ?0 it is easy to see that (cid:16) qj,?j,? ?q?k,?k,?(cid:17) ?H2.
+0 2,t t t T
+Using the solution to ?j,? and using the result above,
+EPk (cid:90) T |?j,???k,?|2du? sup t?[0,T] (hk 2,t )2 EPk (cid:90) T (cid:12) (cid:12)qj,?j,? ?q?k,?k,? (cid:12) (cid:12) 2 du<?, (A.33)
+u u 4a (cid:12) t t (cid:12)
+t k t
+where we use hk < 0 in line 3. Hence, ?j,???k,? ? H2 and ?j,? ? H2. Thus we have demonstrated that ?j,? is
+2,t u u T T
+Fj-predictable, and that ?j,? ?H2. Therefore ?j,? ?H2.
+T T
+Lastly, we demonstrate that the consistency conditions are met. In other words, we must show that
+?k,? = lim 1 (cid:88) ?j,? (A.34)
+t N??N(N) t
+k j?K(N)
+k
+for all t?[0,T] and for all k?K. Using the solution to
+qj,?j,? ?q?k,?k,?
+, we find that
+t t
+N l ? im ?N 1 (N) (cid:88) (cid:16) ? t j,???k t ,? (cid:17) =e (cid:82) 0 th 2 k 2 a , k t N l ? im ?N 1 (N) (cid:88) (cid:16) Qj 0 ?m? k (cid:17) . (A.35)
+k j?K(N) k j?K(N)
+k k
+Now since the Qj have bounded variance, the limit on the right vanishes as N ? ? by the law of large numbers.
+0
+Hence, the consistency conditions are met.
+The last statement follows from Theorem 3.4.
+Appendix A.6. Proof of Proposition 5.1
+Proof. Let us first note that we may represent each element in
+ZPk
+as a Doob-martingale since
+t
+dPk(cid:48)(cid:12)
+(cid:12) =EPk
+(cid:34) dPk(cid:48) (cid:12)
+(cid:12)
+(cid:12) (cid:12)
+(cid:12)F
+(cid:35)
+. (A.36)
+dPk (cid:12)
+Ft
+dPk (cid:12)
+GT
+(cid:12)
+(cid:12)
+t
+Recall the global filtration G = (G ) introduced in Section 2.2, with the property that G ? (cid:87) Fj for all
+t t?[0,T] t j?N t
+t?[0,T]. By this definition, we have that
+Z Pk =diag
+(cid:32)
+EPk
+(cid:34) dPk(cid:48)(cid:12)
+(cid:12)
+(cid:12) (cid:12)
+(cid:12)F
+(cid:35)(cid:33)
+. (A.37)
+t dPk (cid:12)
+GT
+(cid:12)
+(cid:12)
+t
+k(cid:48)?K
+29
+Eachterm
+dPk(cid:48)(cid:12)
+(cid:12) isinfactquiteeasytocompute. LetusrememberthatonlydifferencebetweenmeasuresdPk and
+dPk (cid:12)
+GT
+dPk(cid:48) isthelawoftheinitialvalueofthelatentprocess,? . Foreachk?K,wehavethatPk(? =? )=?k,j. Thus,
+0 0 j 0
+we may write the expression for each Radon-Nikodym derivative conditional on G as
+T
+dPk(cid:48)(cid:12) (cid:88)?k(cid:48),i
+(cid:12) = 0 1 . (A.38)
+dPk (cid:12) GT
+i?J
+?
+0
+k,i {?0=?i}
+As each ? 0
+k(cid:48),i
+is constant, taking the conditional expected value with respect to Pk yields
+?k,i
+0
+dPk(cid:48)(cid:12)
+(cid:12) =
+(cid:88)?
+0
+k(cid:48),i
+Pk
+(cid:16)
+? =?
+(cid:12)
+(cid:12)F
+(cid:17)
+. (A.39)
+dPk (cid:12) Ft
+i?J
+?
+0
+k,i 0 i(cid:12) t
+Assemblingthe
+dPk(cid:48)
+termsaboveintoadiagonalmatrix,
+wefindthattheexpressionforZPk
+followstheforminthe
+dPk t
+statement of the proposition.
+Appendix A.7. Proof of Proposition 5.2
+Proof. We will need to show here that the expression for g presented in Theorem 3.5 satisfies g ? H2. In other
+1,t T
+words, we need to show that EPk
+(cid:104)(cid:82)T(cid:107)g
+(cid:107)2dt
+(cid:105)
+<? for all k?K.
+0 1,t
+ThefirststepwillbetoshowthattheoperatornormofEPk
+isalmostsurelyboundedabovewhenusingthelatent
+t
+Markov chain model. For the remainder of this proof, we suppress the superscript Pk for ease of notation. Simply
+applying It?o?s lemma, we find that E =E? ZPk , where E? is the solution to the SDE
+t t t t
+dE? =E? Z Pk G (Z Pk )?1dt (A.40)
+t t t t t
+with the initial condition E? = IK?K. Writing out the implicit solution of the differential equation and taking the
+0
+operator norm we find that
+(cid:90) t
+(cid:13) (cid:13)E? t (cid:13) (cid:13) 2 = (cid:13) (cid:13)IK?K+ E? u Z P u k G u (Z P u k )?1du (cid:13) (cid:13) 2 (A.41)
+0
+(cid:90) t
+?1+ (cid:13) (cid:13)E? u Z P u k G u (Z P u k )?1(cid:13) (cid:13) 2 du (A.42)
+0
+(cid:90) t
+?1+ (cid:13) (cid:13)E? u (cid:13) (cid:13) 2 (cid:13) (cid:13)Z P u k(cid:13) (cid:13) 2 (cid:13) (cid:13)G u (cid:13) (cid:13) 2 (cid:13) (cid:13)(Z P u k )?1(cid:13) (cid:13) 2 du, (A.43)
+0
+where we use the triangle inequality, Jensen?s inequality and the property of the operator norm. As shown in
+Proposition 5.1, we know that
+ZPk
+is almost surely bounded over the interval [0,T]. From Theorem 3.5, we also
+t
+know that G is bounded over this same interval. Now, looking back to the definition of Z , we find that
+t t
+(cid:32) dPk(cid:48)(cid:12) (cid:33)
+Z?1 =diag (cid:12) , (A.44)
+t dPk (cid:12)
+Ft
+whichcanalsobeexpressedinthesamewayaspresentedinProposition5.1,whichinturnimpliedthatZ isalmost
+t
+surely bounded over [0,T]. Therefore, it follows that there exists a constant C >0 such that
+0
+(cid:90) t
+(cid:13) (cid:13)E? t (cid:13) (cid:13) 2 ?1+C 0 (cid:13) (cid:13)E? u (cid:13) (cid:13) 2 du. (A.45)
+0
+Applying Gro?nwall?s lemma to the above yields that sup t?[0,T] (cid:13) (cid:13)E? t (cid:13) (cid:13) 2 ?eC0T <?. Repeating the same analysis on
+(cid:13) (cid:13) ov E? e ? t r 1 [ (cid:13) (cid:13) 0 2 ,T y ] i , el w d e st g h e e t v th er a y t s th am er e e b ex o i u s n ts d. a F c i o n n a s l t l a y, nt si C nc 1 e > th 0 e s o u p c e h ra t t h o a r t n s o u r p m t, s u? o [ f 0, Z T] P t (cid:13) (cid:13) k ( , E ( t Z )? P t 1 k E )? u 1 (cid:13) (cid:13) , 2 E? < t a eT n C d 1 E?? t 1 areallbounded
+Next, we wish to show that A(cid:98)?H2
+T
+. Under our model, we may compute A(cid:98)k as
+(cid:34) J (cid:35)
+A(cid:98) k
+t
+=EPk (cid:88) ?
+t
+i1
+{?t=?i}
+(cid:12) (cid:12)F
+t
+(A.46)
+i=1
+= (cid:88) ?
+t
+iPk(?
+t
+=?
+i
+(cid:12) (cid:12)F
+t
+). (A.47)
+i?J
+30

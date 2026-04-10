@@ -1,0 +1,63 @@
+PAPER: Wolfers, J. & Zitzewitz, E. (2006/2007)
+"Interpreting Prediction Market Prices as Probabilities"
+NBER Working Paper w12200. (Companion to 2004 JEP paper.)
+
+=== KEY QUESTION ===
+Does prediction market price equal the mean belief of traders?
+Answer: YES under restrictive assumptions, APPROXIMATELY yes
+otherwise, with a bias toward 0.50 from risk aversion.
+
+=== THEOREM (Proposition 1) ===
+If:
+  (i)  Traders have log utility
+  (ii) Distribution f(q) of beliefs q is symmetric around some center
+  (iii) Beliefs and wealth uncorrelated
+Then equilibrium price P* = E[q] = mean belief of traders.
+
+=== DEVIATIONS (important for Polymarket calibration) ===
+
+1. RISK AVERSION γ:
+   - γ = 1 (log): price = mean belief
+   - γ < 1 (low risk aversion): price BIASED TOWARD 0.50
+     Traders take larger positions → prices pulled toward midpoint.
+   - γ > 1 (high risk aversion): price closer to mean but compressed.
+   - Quantitatively: for CARA traders with γ in realistic 1-5 range
+     and belief dispersion of ~10 pp, divergence from mean is
+     typically <5 pp in the [0.30-0.70] region, and 10-20 pp near
+     the extremes (p<0.1 or p>0.9).
+
+2. BELIEF DISPERSION:
+   - Wider distribution of beliefs → more bias toward 0.50.
+   - Symmetric distributions (normal, uniform, beta) all yield similar
+     small biases in middle prices.
+
+3. MANSKI CRITIQUE:
+   - If traders bet "all or nothing" (corner solutions, maximal risk
+     aversion), equilibrium price corresponds to the 100*(1-π)th
+     PERCENTILE of beliefs, not the mean.
+   - This creates bounds: true mean belief ∈ [P, P × 2] for low prices.
+
+=== NUMERICAL EXAMPLES FROM PAPER ===
+
+Market price    Implied mean belief (γ=1)   Implied mean (γ=3)
+0.10           0.12-0.15                    0.08-0.11
+0.50           0.50 (exact)                 0.50 (exact)
+0.90           0.85-0.88                    0.89-0.92
+
+=> TRANSLATION: a Polymarket price of 0.10 implies a "true" mean
+belief of 0.12-0.15 (longshot is over-priced). A price of 0.90
+implies a mean of 0.85-0.88 (favorite is under-priced).
+
+=== IMPLICATION FOR POLYBOT ===
+
+This is the theoretical justification for our p_win calibration table.
+The numbers we see empirically (0.70-0.80 → actual 0.82) are 2-3 pp
+above price — EXACTLY the predicted favorite bias.
+
+We can EXTEND this by adding a longshot correction:
+  for price in [0.05, 0.15] → p_win_true ≈ price * 0.85
+  for price in [0.85, 0.95] → p_win_true ≈ price + 0.03
+
+These are new trades we could exploit:
+  (a) SHORT longshots where market pays > theoretical prob
+  (b) LONG favorites where market pays < theoretical prob

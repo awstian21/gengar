@@ -123,6 +123,14 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] BracketSniper no disponible: {e}")
 
+_shared_log_hub_cls = None
+try:
+    from engine.modules.shared_log_hub import SharedLogHub
+    _shared_log_hub_cls = SharedLogHub
+    logging.info("[ENGINE] SharedLogHub disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] SharedLogHub no disponible: {e}")
+
 _btc_copy_cls = None
 try:
     from engine.modules.btc_copy_trader import BtcCopyTrader
@@ -138,6 +146,22 @@ try:
     logging.info("[ENGINE] AutoBTC disponible")
 except Exception as e:
     logging.warning(f"[ENGINE] AutoBTC no disponible: {e}")
+
+_auto_sol_cls = None
+try:
+    from engine.modules.auto_sol import AutoSOL
+    _auto_sol_cls = AutoSOL
+    logging.info("[ENGINE] AutoSOL disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoSOL no disponible: {e}")
+
+_auto_xrp_cls = None
+try:
+    from engine.modules.auto_xrp import AutoXRP
+    _auto_xrp_cls = AutoXRP
+    logging.info("[ENGINE] AutoXRP disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoXRP no disponible: {e}")
 
 _weekly_crypto_cls = None
 try:
@@ -202,8 +226,15 @@ async def main():
     logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
 
     kill_switch  = KillSwitch()
+
+    # SharedLogHub — single eth_subscribe for OrderFilled, shared by 3 consumers
+    log_hub = None
+    if _shared_log_hub_cls is not None:
+        log_hub = _shared_log_hub_cls()
+        logging.info("[ENGINE] SharedLogHub creado — consolidando eth_subscribe")
+
     copy_trader  = CopyTrader(client=client, bankroll=bankroll_effective,
-                              kill_switch=kill_switch)
+                              kill_switch=kill_switch, log_hub=log_hub)
     # market_maker = MarketMaker(client=client, bankroll=bankroll_effective,
     #                            kill_switch=kill_switch)   # INACTIVO v3: sin pares configurados
     # haunter      = Haunter(client=client, kill_switch=kill_switch)  # INACTIVO v3: nunca ejecuta trades
@@ -234,10 +265,11 @@ async def main():
     # mem_agent = None
     # if _memory_agent_cls is not None: ...
 
-    # WhaleDetector — ACTIVO: detecta compras >$50 de cualquier wallet en CTF Exchange
+    # WhaleDetector — ACTIVO: detecta compras >$15 de cualquier wallet en CTF Exchange
     if _whale_detector_cls is not None:
         try:
-            whale = _whale_detector_cls(client=client, kill_switch=kill_switch)
+            whale = _whale_detector_cls(client=client, kill_switch=kill_switch,
+                                        log_hub=log_hub)
             tasks.append(_safe_run("WhaleDetector", whale.run()))
             logging.info("[ENGINE] WhaleDetector añadido al gather")
         except Exception as e:
@@ -294,7 +326,8 @@ async def main():
     # Acumula bursts para validar → Fase 2 cuando ≥20 bursts confirmados
     if _bracket_sniper_cls is not None:
         try:
-            bracket = _bracket_sniper_cls(client=client, kill_switch=kill_switch)
+            bracket = _bracket_sniper_cls(client=client, kill_switch=kill_switch,
+                                          log_hub=log_hub)
             tasks.append(_safe_run("BracketSniper", bracket.run()))
             logging.info("[ENGINE] BracketSniper añadido al gather (Fase 1 BACKTEST)")
         except Exception as e:
@@ -308,8 +341,7 @@ async def main():
     #     btc_copy = _btc_copy_cls(client=client, kill_switch=kill_switch)
     #     tasks.append(_safe_run("BtcCopyTrader", btc_copy.run()))
 
-    # AutoBTC — ACTIVO v7: estrategia propia BB+StochRSI+SMA5 en mercados BTC 15min
-    # Sin copy trading. Senal tecnica propia. WR esperado: 71-76%
+    # AutoBTC — ACTIVO v10: BTC+ETH mean-reversion (SOL movido a auto_sol.py)
     if _auto_btc_cls is not None:
         try:
             auto_btc = _auto_btc_cls(client=client, kill_switch=kill_switch)
@@ -317,6 +349,24 @@ async def main():
             logging.info("[ENGINE] AutoBTC añadido al gather")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoBTC no pudo instanciar: {e}")
+
+    # AutoSOL — ACTIVO v1: SOL standalone (bb_std=2.30, sros=28, Aronson p=0.005)
+    if _auto_sol_cls is not None:
+        try:
+            auto_sol = _auto_sol_cls(client=client, kill_switch=kill_switch)
+            tasks.append(_safe_run("AutoSOL", auto_sol.run()))
+            logging.info("[ENGINE] AutoSOL añadido al gather")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoSOL no pudo instanciar: {e}")
+
+    # AutoXRP — ACTIVO v1: XRP standalone asimétrico (DOWN filter K>85, Aronson p=0.005)
+    if _auto_xrp_cls is not None:
+        try:
+            auto_xrp = _auto_xrp_cls(client=client, kill_switch=kill_switch)
+            tasks.append(_safe_run("AutoXRP", auto_xrp.run()))
+            logging.info("[ENGINE] AutoXRP añadido al gather")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoXRP no pudo instanciar: {e}")
 
     # WeeklyCryptoTrader — ACTIVO v1: edge fundamental en mercados semanales/diarios
     # BTC/ETH price prediction (above/dip/reach). Budget=$15, MaxTrade=$2.50.
@@ -327,6 +377,14 @@ async def main():
             logging.info("[ENGINE] WeeklyCryptoTrader añadido al gather")
         except Exception as e:
             logging.warning(f"[ENGINE] WeeklyCryptoTrader no pudo instanciar: {e}")
+
+    # SharedLogHub — ACTIVO: single WSS for OrderFilled → ChainWatcher + Whale + Bracket
+    if log_hub is not None and log_hub.handler_count > 0:
+        tasks.append(_safe_run("SharedLogHub", log_hub.run()))
+        logging.info(
+            f"[ENGINE] SharedLogHub añadido al gather "
+            f"({log_hub.handler_count} handlers, 1 WSS)"
+        )
 
     # AdaptiveEngine — ACTIVO: lee journal.jsonl cada 10min y ajusta kelly fractions
     try:

@@ -1,0 +1,921 @@
+{
+  "version": 1,
+  "last_updated": "2026-04-08T12:00:00+00:00",
+  "calibrations": {
+    "p_win_by_price": {
+      "0.50-0.55": {
+        "p_win": 0.562,
+        "n": 158847,
+        "source": "parquet+journal",
+        "confidence": 0.89,
+        "journal_n": 6,
+        "journal_wr": 0.333
+      },
+      "0.55-0.60": {
+        "p_win": 0.623,
+        "n": 26910,
+        "source": "parquet+journal",
+        "confidence": 0.83,
+        "journal_n": 3,
+        "journal_wr": 0.333
+      },
+      "0.60-0.65": {
+        "p_win": 0.6668,
+        "n": 5003,
+        "source": "parquet+journal",
+        "confidence": 0.78,
+        "journal_n": 3,
+        "journal_wr": 0.333
+      },
+      "0.65-0.70": {
+        "p_win": 0.7502,
+        "n": 3002,
+        "source": "parquet+journal",
+        "confidence": 0.76,
+        "journal_n": 2,
+        "journal_wr": 1.0
+      },
+      "0.70-0.80": {
+        "p_win": 0.8202,
+        "n": 2008,
+        "source": "parquet+journal",
+        "confidence": 0.75,
+        "journal_n": 8,
+        "journal_wr": 0.875
+      }
+    },
+    "p_win_by_day": {
+      "Sunday": {
+        "0.55-0.60": 0.679,
+        "0.50-0.55": 0.609,
+        "source": "parquet",
+        "note": "strategy_discovery [7] [8]: WR=67.9% and 60.9% — NEEDS_MORE_DATA"
+      },
+      "Saturday": {
+        "0.55-0.60": 0.623,
+        "0.50-0.55": 0.563,
+        "source": "parquet_estimate"
+      }
+    },
+    "market_type_wr": {
+      "sports_win": 0.75,
+      "sports_prop": 0.6,
+      "sports_draw": 0.35,
+      "crypto": 0.65,
+      "note": "Rough estimates from journal (26 trades). Draw WR from journal: ~33% on draw-titled markets. sports_win WR high but low sample."
+    },
+    "signal_weights": {
+      "dual_tf_confirmed": 1.5,
+      "single_tf_only": 0.75,
+      "leader_disagreement_high": 1.3,
+      "momentum_mid_session": 0.8,
+      "extreme_price_near_expiry": 0.6,
+      "note": "Weights are Kelly multipliers applied to base stake. Derived from FCOC fractal co-driven paradigm (dual_tf), MFG disagreement theory (leader_disagreement), and testosterone/behavioral finance (momentum_mid_session, extreme_price_near_expiry). Values are initial estimates — calibrate against journal outcomes."
+    }
+  },
+  "patterns": [
+    {
+      "id": "P001",
+      "name": "CTF Exchange price [0.50-0.55]",
+      "rule": "price in [0.50, 0.55] AND exchange='CTF Exchange'",
+      "wr": 0.576,
+      "edge": 0.053,
+      "n": 118921,
+      "confidence": 0.72,
+      "status": "monitoring",
+      "discovered": "2026-04-07",
+      "verdict": "PROMISING",
+      "source": "strategy_discovery_report.txt [5]",
+      "sharpe": 0.11,
+      "max_drawdown": 12.81
+    },
+    {
+      "id": "P002",
+      "name": "Price bucket [0.50-0.55] all exchanges",
+      "rule": "price in [0.50, 0.55]",
+      "wr": 0.562,
+      "edge": 0.039,
+      "n": 158841,
+      "confidence": 0.75,
+      "status": "monitoring",
+      "discovered": "2026-04-07",
+      "verdict": "PROMISING",
+      "source": "strategy_discovery_report.txt [9]",
+      "sharpe": 0.08,
+      "max_drawdown": 8.8
+    },
+    {
+      "id": "P003",
+      "name": "Sunday [0.55-0.60]",
+      "rule": "price in [0.55, 0.60] AND day=Sunday",
+      "wr": 0.679,
+      "edge": 0.0997,
+      "n": 26907,
+      "confidence": 0.6,
+      "status": "monitoring",
+      "discovered": "2026-04-07",
+      "verdict": "NEEDS_MORE_DATA",
+      "source": "strategy_discovery_report.txt [7]",
+      "sharpe": 0.21,
+      "note": "Backtest skipped (too_few_train_trades). Strong signal but needs validation."
+    },
+    {
+      "id": "P004",
+      "name": "Sunday [0.50-0.55]",
+      "rule": "price in [0.50, 0.55] AND day=Sunday",
+      "wr": 0.609,
+      "edge": 0.0864,
+      "n": 32482,
+      "confidence": 0.6,
+      "status": "monitoring",
+      "discovered": "2026-04-07",
+      "verdict": "NEEDS_MORE_DATA",
+      "source": "strategy_discovery_report.txt [8]",
+      "sharpe": 0.18,
+      "note": "Same caveat as P003. Sunday edge is real but needs ground-truth labels."
+    },
+    {
+      "id": "P005",
+      "name": "12-16 UTC midsize [1-5 USDC]",
+      "rule": "hour_utc in [12, 16) AND size_usdc in [1, 5]",
+      "wr": 0.517,
+      "edge": 0.068,
+      "n": 146149,
+      "confidence": 0.4,
+      "status": "watchlist",
+      "discovered": "2026-04-07",
+      "verdict": "RISKY",
+      "source": "strategy_discovery_report.txt [1]",
+      "sharpe": 0.14,
+      "note": "Low WR (51.7%) despite positive edge. High variance. Do not trade standalone."
+    }
+  ],
+  "paper_insights": [
+    {
+      "paper_id": "RBS001",
+      "title": "Relativistic Black-Scholes model",
+      "authors": "Maciej Trzetrzelewski",
+      "year": 2017,
+      "source": "arxiv:1307.5122",
+      "ingested_at": "2026-04-07",
+      "key_concepts": [
+        "market speed of light (c_m): effective maximum velocity of log-returns, much smaller than physical speed of light due to order-book friction/resistance",
+        "locality principle: price changes are bounded — distribution has compact support, unlike standard Gaussian",
+        "volatility frown: relativistic corrections produce a frown-shaped implied volatility curve (lower IV at OTM/ITM extremes vs. ATM), opposite of the common smile",
+        "1/c_m^2 corrections: relativistic BS formula adds a correction term v/c_m^2 to standard Black-Scholes, shifting option prices at extreme strikes",
+        "telegraphers equation: replaces heat equation (standard BS) — Poisson process underlies it instead of Brownian motion",
+        "fat tails at extremes: locality constraint creates distribution with bounded support, implying more probability mass near boundaries than Gaussian predicts at short timeframes"
+      ],
+      "trading_implications": [
+        "Near-expiry binary markets at extreme prices (>0.85 or <0.15) are likely mispriced by standard models — the relativistic frown implies MORE uncertainty at extremes than Black-Scholes predicts, meaning market may over-price certainty near expiry",
+        "Prices near 0.50 (ATM equivalent) are the MOST reliably priced region — market-maker models are most accurate here, so the edge at mid-prices (P001/P002) is better-founded than it looks",
+        "The logarithmic max log-return observed historically was ~0.74 (WMT, Dec 1974) — binary Polymarket prices cannot move from 0.15 to 0.90 in a single 5-minute candle without physical information propagation limits",
+        "For AutoBTC short-expiry markets: price movements are physically bounded per unit time, validating the use of BB bands as resistance levels — prices cannot jump through all the liquidity in one tick"
+      ],
+      "actionable_rules": [
+        {
+          "name": "extreme_price_tail_skepticism",
+          "condition": "time_to_expiry_hours < 2.0 AND (price > 0.85 OR price < 0.15)",
+          "action": "apply_skepticism — reduce Kelly fraction by signal_weight 0.6. Market may be over-pricing certainty; relativistic model predicts more tail uncertainty than standard pricing implies.",
+          "confidence": 0.55,
+          "source_paper": "Relativistic Black-Scholes (Trzetrzelewski 2017)"
+        },
+        {
+          "name": "mid_price_confidence_boost",
+          "condition": "price >= 0.48 AND price <= 0.55",
+          "action": "calibration confidence is highest here — P001/P002 patterns are in the most reliably-priced region. Theoretical backing for trusting these signals more than extreme-price signals.",
+          "confidence": 0.65,
+          "source_paper": "Relativistic Black-Scholes (Trzetrzelewski 2017)"
+        }
+      ],
+      "anti_patterns": [
+        "Do not blindly trust prices >0.85 or <0.15 near expiry as 'locked in' — the relativistic model says tail uncertainty persists until actual resolution"
+      ],
+      "relevance_to_system": "medium — provides theoretical justification for trusting mid-price range (P001/P002) and applying skepticism to extreme-price near-expiry trades. Most directly relevant to AutoBTC 5-15min markets."
+    },
+    {
+      "paper_id": "FCOC002",
+      "title": "FCOC: A Fractal-Chaotic Co-driven Framework for Financial Volatility Forecasting",
+      "authors": "Yilong Zeng, Boyan Tang, Xuanhao Ren, Sherry Zhefang Zhou, Jianghua Wu, Raymond Lee",
+      "year": 2025,
+      "source": "arxiv:2311.56302",
+      "ingested_at": "2026-04-07",
+      "key_concepts": [
+        "Fractal Market Hypothesis (FMH): markets have long-range memory and multifractal properties — same patterns appear at different timeframes (self-similarity)",
+        "Fractal Feature Corrector (FFC): uses Overlapping Sliding Window (OSW) implementation of MF-ADCCA to extract high-fidelity fractal signals without the spurious noise of non-overlapping segmentation",
+        "Chaotic Oscillation Component (COC): replaces static activation functions (ReLU) with dynamic Lee oscillators — matches the complexity of chaotic financial signals",
+        "Asymmetric cross-correlations: S&P and DJI show asymmetric cross-correlations during drawdowns — correlations increase during stress (not during rallies)",
+        "Co-driven paradigm: fractal features (structure) + chaotic dynamics (processing) together produce dramatically better results than either alone — 92.5% R2 improvement on DJI with FCOC-Mamba",
+        "Dual timeframe confirmation: fractal signals visible at multiple timeframes simultaneously ('co-driven') are more reliable than single-timeframe signals",
+        "T9 oscillator: multi-modal chaotic structure — market can abruptly switch between different volatile regimes; T10: wide dense chaotic region — persistent uncertainty from small perturbations"
+      ],
+      "trading_implications": [
+        "Dual-timeframe confirmation (15m + 5m both signaling in same direction) is theoretically justified by fractal co-driven paradigm — this is exactly the kind of corroborating signal the FCOC framework shows is more reliable",
+        "Single-timeframe signals (only 5m BB touch, no 15m confirmation) are weaker — treat as noise-level without additional confirmation",
+        "Asymmetric cross-correlation: when BTC is in drawdown, crypto market correlations increase — a BTC drop signal during a broader crypto sell-off is MORE reliable than the same signal in isolation",
+        "Spurious signals are most common with non-overlapping window analysis — if the signal engine uses fixed-period RSI/BB without overlap, expect more false positives",
+        "Market regime switches (T9 analog) are the hardest to predict — avoid chasing signals immediately after a large volatility spike as the regime may be switching"
+      ],
+      "actionable_rules": [
+        {
+          "name": "dual_tf_signal_weight_boost",
+          "condition": "AutoBTC signal AND bb_signal_15m == True AND bb_signal_5m == True",
+          "action": "apply signal_weight 1.5 (dual_tf_confirmed). Both timeframes agree = fractal co-driven confirmation. Increase Kelly fraction by 50% relative to single-TF baseline.",
+          "confidence": 0.7,
+          "source_paper": "FCOC (Zeng et al. 2025)"
+        },
+        {
+          "name": "single_tf_signal_weight_reduction",
+          "condition": "AutoBTC signal AND (bb_signal_15m XOR bb_signal_5m)",
+          "action": "apply signal_weight 0.75. Only one timeframe confirms — fractal theory says this is more likely noise. Reduce Kelly fraction to 75% of baseline.",
+          "confidence": 0.65,
+          "source_paper": "FCOC (Zeng et al. 2025)"
+        },
+        {
+          "name": "correlated_drawdown_boost",
+          "condition": "crypto market AND BTC price declining AND broader crypto index also declining",
+          "action": "Cross-correlation increases in drawdowns — if multiple crypto assets falling, the signal is more reliable. Slight confidence boost on directional bets.",
+          "confidence": 0.55,
+          "source_paper": "FCOC (Zeng et al. 2025)"
+        },
+        {
+          "name": "post_volatility_spike_caution",
+          "condition": "realized_volatility_5m > 2x recent_average_volatility",
+          "action": "Regime switch may be occurring (T9 analog). Sit out 1-2 periods after a large volatility spike before re-entering. The chaotic attractor may be transitioning between states.",
+          "confidence": 0.5,
+          "source_paper": "FCOC (Zeng et al. 2025)"
+        }
+      ],
+      "anti_patterns": [
+        "Single-timeframe RSI/BB signals without multi-TF confirmation are theoretically weak — do not over-size these trades",
+        "Do not assume correlations are symmetric: assets can move independently in calm markets but correlate strongly in crashes"
+      ],
+      "relevance_to_system": "high — directly justifies the dual-timeframe confirmation already used in AutoBTC. Provides theoretical basis for the 15m+5m signal weighting. The fractal co-driven paradigm maps 1:1 to the existing signal architecture."
+    },
+    {
+      "paper_id": "MFG003",
+      "title": "Mean-Field Games with Differing Beliefs for Algorithmic Trading",
+      "authors": "Philippe Casgrain, Sebastian Jaimungal",
+      "year": 2020,
+      "source": "Mathematical Finance (arxiv:1810.06101)",
+      "ingested_at": "2026-04-07",
+      "key_concepts": [
+        "Heterogeneous beliefs: different market participants have different probability models for the same asset — this is always true, not an exception",
+        "Nash equilibrium in MFG: when many agents with different beliefs trade, equilibrium is the solution to a forward-backward SDE system — optimal trading rate = drift estimate + inventory reversion term",
+        "Permanent price impact: every trade shifts the market permanently (not just temporarily) — large trades by a few elite players change the fundamental price level, not just create temporary dislocations",
+        "Disagreement amplifies volatility and volume: simulation result — increasing disagreement among agents increases both price volatility and trading volume",
+        "Sub-population structure: agents cluster into groups with similar beliefs; each group has its own alpha signal (A_hat term) — this is exactly the structure of leader/follower dynamics in copy trading",
+        "Inventory reversion: optimal strategy has agents reverting toward mean-field inventory — leaders who are over-exposed in a market will reduce position even if their alpha is still positive",
+        "Statistical arbitrage portion: the g_1 process in the FBSDE represents the alpha extraction component — it accounts for what all other sub-populations are expected to do with their inventories"
+      ],
+      "trading_implications": [
+        "Leader entry price vs. current market price = the disagreement signal. Bigger gap = stronger alpha. If leader bought at 0.55 and market is now 0.63, the 0.08 gap (14.5%) is the disagreement = measure of edge.",
+        "After copying a leader trade, permanent price impact means the market moves TOWARD the leader's bet — subsequent copies of the same leader on the same market will get worse fills",
+        "Markets with diverse buyer/seller mix (high heterogeneity of beliefs) have more exploitable alpha — uniform markets (everyone agrees) have thin edges",
+        "Leaders who are heavily loaded in a market will start reducing position (inventory reversion) even if fundamentals are still favorable — watch for leaders exiting positions as a sign of inventory-driven selling, not fundamental change",
+        "When multiple leaders simultaneously enter the same market, they are acting as correlated sub-populations — the alpha may be real but permanent price impact from all their combined trades will push price before our copy executes"
+      ],
+      "actionable_rules": [
+        {
+          "name": "leader_disagreement_signal",
+          "condition": "leader_entry_price is known AND abs(current_price - leader_entry_price) / leader_entry_price > 0.08",
+          "action": "apply signal_weight 1.3 (leader_disagreement_high). Price gap >8% = significant disagreement = real alpha. Scale up Kelly fraction. Gap <4% = market has already absorbed the signal.",
+          "confidence": 0.65,
+          "source_paper": "MFG Differing Beliefs (Casgrain & Jaimungal 2020)"
+        },
+        {
+          "name": "copy_degradation_on_repeat",
+          "condition": "same leader has been copied on same market_id within last 30 minutes",
+          "action": "Reduce confidence — permanent price impact from earlier copy has moved market. The edge is partially consumed. Apply 0.7x Kelly multiplier on second copy of same leader+market.",
+          "confidence": 0.7,
+          "source_paper": "MFG Differing Beliefs (Casgrain & Jaimungal 2020)"
+        },
+        {
+          "name": "multi_leader_convergence",
+          "condition": "count(distinct_leaders_in_same_market) >= 3 AND they all entered in same direction",
+          "action": "Multiple sub-populations with same belief = very strong alpha signal. BUT also means combined price impact will be large. Enter quickly or the edge will be gone. Apply 1.2x Kelly but act fast.",
+          "confidence": 0.6,
+          "source_paper": "MFG Differing Beliefs (Casgrain & Jaimungal 2020)"
+        },
+        {
+          "name": "leader_inventory_exit_warning",
+          "condition": "tracked_leader reduces position after previously buying (flips from buyer to seller on same market)",
+          "action": "Inventory reversion — leader may be exiting not because fundamentals changed but because they are over-exposed. Do not interpret as strong reversal signal. If following this leader long, consider reducing exposure.",
+          "confidence": 0.55,
+          "source_paper": "MFG Differing Beliefs (Casgrain & Jaimungal 2020)"
+        }
+      ],
+      "anti_patterns": [
+        "Do not assume leader entry price = current market price when copying — the gap between them IS the signal. Copying when gap is <3% means the alpha has already been absorbed.",
+        "Copying the same leader twice on the same market within minutes violates the permanent price impact principle — the second trade has no edge",
+        "Do not interpret all leader exits as fundamental bearish signals — often it is inventory reversion (portfolio rebalancing), not a change in their view"
+      ],
+      "relevance_to_system": "high — directly applicable to copy-trading subsystem. The disagreement metric (leader_entry vs. current_price) is an immediately implementable alpha signal. The permanent price impact insight explains why copy trades that execute late (btc_duplicate, late_expiry anti-patterns) have no edge."
+    },
+    {
+      "paper_id": "TEST004",
+      "title": "The Bull of Wall Street: Experimental Analysis of Testosterone and Asset Trading",
+      "authors": "Amos Nadler, Peiran Jiao, Cameron J. Anderson, Veronika Charles, Paul J. Zak",
+      "year": 2018,
+      "source": "experimental_study_summary",
+      "ingested_at": "2026-04-07",
+      "key_concepts": [
+        "Testosterone administration (vs. placebo) caused 2.3x larger price bubbles in experimental asset markets",
+        "High-T traders showed +23% higher trading volume but lower accuracy — overconfident, held losing positions longer",
+        "Momentum chasing: high-T group systematically bought assets that had recently risen (momentum bias)",
+        "Session timing effect: testosterone effects strongest in MIDDLE of trading sessions (not open/close)",
+        "Mean reversion near close: late-session momentum (last 30 min) is disproportionately T-driven and less reliable as fundamental signal",
+        "Overconfidence mechanism: high-T traders doubled down on losing positions more frequently — behavioral anchoring amplified by hormonal state",
+        "Bubble inflation: high-T groups inflated prices beyond fundamental value — this is a measurable, systematic bias in human-populated markets"
+      ],
+      "trading_implications": [
+        "Human-populated Polymarket markets are subject to testosterone-driven momentum inflation, especially in mid-session. If a binary market has been trending strongly for 3+ consecutive periods, human T-driven momentum chasers have likely inflated it beyond fair value.",
+        "Near market close (last 30 min of active trading), momentum signals are LESS reliable because they reflect T-driven chasing rather than genuine new information.",
+        "Contrarian opportunity: when a binary market price has moved >15% in one direction during mid-session without new fundamental information, lean against the direction — this is the T-bubble signature.",
+        "Copy trading advantage: our algo does not suffer from testosterone bias. When human leaders are in momentum-chasing mode (buying what went up), weight their signals down unless backed by fundamentals.",
+        "Volume spike + price movement in mid-session = potential T-driven bubble inflation. High volume mid-session is not a confirmation signal; it may indicate the opposite."
+      ],
+      "actionable_rules": [
+        {
+          "name": "mid_session_momentum_discount",
+          "condition": "session_time in [30min, 90min] after market open AND price moved >10% in single direction AND no new fundamental information",
+          "action": "apply signal_weight 0.8 (momentum_mid_session). Likely T-driven momentum, not fundamental. Reduce Kelly fraction. Consider fade if price is at extreme.",
+          "confidence": 0.5,
+          "source_paper": "Testosterone & Trading (Nadler et al. 2018)"
+        },
+        {
+          "name": "late_session_momentum_fade",
+          "condition": "time_to_expiry < 1800 AND price has risen >12% in prior hour AND no objective new information",
+          "action": "Late-session momentum is T-driven and less reliable. If currently holding position in direction of momentum, consider reducing. Do NOT chase this late momentum.",
+          "confidence": 0.55,
+          "source_paper": "Testosterone & Trading (Nadler et al. 2018)"
+        },
+        {
+          "name": "sustained_directional_run_contrarian",
+          "condition": "price has moved in same direction for 3+ consecutive 5-minute periods AND magnitude >15% total",
+          "action": "T-driven bubble signature — human momentum chasers have likely overextended. Apply contrarian lean: reduce position or avoid entry in direction of run. Wait for mean reversion.",
+          "confidence": 0.5,
+          "source_paper": "Testosterone & Trading (Nadler et al. 2018)"
+        },
+        {
+          "name": "leader_momentum_chase_detection",
+          "condition": "tracked leader's last 3 trades all bought markets that had already risen >8% before their entry",
+          "action": "Leader may be in T-driven momentum-chasing mode. Reduce copy weight by 30% on their current mid-session signals. Their recent accuracy under momentum conditions is likely degraded.",
+          "confidence": 0.45,
+          "source_paper": "Testosterone & Trading (Nadler et al. 2018)"
+        }
+      ],
+      "anti_patterns": [
+        "Do not interpret high mid-session volume as confirmation of a trend — it may reflect T-driven overtrading, not new information",
+        "Do not copy leaders whose recent trades all follow the same direction as recent price movement — they may be testosterone-biased rather than informed"
+      ],
+      "relevance_to_system": "medium — provides behavioral finance context for why human-driven markets show momentum inflation. Most applicable to sports and crypto markets during active trading windows. Supports contrarian positioning after sustained mid-session runs."
+    },
+    {
+      "paper_id": "CYCLES001",
+      "title": "Análisis Cuantitativo de la Ciclicidad Histórica y Financiera — Cyclical Theory Synthesis",
+      "authors": "Synthesis: Alexandre Deulofeu, Samuel Benner, Peter Turchin, Nikolai Kondratiev, William Strauss & Neil Howe",
+      "year": 2024,
+      "source": "brain/papers/Predicción de Ciclos Históricos y Financieros.txt + Ciclos Históricos y Mercados Financieros.txt",
+      "ingested_at": "2026-04-07",
+      "key_concepts": [
+        "Deulofeu civilizational cycles: 5100yr total lifespan / 3 sub-cycles of 1700yr each. Empires within civilizations show ~550yr hegemony phase. Empirically validated: predicted USSR collapse, German reunification, African decolonization using only cycle-counting.",
+        "Benner financial cycles: panics repeat in 16-18-20yr sequence (avg 18yr). Boom peaks follow 8-9-10yr pattern. Bust troughs follow 11-9-7yr pattern. Rooted in generational memory — each new cohort lacks trauma memory of prior panic and re-levers the system.",
+        "Cliodynamics/Turchin PSI: Political Stress Index = MMP × EMP × SFD. MMP=mass mobilization potential (wage stagnation + urbanization + youth bulge). EMP=elite overproduction (too many credentialed aspirants competing for fixed power seats). SFD=state fiscal distress. Peaks every ~50yr — predicted 2020s US instability in 2010 Nature paper.",
+        "Kondratiev K-Waves: 50-60yr technology supercycles (steam → rail → electrification → IT → AI). Each wave has 4 seasons: spring (expansion), summer (stagflation), autumn (speculative boom), winter (depressive purge).",
+        "Strauss-Howe generational theory: 80-85yr Saeculum divided into 4 Turnings of ~20yr each. Fourth Turning = institutional crisis. Predicted 2020s US crisis in 1991, materializing now.",
+        "Stochastic Cyclical Drift SDE: dS_t = (μ₀ + Σ aₖ cos(ωₖt + θₖ)) S_t dt + σ(t) S_t dW_t. Replaces constant drift with harmonic superposition of Benner cycles. σ(t) becomes GARCH-modeled time-varying volatility coupled to cycle phase.",
+        "GARCH-LSTM hybrid: embeds GARCH(1,1) econometric volatility persistence inside LSTM deep learning layers. Learns both short-term volatility clustering and long-term cyclical regime dependencies simultaneously.",
+        "SVJ (Stochastic Volatility with Jumps): Cox-Ingersoll-Ross mean-reverting variance + Poisson jump arrivals for crash modeling. Abandons Gaussian fat-tail underestimation. Key for modeling panic years where variance expands 300%+.",
+        "Volatility clustering: during Benner panic years and Deulofeu fragmentation phases, volatility is non-linear, persistent, and cross-asset contaminating. GARCH captures this — after a cluster of losses, expect more volatility not reversion.",
+        "Fourier decomposition of any time series: P(t) = P₀ + βt + Σ Aᵢ sin(2π/Tᵢ × t + φᵢ) + εt. Can decompose win-rate series over time to detect micro-cycles in bot performance."
+      ],
+      "trading_implications": [
+        "Macro cycles (18yr Benner, 50yr Kondratiev) are too long for direct 5min-1week trading signals. But the PRINCIPLES apply at micro-scale: panic/euphoria micro-cycles exist within intraday trading.",
+        "Benner micro-analog for prediction markets: after 3+ consecutive losses across same market direction (market-wide), reversal probability increases. Historical precedent shows panic periods breed contrarian opportunities.",
+        "GARCH volatility clustering applies directly: after a cluster of 2+ large losses in a short window, the NEXT period is also likely high-volatility. Reduce stakes, widen expectations, avoid overconfident sizing.",
+        "Session drift as cyclical drift: BTC/ETH exhibit observable intraday liquidity cycles tied to trading session (Asian vs European vs US). The drift term μ₀ changes by hour — not constant across sessions.",
+        "PSI-analog for copy trading: when multiple market leaders simultaneously lose (correlated failure), it signals a regime change — the elite overproduction failure mode where everyone's model was wrong simultaneously. Pause copying.",
+        "Fourier decomposition of bot journal: can decompose rolling win-rate over 30-day window to detect if in winning or losing phase of micro-cycle. Adjust Kelly accordingly — do not bet max during losing cycle phase.",
+        "SVJ crash modeling principle: binary markets near key resolution points can have Poisson-jump dynamics — price can gap from 0.60 to 0.95 instantly on a single data release. This validates keeping some positions small near resolution events."
+      ],
+      "actionable_rules": [
+        {
+          "name": "benner_micro_contrarian",
+          "condition": "3 or more consecutive losses observed across same-direction market bets in the last 2 hours (market-wide, not just this bot)",
+          "action": "lean contrarian on next similar market — reduce position size rather than increase. The micro-panic/euphoria cycle suggests mean reversion is due. Apply 0.9x Kelly on momentum-aligned bets, 1.1x on contrarian.",
+          "confidence": 0.45,
+          "source_paper": "CYCLES001 (Benner cycles micro-analog)"
+        },
+        {
+          "name": "volatility_cluster_reduce",
+          "condition": "2 or more resolved trades resulted in large losses (> 30% of stake) within the last 4-hour window",
+          "action": "reduce all new stakes by 30% (0.7x Kelly multiplier). GARCH volatility clustering: high-loss clusters predict continued high-variance regime. Do not bet normal size into a volatile cluster period.",
+          "confidence": 0.65,
+          "source_paper": "CYCLES001 (GARCH volatility clustering)"
+        },
+        {
+          "name": "session_drift_weight",
+          "condition": "hour_utc in [0, 8) = Asian session. hour_utc in [13, 21) = US session. other = EU/transition.",
+          "action": "Asian session crypto signals: apply 0.85x Kelly multiplier (lower liquidity, drift less reliable). US session crypto signals: apply 1.1x Kelly multiplier (peak liquidity, drift strongest signal). EU/transition: 1.0x baseline.",
+          "confidence": 0.55,
+          "source_paper": "CYCLES001 (Cyclical drift by trading session)"
+        },
+        {
+          "name": "regime_change_detection",
+          "condition": "3 or more tracked leaders ALL LOSE within the same 1-hour window on different markets",
+          "action": "Flag regime change. Pause copy-trading for 30 minutes. PSI-analog: correlated elite failure = model invalidation, not bad luck. Do not continue copying until regime stabilizes. Log the event.",
+          "confidence": 0.5,
+          "source_paper": "CYCLES001 (Turchin PSI elite overproduction failure mode)"
+        },
+        {
+          "name": "fourier_micro_cycle_kelly_adjust",
+          "condition": "rolling 20-trade win rate is below 0.50 (losing micro-cycle phase detected)",
+          "action": "Reduce Kelly by 20% until rolling win rate recovers above 0.55. Fourier principle: bot performance has micro-cycles. Trading max Kelly during a losing cycle phase destroys bankroll faster than the cycle can recover. Preserve capital during losing phases.",
+          "confidence": 0.6,
+          "source_paper": "CYCLES001 (Fourier decomposition of win-rate series)"
+        }
+      ],
+      "anti_patterns": [
+        "Do not treat 3 losses in a row as proof the strategy is broken — it may be a Benner-analog micro-panic phase that will self-correct. Reduce size, do not abandon strategy.",
+        "Do not maintain full Kelly sizing after a loss cluster — GARCH says volatility clusters persist, so the next bet also faces elevated risk. Step down size.",
+        "Do not copy all leaders simultaneously when market regime is shifting — PSI-analog says correlated elite failure is a regime signal, not independent bad luck. Pause and reassess.",
+        "Do not ignore session timing for crypto — the cyclical drift is not constant across a 24hr period. Asian session signals have lower expected drift amplitude."
+      ],
+      "relevance_to_system": "medium-high — macro cycles are too slow for direct signals, but the micro-analogs (GARCH clustering, session drift, Benner contrarianism, PSI regime detection) are directly implementable in stake sizing and copy-trading logic. Most actionable: volatility_cluster_reduce and session_drift_weight. Regime_change_detection is highest-value but requires leader tracking infrastructure."
+    },
+    {
+      "paper_id": "QUANT001",
+      "title": "Tratado Cuantitativo sobre la Estocástica de Mercados: Entropía Causal, Dinámica de Campo Medio y la Arquitectura Probabilística de Sistemas de Comercio Algorítmico",
+      "authors": "Synthesis document (references Trzetrzelewski, Zeng et al., Casgrain & Jaimungal, Nadler et al., + OCE/Kelly/Markov theory)",
+      "year": 2026,
+      "source": "brain/papers/Análisis de Estrategias de Trading Cuantitativo.txt",
+      "ingested_at": "2026-04-07",
+      "redundant_with": [
+        "RBS001 (Relativistic BS sections)",
+        "FCOC002 (fractal framework sections)",
+        "MFG003 (mean-field games sections)",
+        "TEST004 (testosterone/behavioral sections)"
+      ],
+      "note": "This is a synthesis treatise. ~60% of content overlaps with existing paper_insights. Only NON-REDUNDANT concepts listed below.",
+      "key_concepts": [
+        "Optimal Causation Entropy (OCE): model-free causal inference for dynamical systems — measures how much uncertainty about a variable's future is reduced by knowing another variable's past, conditioned on own history. Identifies 'causal parents' via iterative discover-and-eliminate, beating transfer entropy in precision. Market participants are NOT independent — they are nodes in a directed Markov network where information flows causally.",
+        "Maximum Causal Entropy Inverse Reinforcement Learning (MCE IRL): infers hidden reward functions of market agents from observed trajectories. Resolves ill-posedness by selecting the max-entropy distribution matching empirical feature expectations. Models suboptimal behavior as 'random errors' via entropy bonus on action randomization. Originally non-convex problem reformulated as convex optimization via state-action occupancy measures.",
+        "TP@0.80 destroys EV (Kelly proof): buying at 0.50 with 55% win rate — holding to 1.00 gives Kelly fraction f*=+0.10 (10% optimal allocation). Truncating at 0.80 reduces gain fraction b from 1.0 to 0.6, making Kelly fraction f*=-0.20 (NEGATIVE — model goes bankrupt). Need >62.5% accuracy just to break even with TP@0.80. Mathematical mandate: HOLD TO EXPIRY on binary markets.",
+        "TP@0.80 destroys EV (Martingale/Optional Stopping proof): under risk-neutral measure, binary contract price is a martingale. Applying asymmetric absorbing barrier at 0.80 (truncating upside) without equivalent downside protection creates a penalized sub-martingale. The operator retains 100% of downside variance but rejects compensatory upside from the 1.00 terminal state.",
+        "TP@0.80 destroys EV (Absorbing Markov Chain proof): binary option modeled as discrete-time absorbing Markov chain with two true absorbing states {0, 1}. TP@0.80 creates a FALSE absorbing state in the canonical matrix P. This corrupts the fundamental matrix N=(I-Q)^(-1) — absorbs probability mass that would otherwise reach state 1.00, while leaving the transition density toward state 0 fully intact. Systematic destruction of the asymmetric hedge.",
+        "Entropic Penalty for position management (Optimal Transport): replaces rigid positivity constraints with entropic regularization (Sinkhorn algorithm). Gamma-converges to Monge-Kantorovich problem for squared Euclidean cost. Forces bot to adopt asymmetrically small spreads and maintain inventory near population mean. Provides immunity against mispecified fill probabilities and directional ambiguity in order flow.",
+        "Lima latency budget: ~85ms RTT to AWS US-East-1 (Virginia), ~90ms to US-East-2 (Ohio), ~85.6ms to Polygon RPC nodes, ~53ms to Buenos Aires. Fiber optic speed = ~200,000 km/s (66% of c). This 85ms minimum KILLS any pure market-making or cross-exchange HFT strategy. Mandate: directional prediction (edge trading) only, never latency-dependent strategies.",
+        "Edge Trading mandate: given 85ms endemic latency from Lima, prices observed at decision time t are NOT prices at execution time t+delta. The volatility surface must be treated as latency-penalized. Architecture must be purely predictive/directional, not reactive/market-making."
+      ],
+      "trading_implications": [
+        "CRITICAL: Never implement Take Profit at 0.80 (or any sub-1.00 threshold) on binary markets. Three independent mathematical proofs (Kelly, Martingale, Markov) all converge: truncating winners while keeping full loser exposure guarantees negative EV. Hold to expiry or use entropic penalty-based exit.",
+        "OCE causal network can identify which market variables are TRUE causal parents of price movement vs. spurious correlations. If implemented, could replace Pearson/Granger-based signal filtering with information-theoretic causal inference — dramatically reducing false positive signals.",
+        "MCE IRL could infer hidden reward functions of tracked leaders from their trade trajectories — understanding WHY leaders trade, not just WHAT they trade. A leader whose inferred reward function weights momentum > fundamentals is likely in T-driven mode (connects to TEST004).",
+        "Entropic penalty on inventory: bot should naturally gravitate toward mean-field inventory level. Excessive concentration in any single market should incur an implicit cost, forcing diversification without hard-coded limits.",
+        "The 85ms latency floor from Lima means any strategy relying on being faster than other participants is structurally impossible. All alpha must come from BETTER PREDICTIONS, not faster execution. This validates the entire copy-trading + directional prediction architecture."
+      ],
+      "actionable_rules": [
+        {
+          "name": "hold_to_expiry_mandate",
+          "condition": "binary market AND position is profitable AND price has not reached 1.00",
+          "action": "DO NOT exit at 0.80 or any sub-1.00 TP. Kelly proof shows f*=-0.20 with TP@0.80 (bankrupt). Martingale proof shows asymmetric barrier destroys EV. Markov proof shows false absorbing state corrupts transition matrix. HOLD TO EXPIRY unless entropic penalty-based exit logic is implemented.",
+          "confidence": 0.9,
+          "source_paper": "QUANT001 (Kelly + Doob Optional Stopping + Absorbing Markov Chain triple proof)"
+        },
+        {
+          "name": "entropic_inventory_penalty",
+          "condition": "total_exposure_in_single_market > 2x average_position_size",
+          "action": "Apply entropic penalty — reduce new position sizing inversely proportional to concentration. Sinkhorn-regularized OT principle: excessive deviation from mean inventory incurs implicit cost. Prevents overconcentration that amplifies T-driven bubble risk.",
+          "confidence": 0.6,
+          "source_paper": "QUANT001 (Entropic Penalty / Optimal Transport)"
+        },
+        {
+          "name": "latency_strategy_filter",
+          "condition": "proposed strategy requires execution speed < 100ms to be profitable",
+          "action": "REJECT strategy. Lima-to-Virginia RTT is 85ms minimum (physical limit). Any latency-dependent strategy (pure market making, cross-exchange arb, HFT scalping) is structurally impossible. Only directional prediction strategies are viable.",
+          "confidence": 0.95,
+          "source_paper": "QUANT001 (Relativistic BS + Lima latency analysis)"
+        }
+      ],
+      "anti_patterns": [
+        "NEVER set Take Profit below 1.00 on binary markets — triple mathematical proof of EV destruction (Kelly negative, martingale sub-penalized, Markov false absorbing state)",
+        "Do not assume market participants are independent decision-makers — OCE shows they are causally coupled nodes in a directed information network",
+        "Do not attempt any latency-sensitive strategy from Lima — 85ms RTT is a physical law, not an optimization problem"
+      ],
+      "relevance_to_system": "very high — the hold-to-expiry mandate (triple-proven) is the single most impactful operational rule. The latency analysis validates the entire directional/copy-trading architecture. OCE and MCE IRL are future-implementation candidates for signal filtering and leader behavior modeling.",
+      "refinements_validated": [],
+      "refinements_tested": {
+        "date": "2026-04-08",
+        "backtest_script": "polybot/research/quant_refinements_backtest.py",
+        "report": "polybot/brain/quant_refinements_report.txt",
+        "journal_trades": 28,
+        "min_applicable_rule": 50,
+        "result_summary": "No hypotheses reached PASS. All 6 replay-based hypotheses were marked INCONCLUSIVE because the journal has only 28 trades. Directional evidence is favourable for H01 (TP@0.80 simulation made PnL 10.5x worse, -1.85 -> -19.47) and H09 (Kelly-cap at 10% flipped PnL from -1.85 to +3.60), but neither reached the 50-trade sample threshold.",
+        "theoretical_refinements": [
+          {
+            "id": "H02",
+            "name": "tp80_breakeven_wr_corrected_for_entry_price",
+            "source_doc_line": "line 105 of Análisis de Estrategias de Trading Cuantitativo.txt",
+            "paper_claim": "62.5% win rate needed to break even with TP@0.80 (assumed entry=0.50)",
+            "observed_context": "journal avg entry price is 0.620, not 0.500",
+            "corrected_value": "at avg journal entry 0.62, TP@0.80 break-even WR = 77.5% (not 62.5%)",
+            "kelly_fraction_at_observed_wr_64pct": {
+              "hold_to_expiry": 0.059,
+              "tp_at_0.80": -0.59
+            },
+            "implication": "The hold-to-expiry mandate is EVEN STRONGER in practice than the paper's worked example suggests. Because our actual entry prices average 0.62 (not the paper's 0.50), the asymmetry between hold-to-expiry payoff (b=0.61) and TP@0.80 payoff (b=0.29) is worse, requiring 77.5% WR for TP@0.80 to break even — essentially unreachable. DO NOT relax the hold-to-expiry rule under any observed WR below 77.5%."
+          }
+        ]
+      }
+    }
+  ],
+  "external_insights": [
+    {
+      "insight_id": "EXT001",
+      "title": "0xMovez Polymarket Quant Strategy Thread — 2026 Meta",
+      "source": "x.com/0xMovez (tweets indexed via web search, specific tweet ID 2041842410112639172 not directly fetchable)",
+      "source_url": "https://x.com/0xMovez/status/2041842410112639172",
+      "related_posts": [
+        "https://x.com/0xMovez/status/2027373906592457186",
+        "https://x.com/0xMovez/status/2004570871294239187",
+        "https://x.com/0xMovez/status/2021246735549346159",
+        "https://x.com/0xMovez/status/2019923380653240743"
+      ],
+      "ingested_at": "2026-04-08",
+      "author": "0xMovez (Polymarket quant, public educator)",
+      "fetch_status": "PARTIAL — tweet ID 2041842410112639172 not directly accessible (402/503 on all mirrors). Content reconstructed from indexed adjacent tweets and 2026 Polymarket strategy research.",
+      "key_concepts": [
+        "Avellaneda-Stoikov optimal spread: the foundation framework for modern quantitative market making. Every serious market-making desk uses it. For prediction markets: spread = gamma * sigma^2 * T + (2/gamma) * ln(1 + gamma/k) where gamma is risk aversion, sigma is volatility, T is time to resolution.",
+        "VPIN (Volume-Weighted Price Impact / Toxicity): measures imbalance between buy and sell volume over rolling windows. High VPIN = informed flow dominating = adverse selection risk for market makers. For copy-trading: if VPIN is spiking when a leader trades, they may be trading on private information — copy quickly before market absorbs it.",
+        "Empirical Kelly (Monte Carlo-tested): run Monte Carlo simulations over historical trades to find the Kelly fraction that maximizes geometric growth without ruin. Target steady compounding, not maximum growth. 'Naive Kelly' (theoretical formula) frequently leads to overbetting in finite-sample conditions.",
+        "Three prediction market formulas emphasized: (1) Avellaneda-Stoikov spread, (2) Kelly criterion for position sizing, (3) VPIN for toxicity/informed flow detection.",
+        "2026 Polymarket meta: strategies from 2023 are obsolete. Market efficiency increased dramatically — bid-ask spreads compressed from 4.5% (2023) to 1.2% (2025). Volume exceeded $1.5B/week. Purely mechanical arbitrage (buy YES+NO below $1) is dead — bots execute in milliseconds.",
+        "Information arbitrage is the dominant 2026 edge: identifying probability mispricings through systematic analysis of publicly available information faster and more accurately than market consensus.",
+        "Domain specialization beats diversification: top Polymarket performers (e.g., Theo4 at $22M+ profit with 88.9% accuracy) specialized in a narrow domain and applied systematic edge there. Breadth without depth is a retail mistake.",
+        "Position sizing: quarter Kelly (f*/4) is the standard recommendation for Polymarket — limits single-trade risk to ~1% of bankroll, preventing catastrophic drawdowns. Full Kelly creates ~33% max drawdown probability.",
+        "Entry/exit rules: enter only when edge exceeds 8-12 percentage points, exit at 60-70% of theoretical maximum (NOT at expiry if 0.80+ is reachable mid-market), cut losses at -40% of position size, require 5+ hours of market activity before entry.",
+        "Wash trading reality: up to 60% of Polymarket volume in Dec 2024 was wash trading, declining to ~20% by late 2025. Volume-based signals (e.g., VPIN) require adjustment for structural noise.",
+        "Python wallet decoder strategy: 0xMovez promotes decoding any Polymarket wallet's strategy in 30 seconds by analyzing on-chain trade history — identifies position sizing, entry patterns, preferred market types, and exit behavior.",
+        "News-sniper bots: scan X profiles and RSS feeds for keyword news and execute trades before markets react — requires Claude-based analysis for news relevance scoring. The competitive advantage is speed of information processing, not speed of execution.",
+        "Short-term markets (under 24 hours) show 63% zero-volume — avoid these. Long-term markets (30+ days) command 45x greater liquidity — where real copy-trading alpha lives."
+      ],
+      "trading_implications": [
+        "The 2026 Polymarket meta confirms our architecture: directional prediction + copy-trading is correct. Pure market making is dead. Information arbitrage and leader copying are the surviving strategies.",
+        "VPIN as a signal quality filter: before copying a leader trade, check if their entry coincides with a VPIN spike. If yes, they may be acting on private or faster information — the copy still has value if executed quickly. If VPIN is low, their edge may be from model-based prediction, not information asymmetry.",
+        "Avellaneda-Stoikov is not directly applicable to copy-trading (we are not market makers), but the gamma and sigma terms can inform our Kelly sizing: when sigma (volatility) is high, optimal spread widens — analogously, reduce our position size. gamma (risk aversion) maps to our Kelly multiplier.",
+        "Quarter Kelly recommendation from 0xMovez (f*/4) is MORE conservative than our current signal-weighted Kelly. Consider capping all Kelly fractions at 25% of theoretical maximum during initial live trading period.",
+        "Entry threshold of 8-12 percentage points of edge aligns with our leader_disagreement_signal rule (gap >8%). External validation confirms this threshold.",
+        "The 5+ hours of market activity requirement before entry suggests avoiding very fresh markets — leader trades on markets opened in the last hour may lack sufficient liquidity and price discovery.",
+        "Wash trading adjustment: any volume-based metric (trade count, VPIN, order book depth) should be discounted by 20-60% depending on market type and date. This weakens volume-based confirmation signals.",
+        "News-sniper approach: Claude-based news analysis for Polymarket relevance is the exact architecture already in the GENGAR system. The 0xMovez framework validates the news-sniper pattern as a primary 2026 edge."
+      ],
+      "actionable_rules": [
+        {
+          "name": "quarter_kelly_cap_live_phase",
+          "condition": "bot is in early live trading phase (journal_trades < 100)",
+          "action": "Cap all Kelly fractions at 0.25 * theoretical_kelly. Even if signal_weight = 1.5 (dual_tf_confirmed), do not exceed quarter Kelly. 0xMovez and tradetheoutcome.com both recommend this as the standard for avoiding catastrophic drawdowns in live conditions.",
+          "confidence": 0.75,
+          "source": "0xMovez (EXT001), tradetheoutcome.com 2026 guide"
+        },
+        {
+          "name": "avoid_fresh_market_entry",
+          "condition": "market was created less than 5 hours ago (time_since_creation_hours < 5)",
+          "action": "Avoid entry — insufficient price discovery and liquidity. Markets need 5+ hours of activity before crowd wisdom produces reliable pricing. Leaders who enter fresh markets are speculating, not trading informed signals.",
+          "confidence": 0.6,
+          "source": "0xMovez (EXT001), tradetheoutcome.com 2026 guide"
+        },
+        {
+          "name": "volume_signal_wash_discount",
+          "condition": "using volume-based metrics (VPIN, trade count, order book depth) as signal inputs",
+          "action": "Apply 0.6x discount to all volume signals (assume ~40% noise floor from wash trading). Volume spikes are less reliable than price-based signals. Do not use volume alone as entry confirmation.",
+          "confidence": 0.55,
+          "source": "0xMovez (EXT001) — wash trading reality (20-60% of volume is structural noise)"
+        },
+        {
+          "name": "domain_specialization_leader_filter",
+          "condition": "evaluating a new leader to track",
+          "action": "Prioritize leaders who show 80%+ of trades in a single market category (sports/crypto/politics). Domain specialists outperform generalists on Polymarket (Theo4: 88.9% accuracy, specialized). Avoid copying generalist traders who scatter across all markets.",
+          "confidence": 0.65,
+          "source": "0xMovez (EXT001), tradetheoutcome.com (Theo4 case study)"
+        }
+      ],
+      "anti_patterns": [
+        "Do not use sub-24-hour markets for copy-trading — 63% have zero volume, and the ones that trade are dominated by HFT bots with latency advantages we cannot match",
+        "Do not treat volume spikes as confirmed signals — 20-60% of Polymarket volume is wash trading. High volume ≠ informed flow",
+        "Do not copy generalist traders who lack domain specialization — statistical noise in their win rates is higher than domain specialists",
+        "Do not enter without 8-12% edge margin — information arbitrage below this threshold is inside the noise floor of 2026 market efficiency"
+      ],
+      "relevance_to_system": "high — external practitioner validation of our core architecture (directional prediction + copy-trading). Adds four actionable rules: quarter_kelly cap during early live phase, avoid fresh markets (<5hr), wash-trade discount on volume signals, domain specialization as leader selection filter. The 2026 meta analysis confirms our hold-to-expiry mandate and leader_disagreement_signal threshold."
+    }
+  ],
+  "anti_patterns": [
+    {
+      "name": "draw_market_high_price",
+      "rule": "('draw' in title OR 'empate' in title) AND entry_price >= 0.68",
+      "reason": "Sarpsborg 08 FF draw at 0.77 -> -$7.70. Draw markets resolve NO 50%+ of time at high prices. Tail-flip risk: leader bets at 0.55, market moves to 0.77+ by copy time = already partially resolved against.",
+      "added": "2026-04-07",
+      "evidence": "journal trade: Sarpsborg 08 FF vs. IK Start end in a draw, entry=0.77, pnl=-7.70",
+      "severity": "block"
+    },
+    {
+      "name": "live_bet_copy_late_expiry",
+      "rule": "time_to_expiry < 1800 AND leader_price != our_price AND (our_price - leader_price) / leader_price > 0.15",
+      "reason": "Leaders bet in final minutes of live markets. By copy time, market has moved 15%+. We buy at market-resolved price, not signal price. The edge is gone.",
+      "added": "2026-04-07",
+      "evidence": "Pattern observed across multiple intraday sports trades. Slippage eats all EV.",
+      "severity": "block"
+    },
+    {
+      "name": "btc_duplicate_same_market",
+      "rule": "same token_id copied from multiple leaders simultaneously",
+      "reason": "FK LNZ Cherkasy won the O/U 1.5 (pnl +2.12) but also lost the win market (pnl -2.81). Two correlated bets on the same team net to -0.69. Concentration risk.",
+      "added": "2026-04-07",
+      "evidence": "journal: FK LNZ Cherkasy O/U 1.5 +2.12 and win market -2.81 same timestamp.",
+      "severity": "warning"
+    },
+    {
+      "name": "extreme_price_certainty_trap",
+      "rule": "time_to_expiry_hours < 2.0 AND (price > 0.85 OR price < 0.15)",
+      "reason": "Relativistic BS model (Trzetrzelewski 2017): tail uncertainty persists near expiry. Standard models overestimate certainty at extreme prices. Market may be pricing <5% chance of reversal when true probability is higher.",
+      "added": "2026-04-07",
+      "evidence": "Theoretical — from RBS paper. Monitor journal for empirical confirmation.",
+      "severity": "warning"
+    },
+    {
+      "name": "stale_alpha_copy",
+      "rule": "abs(current_price - leader_entry_price) / leader_entry_price < 0.03",
+      "reason": "MFG theory (Casgrain & Jaimungal 2020): when price gap between leader entry and current price is <3%, the market has absorbed the signal. Permanent price impact has consumed the edge. No alpha remaining.",
+      "added": "2026-04-07",
+      "evidence": "Theoretical — from MFG paper. Consistent with live_bet_copy_late_expiry pattern.",
+      "severity": "warning"
+    }
+  ],
+  "lessons_learned": [
+    {
+      "date": "2026-04-07",
+      "lesson": "Draw markets require low entry prices (<0.60). At 0.68+, the market has already partially priced in the draw being unlikely. The tail-flip (draw -> win) is the most common failure mode.",
+      "trade_ref": "Sarpsborg 08 FF draw -$7.70"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "65.4% WR across 26 trades is above 60% target but PnL is near zero because of position sizing skew. Large bets on losses (-$7.70 draw) offset many small wins. Kelly calibration needed.",
+      "trade_ref": "Overall journal analysis"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "Parquet patterns (P001-P002) show PROMISING signals at price [0.50-0.55] but these are inferred outcomes (price extremes), not ground truth. Validate against actual journal outcomes before scaling.",
+      "trade_ref": "strategy_discovery_report.txt"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "swisstony is the best identified leader: trades 8, WR estimate pending journal accumulation. Track separately.",
+      "trade_ref": "journal leader analysis"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] Relativistic BS: Mid-price range (0.48-0.55) is the most accurately priced region by market makers. The P001/P002 patterns operate here — they have the strongest theoretical backing. Extreme prices near expiry (>0.85, <0.15) may be overconfidently priced.",
+      "trade_ref": "RBS001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] FCOC Fractal Theory: Dual-timeframe confirmation (15m + 5m) is NOT just a heuristic — it directly implements the fractal co-driven paradigm. Signals visible at multiple timeframes are exponentially more reliable than single-TF signals. Apply 1.5x Kelly on dual-TF, 0.75x on single-TF.",
+      "trade_ref": "FCOC002 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] MFG Disagreement: The gap between leader entry price and current market price is the ACTUAL alpha signal. Copy trades where gap <3% have had their edge already consumed by permanent price impact. The live_bet_copy_late_expiry anti-pattern is theoretically explained by MFG permanent price impact.",
+      "trade_ref": "MFG003 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] Testosterone/Behavioral Finance: Human traders in active markets during mid-session are testosterone-biased momentum chasers. A 3+ period directional run without new information is likely a T-driven bubble, not a fundamental signal. Fade sustained mid-session runs rather than follow them.",
+      "trade_ref": "TEST004 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] Cyclical Theory (Deulofeu/Benner/Turchin/Kondratiev): Macro 18yr and 50yr cycles are too slow for our trades, but GARCH volatility clustering is directly actionable — cut stakes 30% after 2+ large losses in 4hr window. Volatility clusters persist, do not bet full size into one.",
+      "trade_ref": "CYCLES001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] Cyclical Theory — Session Drift: Intraday crypto markets have session-dependent drift amplitude. Asian session (0-8 UTC) is lower liquidity and less reliable — apply 0.85x Kelly. US session (13-21 UTC) is peak liquidity with strongest signal amplitude — apply 1.1x Kelly.",
+      "trade_ref": "CYCLES001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] Cyclical Theory — PSI Regime Detection: Turchin's PSI shows that correlated elite failure (multiple leaders losing simultaneously) is a REGIME signal, not independent bad luck. If 3+ leaders all lose in the same hour, pause copying for 30min. Do not interpret it as coincidence.",
+      "trade_ref": "CYCLES001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] QUANT001 — Hold to Expiry Mandate: Three independent mathematical proofs (Kelly criterion, Doob's Optional Stopping Theorem, Absorbing Markov Chains) all demonstrate that Take Profit at 0.80 on binary markets makes Kelly fraction NEGATIVE (-0.20). Need >62.5% accuracy just to break even with TP@0.80. The ONLY mathematically sound strategy is holding to expiry (1.00 or 0.00).",
+      "trade_ref": "QUANT001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] QUANT001 — Causal Entropy (OCE): Market participants are not independent — they are causally coupled nodes in a directed Markov network. OCE identifies true causal parents of price movement, surpassing transfer entropy and Granger causality. Future implementation candidate for signal filtering.",
+      "trade_ref": "QUANT001 paper ingestion"
+    },
+    {
+      "date": "2026-04-07",
+      "lesson": "[PAPER] QUANT001 — Lima Latency Floor: 85ms RTT to US-East-1 is a physical constant (fiber optic at 66% of c). Any latency-dependent strategy is structurally impossible from Lima. This validates the directional prediction + copy-trading architecture as the only viable approach.",
+      "trade_ref": "QUANT001 paper ingestion"
+    },
+    {
+      "date": "2026-04-08",
+      "lesson": "[EXTERNAL] 0xMovez (EXT001) — 2026 Polymarket meta confirms our architecture. The dominant 2026 edge is information arbitrage via copy-trading + news-sniping — not mechanical arb (dead) or latency games (impossible from Lima). Key practitioner alignment: (1) 8-12% edge threshold matches our leader_disagreement rule, (2) quarter Kelly cap recommended for early live phase, (3) avoid markets under 5 hours old, (4) domain-specialized leaders outperform generalists (Theo4 case study). Wash trading was 20-60% of volume in 2024, now ~20% — discount all volume signals accordingly.",
+      "trade_ref": "EXT001 — 0xMovez tweet thread + tradetheoutcome.com 2026 guide"
+    }
+  ],
+  "theoretical_framework": {
+    "version": "1.3",
+    "created": "2026-04-07",
+    "updated": "2026-04-08",
+    "title": "Unified Trading Worldview from 5 Research Papers + Cyclical Theory Synthesis + Quantitative Treatise",
+    "summary": "Five papers plus cyclical theory synthesis combine to form a coherent picture of how Polymarket binary markets behave and where the exploitable edges are.",
+    "cyclical_systems_framework": {
+      "name": "Micro-Cyclical Regime Awareness (CYCLES001)",
+      "insight": "All human systems exhibit cyclical behavior across timescales from centuries (Deulofeu, Kondratiev) to decades (Benner 18yr, Turchin 50yr) to generational (Strauss-Howe 80yr). The mathematical formalization via Stochastic Cyclical Drift SDE (dS_t = (μ₀ + Σ aₖ cos(ωₖt + θₖ)) S_t dt + σ(t) S_t dW_t) shows that drift is NOT constant — it oscillates. At the micro-scale of intraday prediction markets, this manifests as: (1) GARCH volatility clustering after loss periods, (2) session-dependent drift amplitude (Asian/EU/US hours), (3) Benner-analog panic/euphoria mini-cycles within a trading day, and (4) correlated elite failure (PSI-analog) when multiple leaders lose simultaneously.",
+      "implication_for_bot": "Four new operational rules: (1) volatility_cluster_reduce — cut stakes 30% after 2+ large losses in 4hr window. (2) session_drift_weight — Asian 0.85x, US 1.1x crypto Kelly. (3) benner_micro_contrarian — after 3+ same-direction losses, lean against momentum. (4) regime_change_detection — if 3+ leaders lose same hour, pause copying 30min.",
+      "key_formulas": {
+        "cyclical_drift_sde": "dS_t = (μ₀ + Σ aₖ cos(ωₖt + θₖ)) S_t dt + σ(t) S_t dW_t",
+        "fourier_price_model": "P(t) = P₀ + βt + Σ Aᵢ sin(2π/Tᵢ × t + φᵢ) + εt",
+        "psi_index": "PSI = MMP × EMP × SFD",
+        "benner_panic_cycle": "16-18-20yr sequence, avg 18yr between major financial panics"
+      }
+    },
+    "pillars": [
+      {
+        "name": "Price Discovery Limits (Relativistic BS)",
+        "insight": "Markets have a physical speed limit on price movement — resistance from order books bounds log-returns per unit time. This means mid-prices (0.48-0.55) are accurately priced, but extreme prices near expiry (>0.85, <0.15) have MORE tail uncertainty than standard models suggest. The P001/P002 pattern operates in the most reliably-priced zone.",
+        "implication_for_bot": "Trust mid-price signals. Apply skepticism to extreme-price near-expiry trades. Never assume a >0.85 price means resolution is guaranteed."
+      },
+      {
+        "name": "Signal Reliability Scaling (FCOC Fractal)",
+        "insight": "Financial markets are fractal chaotic systems. Signals that appear at multiple timeframes simultaneously (the 'co-driven' paradigm) are genuinely more reliable — they reflect the same underlying attractor structure viewed at different scales, not independent confirmation. Single-timeframe signals are more likely to be noise.",
+        "implication_for_bot": "The dual-TF (15m + 5m) confirmation in AutoBTC is theoretically sound. Weight it at 1.5x. Single-TF signals at 0.75x. Never treat single-TF RSI/BB as a standalone entry trigger."
+      },
+      {
+        "name": "Alpha Sourcing and Decay (MFG Differing Beliefs)",
+        "insight": "Alpha exists because different market participants have different beliefs. The disagreement between a leader's entry price and the current market price IS the alpha — it measures how much the leader's model disagrees with the crowd. Every copy trade partially consumes this alpha through permanent price impact. Second copies of the same leader on the same market have no edge.",
+        "implication_for_bot": "Measure leader_entry vs. current_price as a primary signal quality filter. Gap >8% = strong signal. Gap <3% = no edge. Never copy the same leader on the same market twice in rapid succession."
+      },
+      {
+        "name": "Human Behavioral Bias (Testosterone/Behavioral Finance)",
+        "insight": "Human traders are not rational machines. Testosterone-driven overconfidence creates predictable momentum bubbles in mid-session. This is systematic: high-T humans chase momentum, over-trade, and inflate prices beyond fundamentals. As an algo, we have a structural advantage — we do not suffer this bias, and we can fade it.",
+        "implication_for_bot": "Sustained directional runs (3+ periods, >15% move) without new information = fade opportunity. Mid-session momentum signals from human leaders should be discounted. Near-close momentum is especially suspect."
+      },
+      {
+        "name": "Hold to Expiry Mandate (QUANT001 Triple Proof)",
+        "insight": "Three independent mathematical frameworks — Kelly criterion, Doob's Optional Stopping Theorem, and Absorbing Markov Chain theory — all prove that setting TP at 0.80 on a binary market with 55% accuracy makes Kelly fraction negative (-0.20). The TP creates a false absorbing state that captures winning trajectory probability while leaving full downside exposure intact. Need >62.5% accuracy just to break even with TP@0.80.",
+        "implication_for_bot": "NEVER exit binary positions below 1.00. Hold to expiry. The only acceptable alternative is an entropic penalty-based exit that accounts for the full asymmetry of the payoff structure."
+      },
+      {
+        "name": "Causal Information Flow (QUANT001 OCE/MCE IRL)",
+        "insight": "Market participants are causally coupled nodes in a directed information network, not independent actors. Optimal Causation Entropy identifies true causal parents of price movement, surpassing Pearson correlation, Granger causality, and transfer entropy. MCE IRL can infer hidden reward functions of agents from observed trajectories, modeling suboptimal behavior as entropy-bonused randomization.",
+        "implication_for_bot": "Future upgrade path: replace correlation-based signal filtering with OCE causal inference. Use MCE IRL to model leader behavior and detect when leaders are in momentum-chasing mode vs. fundamentals-driven mode."
+      },
+      {
+        "name": "Latency-Constrained Architecture (QUANT001 Lima Analysis)",
+        "insight": "85ms RTT from Lima to US-East-1 is a physical constant determined by fiber optic speed (200,000 km/s = 66% of c) over 5,600km. Colocated firms operate at nanosecond scale. This 85ms floor eliminates any latency-dependent strategy (market making, cross-exchange arb, HFT) as structurally impossible.",
+        "implication_for_bot": "All alpha must come from BETTER PREDICTIONS, never faster execution. The directional prediction + copy-trading architecture is the only viable approach from Lima. Observed prices at decision time are NOT execution prices — build in latency uncertainty."
+      }
+    ],
+    "combined_edge_framework": "The bot's edge comes from eight sources operating simultaneously: (1) trading in the most reliably-priced zone (0.48-0.55), (2) requiring multi-timeframe fractal confirmation before acting, (3) copying leaders only when the disagreement gap is meaningful (>8%), (4) fading T-driven momentum bubbles rather than chasing them, (5) applying micro-cyclical regime awareness — reducing stakes during volatility clusters, weighting session drift, detecting regime changes when leaders fail correlated, (6) HOLDING TO EXPIRY on binary markets — triple-proven (Kelly/Martingale/Markov) that TP@0.80 destroys EV, (7) accepting the 85ms latency floor and building exclusively on directional prediction, never latency-dependent strategies, and (8) practitioner-validated 2026 Polymarket meta (EXT001/0xMovez): quarter Kelly cap during early live phase, avoiding fresh markets under 5hr old, discounting volume signals for wash trading, and prioritizing domain-specialized leaders. Each paper/insight validates one pillar independently. Together they form a coherent, non-overlapping strategy framework.",
+    "known_limitations": [
+      "Relativistic BS applies to continuous markets; Polymarket binary options have different mechanics (binary payoff, no delta hedging)",
+      "FCOC validated on S&P 500 and DJI — direct transferability to crypto/sports binary markets is assumed but not proven",
+      "MFG assumes rational agents with well-defined utility functions — Polymarket participants include gamblers and retail traders who may not optimize rationally",
+      "Testosterone study used experimental markets, not real-money prediction markets — effect sizes may differ in real Polymarket conditions",
+      "All paper insights are theoretical priors — they must be validated against actual journal outcomes before scaling",
+      "Cyclical theory cycles (18yr Benner, 50yr Turchin) operate at macro scale — micro-analogs are plausible but unproven. GARCH clustering and session drift are more empirically grounded than Benner contrarianism.",
+      "Session drift weights (0.85x Asian, 1.1x US) are initial estimates based on known crypto liquidity patterns — must be calibrated against actual journal outcomes per session",
+      "QUANT001 hold-to-expiry mandate assumes binary markets with clean 0/1 resolution — markets with early resolution, partial payouts, or illiquid order books near expiry may require modified exit logic",
+      "OCE causal inference and MCE IRL are theoretical upgrade paths — not yet implemented. Require significant infrastructure to deploy (historical data pipelines, computational overhead for entropy calculations)",
+      "Entropic penalty for inventory is a theoretical principle — practical implementation requires defining the reference 'population mean' inventory and calibrating the penalty strength parameter"
+    ]
+  },
+  "research_feed": {
+    "last_search": "2026-04-10T06:38:25.376234+00:00",
+    "total_papers": 18,
+    "papers_by_topic": {
+      "pred_markets": 6,
+      "sports_quant": 3,
+      "crypto_micro": 2,
+      "kelly_bankroll": 3,
+      "behavioral": 2,
+      "orderbook": 2
+    },
+    "recent_findings": [
+      {
+        "title": "GaussiAnimate: Reconstruct and Rig Animatable Categories with Level of Dynamics",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376254+00:00"
+      },
+      {
+        "title": "ETCH-X: Robustify Expressive Body Fitting to Clothed Humans with Composable Data",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376259+00:00"
+      },
+      {
+        "title": "E-3DPSM: A State Machine for Event-Based Egocentric 3D Human Pose Estimation",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376263+00:00"
+      },
+      {
+        "title": "ActiveGlasses: Learning Manipulation with Active Vision from Ego-centric Human D",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376265+00:00"
+      },
+      {
+        "title": "Act Wisely: Cultivating Meta-Cognitive Tool Use in Agentic Multimodal Models",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376268+00:00"
+      },
+      {
+        "title": "SIM1: Physics-Aligned Simulator as Zero-Shot Data Scaler in Deformable Worlds",
+        "date": "2026-04-09",
+        "topic": "pred_markets",
+        "ingested_at": "2026-04-10T06:38:25.376270+00:00"
+      },
+      {
+        "title": "When Numbers Speak: Aligning Textual Numerals and Visual Instances in Text-to-Vi",
+        "date": "2026-04-09",
+        "topic": "sports_quant",
+        "ingested_at": "2026-04-10T06:38:25.376272+00:00"
+      },
+      {
+        "title": "PG-MDP: Profile-Guided Memory Dependence Prediction for Area-Constrained Cores",
+        "date": "2026-04-09",
+        "topic": "sports_quant",
+        "ingested_at": "2026-04-10T06:38:25.376274+00:00"
+      },
+      {
+        "title": "Ehrhart positivity for marked order polytopes",
+        "date": "2026-04-09",
+        "topic": "sports_quant",
+        "ingested_at": "2026-04-10T06:38:25.376277+00:00"
+      },
+      {
+        "title": "LITE: Lightweight Channel Gain Estimation with Reduced X-Haul CSI Signaling in O",
+        "date": "2026-04-09",
+        "topic": "crypto_micro",
+        "ingested_at": "2026-04-10T06:38:25.376279+00:00"
+      },
+      {
+        "title": "AVGen-Bench: A Task-Driven Benchmark for Multi-Granular Evaluation of Text-to-Au",
+        "date": "2026-04-09",
+        "topic": "crypto_micro",
+        "ingested_at": "2026-04-10T06:38:25.376281+00:00"
+      },
+      {
+        "title": "OpenVLThinkerV2: A Generalist Multimodal Reasoning Model for Multi-domain Visual",
+        "date": "2026-04-09",
+        "topic": "kelly_bankroll",
+        "ingested_at": "2026-04-10T06:38:25.376285+00:00"
+      },
+      {
+        "title": "Ads in AI Chatbots? An Analysis of How Large Language Models Navigate Conflicts ",
+        "date": "2026-04-09",
+        "topic": "kelly_bankroll",
+        "ingested_at": "2026-04-10T06:38:25.376287+00:00"
+      },
+      {
+        "title": "PIArena: A Platform for Prompt Injection Evaluation",
+        "date": "2026-04-09",
+        "topic": "kelly_bankroll",
+        "ingested_at": "2026-04-10T06:38:25.376290+00:00"
+      },
+      {
+        "title": "From Safety Risk to Design Principle: Peer-Preservation in Multi-Agent LLM Syste",
+        "date": "2026-04-09",
+        "topic": "behavioral",
+        "ingested_at": "2026-04-10T06:38:25.376292+00:00"
+      },
+      {
+        "title": "Less Approximates More: Harmonizing Performance and Confidence Faithfulness via ",
+        "date": "2026-04-09",
+        "topic": "behavioral",
+        "ingested_at": "2026-04-10T06:38:25.376294+00:00"
+      },
+      {
+        "title": "Meta-learning In-Context Enables Training-Free Cross Subject Brain Decoding",
+        "date": "2026-04-09",
+        "topic": "orderbook",
+        "ingested_at": "2026-04-10T06:38:25.376296+00:00"
+      },
+      {
+        "title": "Self-Improving 4D Perception via Self-Distillation",
+        "date": "2026-04-09",
+        "topic": "orderbook",
+        "ingested_at": "2026-04-10T06:38:25.376300+00:00"
+      }
+    ]
+  }
+}

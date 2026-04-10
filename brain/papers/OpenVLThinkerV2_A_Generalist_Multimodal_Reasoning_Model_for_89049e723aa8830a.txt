@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: OpenVLThinkerV2: A Generalist Multimodal Reasoning Model for Multi-domain Visual Tasks
+Source: arxiv
+Date: 2026-04-09
+Authors: Wenbo Hu, Xin Chen, Yan Gao-Tian
+URL: https://arxiv.org/abs/2604.08539v1
+Topic: Kelly Criterion
+Relevance to GENGAR: kelly_engine — sizing every trade
+Ingested: 2026-04-10T06:38:08.565181+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Group Relative Policy Optimization (GRPO) has emerged as the de facto Reinforcement Learning (RL) objective driving recent advancements in Multimodal Large Language Models. However, extending this success to open-source multimodal generalist models remains heavily constrained by two primary challenges: the extreme variance in reward topologies across diverse visual tasks, and the inherent difficulty of balancing fine-grained perception with multi-step reasoning capabilities. To address these iss
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: fractional Kelly criterion optimal betting size

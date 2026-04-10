@@ -38,12 +38,10 @@ CLOB_API        = "https://clob.polymarket.com"
 
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
-def _alchemy_wss() -> str:
-    url = CONFIG.polygon_rpc_url
-    if "alchemy.com" in url:
-        api_key = url.rstrip("/").split("/")[-1]
-        return f"wss://polygon-mainnet.g.alchemy.com/v2/{api_key}"
-    return ""
+def _derive_wss() -> str:
+    """Derive WSS from RPC URL — supports Alchemy + Ankr Premium."""
+    from core.config import derive_polygon_wss
+    return derive_polygon_wss()
 
 
 class WhaleDetector:
@@ -53,7 +51,7 @@ class WhaleDetector:
     ejecuta una orden FOK de MAX_COPY_USDC inmediatamente.
     """
 
-    def __init__(self, client, kill_switch: KillSwitch):
+    def __init__(self, client, kill_switch: KillSwitch, log_hub=None):
         from py_clob_client.client import ClobClient
         self.client = client
         self.ks     = kill_switch
@@ -61,17 +59,26 @@ class WhaleDetector:
         self._budget_total   = getattr(CONFIG, "whale_budget_usdc", MAX_COPY_USDC * 8)
         self._cooldown: dict[str, float] = {}
         self._seen_hashes: set[str] = set()
-        self._alch_wss       = _alchemy_wss()
+        self._alch_wss       = _derive_wss()
         self._use_alchemy    = bool(self._alch_wss)
         self._alchemy_retry_at: float = 0.0
         self._journal        = TradeJournal()
+        self._log_hub        = log_hub
 
     async def run(self):
         logging.info("[WHALE] Iniciado — detector de compras grandes")
+
+        # If SharedLogHub provided, register and wait (hub feeds us logs)
+        if self._log_hub is not None:
+            self._log_hub.register(self._handle_log)
+            logging.info("[WHALE] Usando SharedLogHub (sin WSS propio)")
+            await asyncio.Event().wait()  # wait forever — hub calls _handle_log
+            return
+
         backoff = 1.0
         while True:
             if not self._use_alchemy and self._alch_wss and time.time() >= self._alchemy_retry_at:
-                logging.info("[WHALE] Reintentando Alchemy WSS...")
+                logging.info("[WHALE] Reintentando premium WSS...")
                 self._use_alchemy = True
 
             wss_url = self._alch_wss if self._use_alchemy else _PUBLICNODE_WSS
@@ -81,12 +88,12 @@ class WhaleDetector:
             except Exception as e:
                 err_str = str(e)
                 if "429" in err_str and self._use_alchemy:
-                    logging.warning("[WHALE] Alchemy 429 → PublicNode fallback (reintento en 5 min)")
+                    logging.warning("[WHALE] Premium 429 → PublicNode fallback (reintento en 5 min)")
                     self._use_alchemy   = False
                     self._alchemy_retry_at = time.time() + 300
                     backoff = 1.0
                 else:
-                    rpc = "Alchemy" if self._use_alchemy else "PublicNode"
+                    rpc = "Premium" if self._use_alchemy else "PublicNode"
                     logging.warning(f"[WHALE] Reconectando en {min(backoff,30):.0f}s [{rpc}] — {e}")
                 await asyncio.sleep(min(backoff, 30))
                 backoff = min(backoff * 2, 30)

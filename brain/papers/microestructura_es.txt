@@ -1,0 +1,227 @@
+Microestrucutura de Mercado
+Jetzayn Casas.
+19 de septiembre de 2024
+Resumen
+Seplanteaunaperspectivateo´ricasobrelamicroestructuradelmercado,lacualnosayudara´a
+fundamentarlasideasdetradingquetengamos,basadosenlaactividadentiemporealobservada
+enelmercado.Lacomprensio´ndeestosconceptos,ayudaaentenderelporqu´edelosmovimientos
+delprecioenelentornoactualdelosmercados,loscualesserigenporo´rdenes-algoritmosynopor
+dibujos, patrones o teor´ıas de guru´s carentes de sentido lo´gico.
+1. Introduccio´n
+Elestudiodelamicroestructuraseorigin´ohacemuchasd´ecadas,susideasprincipalessemantienen
+vigentes en la actualidad: La mayor´ıa de los participantes del mercado utilizan ´ordenes a mercado y
+´ordenes l´ımite, estas dos son las m´as utilizadas (existen m´as derivadas de estas dos).
+Losmercadosfinancierossonlugaresquepermitenalosparticipantesdelmercadocompraryvender
+activos con la seguridad de que sus transacciones ser´an ejecutadas y contabilizadas correctamente. La
+mayor´ıa de los mercados centralizados incorporan un control de calidad similar para los productos
+financieros: los productos que se ofrecen en los mercados suelen ser estandarizados, la calidad se
+asegura a trav´es de un proceso de prelanzamiento as´ı como la distribuci´on de los participantes del
+mercado en tiempo real y sus ´ordenes (ejemplo futuros, acciones, opciones).
+2. Limit Order Books
+La suma de todas las ´ordenes l´ımite disponibles para ejecutarse contra ´ordenes a
+mercado en un determinado tiempo en un activo espec´ıfico, se le conoce como liquidez.
+A mayor cantidad de operadores usando ´ordenes l´ımite y mayor sea el taman˜o de las ´ordenes de
+estos operadores, el mercado ser´a m´as l´ıquido. La liquidez es necesariamente finita en los mercados
+actuales: El nu´mero de ´ordenes l´ımite es medible y cada orden l´ımite es finita. Para contabilizar estas
+´ordenes, la mayor´ıa de los mercados utilizan los Centralized Limit Order Books (CLOB), tambi´en
+llamados double-sided auction. Estos libros de ´ordenes se inventaron en los 70’s en Estados Unidos,
+luego fueron adoptados en los 80’s en Europa.
+En el modelo CLOB, todas las ´ordenes l´ımite se registran en un “libro”: una tabla con los incre-
+mentos de precios secuenciales y filas donde se registran todas las ´ordenes l´ımite que se colocaron en
+cadaprecio.Enteor´ıa,las´ordenesl´ımitesonsim´etricasentrecomprasyventas,tambi´enseasumeque
+siguen una curva de distribuci´on normal. La realidad es que ninguno de los dos se cumple, los libros
+no son normales y tampoco son sim´etricos.
+Cuando una nueva orden l´ımite llega al mercado, se coloca en la fila de ´ordenes l´ımite correspon-
+diente al precio. Dado que los mercados actuales tienen un incremento m´ınimo o tick, cada lugar est´a
+bien delimitado. A las ´ordenes l´ımite de compra en el precio m´as alto, se les conoce como best bid,
+estas ´ordenes se ven reflejadas en el precio como el best bid price y el taman˜o de estas ´ordenes se le
+llama best bid size. Para las ´ordenes de venta ocurre lo mismo, best ask, best ask price, best ask size,
+tambi´en se le suele llamar best offer. Para un momento de tiempo dado, existe un taman˜o
+agregado finito de todas las ´ordenes l´ımite publicadas en cada precio.[Ald13].
+Cuandounaordendecompraamercadollegaallibro,seemparejaconlas´ordenesl´ımitedeventa,
+comenzandoconaquellasqueseencuentranenelbestaskprice.Sieltaman˜odelaordenamercadoes
+mayor que el taman˜o de las ´ordenes l´ımite en el best ask, esta orden a mercado barrer´a a trav´es de las
+´ordenes del best ask produciendo un incremento en el precio, comi´endose toda la liquidez disponible
+1
+Figura 1: Ejemplo de un libro de ´ordenes.
+en esos ticks del precio. Este barrido deja un vac´ıo significativo de ´ordenes limite en el ask, lo cual
+incrementa la diferencia entre el precio del bid y del ask, esto produce un potencial deslizamiento de
+las siguientes ´ordenes a mercado. El proceso de emparejamiento de las ´ordenes de venta a mercado es
+similar. Las ´ordenes l´ımite de compra con precios iguales o mayores que el best bid se ejecutan como
+´ordenes a mercado de compra, lo mismo ocurre para las ventas.
+Si el taman˜o de la orden a mercado es menor que el taman˜o de las ´ordenes en el best ask y el best
+ask esta´ compuesto de muchas ordenes l´ımite, la decisi´on de c´omo se llenar´an estas ´ordenes depender´a
+del algoritmo que utilice el mercado. La mayor´ıa utiliza el algoritmo FIFO (first-in-first-out), aunque
+tambi´en algunos mercados utilizan el algoritmo pro-rata que ejecuta respecto a fracciones de cada
+bloque de ´ordenes l´ımite. El algoritmo FIFO, le da prioridad al tiempo, la orden que llega primero es
+la que se ejecuta con la orden entrante a mercado. Pro-rata ejecuta respecto a porcentajes del taman˜o
+de la ´orden en el libro. Para mayor informaci´on sobre los tipos de algoritmos visitar [CME16]
+Figura 2: Din´amica de las ´ordenes.
+3. Ejecuci´on de o´rdenes pasivas vs agresivas.
+Las ´ordenes pueden describirse como pasivas o agresivas. No es que unas maltraten a las otras y
+por eso son agresivas o que las pasivas se dejan que les hagan bulling, a lo que se refiere es al hecho de
+2
+laproximidadquetienenrespectoalprecioactualdelactivo.Unaordenl´ımitequeest´alejosdelprecio
+del mercado se considera pasiva. Entre m´as cerca del precio de mercado se encuentre la orden, m´as
+agresiva se considerar´a. La orden a mercado es la m´as agresiva, ya que est´a cruzando el spread para
+ser ejecutada en el precio del best bid o best ask. Las ´ordenes l´ımite que cruzan el spread se tratan
+como ´ordenes a mercado y tambi´en se consideran agresivas.
+Figura 3: O´rdenes agresivas y pasivas.
+Las ´ordenes a mercado disfrutan del beneficio la ejecuci´on asegurada, cruzan el spread y por lo
+tantoincurrenencostosdetransacci´onparaelexchange,elbroker,eloperadorytienequeenfrentarse
+a la incertidumbre del precio. Esta incertidumbre puede ser un componente muy costoso asociado a la
+ejecuci´on de ´ordenes a mercado. El tiempo que pasa entre que la orden se coloca y se luego se ejecuta,
+elpreciopuededeslizarse,resultandoenunaejecuci´onpeorquelaqueseten´ıaenelbestbid-bestask.
+El deslizamiento se puede deber a diversos factores:
+Muchas ´ordenes a mercado llegando al exchange, hay una diferencia entre el precio al que se
+manda la orden y el precio en el que se ejecuta. Comu´n en las noticias, cuando muchos traders
+ejecutan sus algoritmos simult´aneamente en una direcci´on.
+Una orden a mercado muy grande en relaci´on a la liquidez del libro, por lo tanto barre muchos
+niveles, ejecutando fracciones de orden en contra de las ´ordenes l´ımite disponibles en cada nivel
+de precio.
+Por el contrario, el precio de una orden l´ımite es fijo cuando se coloca en el libro, simplemente se
+an˜adeallimitorderbookyah´ısemantienehastaqueunaordenamercadollegueyseejecuteencontra
+de ella. Las ´ordenes l´ımite evitan cruzar el spread, evitando el costo que genera la orden a mercado.
+Sin embargo, las ´ordenes l´ımite muy agresivas que cruzan el spread se tratan como ´ordenes a mercado
+perotienenlaposibilidaddeobtenerunamejorejecuci´onqueuna´ordenl´ımiteenunprecioespec´ıfico.
+Las ´ordenes l´ımite tienen un riesgo importante, este es el riesgo de no ejecuci´on. Una ´orden l´ımite s´olo
+se ejecuta cuando se empareja con una orden a mercado en direcci´on opuesta. Por lo tanto una orden
+a mercado puede moverse muy r´apido, dejando la orden l´ımite sin ejecutar. Esto puede resultar un
+problema muy serio cuando se est´a buscando cerrar una posici´on. Las ´ordenes l´ımite incurren en un
+costo, el costo de no ser ejecutadas las ´ordenes.
+´
+4. Ordenes Complejas
+Debido a la competencia entre los negocios de emparejamiento de ´ordenes, los mercados han di-
+versificados sus ofertas. En respuesta a las dark pool, algunos exchanges han cambiado sus ´ordenes
+disponibles, creando las ordenes iceberg. Estas ´ordenes permiten a operadores de ´ordenes limite mos-
+trar s´olo una parte de su posici´on en los libros y mantener el resto de la orden oculta. En el FIFO,
+estas ´ordenes se ejecutan respecto al tiempo. Cuando una orden es emparejada contra una orden me-
+nor, la parte no ejecutada del iceberg es mandado al final de la cola. Igual que en las dark pools, la
+informaci´ondelicebergesreveladahastaqueseejecuta,laordenesdiseminadaporotrostradescomo
+un movimiento de un tick. Una orden iceberg cuesta m´as que una limite y una a mercado.
+Limitrisk:sirvenparacontenerelriesgo,incluyentrailingstopsqueseejecutancuandolaposici´on
+toca un determinado punto.
+Speedofexecution:Buscanlamayorrapidezenlaejecuci´on.Vanillamarketorder,marketonclose,
+midpoint del spread, sweep to fill.
+Price improvement: Estas ´ordenes obtienen un mejor precio a trav´es de volumenes altos.
+3
+Privacy: se env´ıan a una liquidez privada, escondiendo las ordenes de otros. No se muestran en el
+libro.
+Time to market: fill or kill, se cancela si no hay liquidez para llenar la orden. Good til cancel, se
+mantiene en el libro.
+Advanced trading: ordenes con gatillos cuantitativos como la volatilidad implicita en las opciones.
+Trading algoritmico: se ejecutan utilizando algoritmos, POV.
+Para una explicaci´on m´as detallada de los distintos tipos de ordenes derivadas visitar la p´agina de
+Trading Techonologies [Tec]
+5. El DOM y sus caracter´ısticas
+Ahora que se conoce la teor´ıa surge una pregunta bastante importante ¿c´omo puedo utilizar esta
+informaci´on para operar en mercados centralizados? Aqu´ı es donde entra en juego el DOM o tambi´en
+conocido como ladder. El DOM (depth of market o profundidad de mercado) es una herramienta que
+permite visualizar las ´ordenes a mercado y l´ımite en tiempo real, de ah´ı la importancia de entender la
+teor´ıa de la microstructura. El hecho de poder observar y analizar las ´ordenes ayuda a entender qu´e
+est´a pasando en este preciso momento en el mercado, eso se traducir´a a una toma de decisi´on por la
+interacci´on de las ´ordenes en el presente y no como lo hacen todas las metodolog´ıas que es viendo el
+pasado para predecir el futuro.
+La mayor´ıa de las plataformas de trading profesionales permiten el uso del DOM, es importante
+quealahoradeseleccionarunaplataformaobservesquecumpleconestacaracter´ıstica,denotenerla,
+evita esa plataforma. Por mencionar algunos nombres de plataformas: Jigsaw daytrader, ninjatrader,
+quantower, bookmap, investor rt, rithmic trader pro, sierra charts y trading technologies. Cualquiera
+de esas plataformas puede ser u´til.
+Gran parte de las plataformas permitir´a la visualizaci´on de las ´ordenes limite y el precio. Algu-
+nas plataformas m´as avanzadas permiten an˜adir perfil de volumen, ordenes ejecutadas a mercado, el
+u´ltimo trade ejecutado, etc. Es importante recalcar la teor´ıa, se necesita ver las ´ordenes l´ımite y a
+mercado, es decir, no es necesario an˜adir montones de informaci´on al DOM, no hay que sobrecargarse
+de informaci´on.
+Figura 4: DOM: Bid, precio y ask
+Sin embargo no se pueden ver las ´ordenes a mercado en este DOM, s´olo muestra ´ordenes l´ımite.
+Algu´nas plataformas permiten colocar las ejecuciones del bid y del ask a mercado, en dado caso que
+la plataforma no permita esa configuraci´on, bastar´a an˜adir un time and sales para poder analizar las
+4
+´ordenes a mercado ejecutadas. Esa ser´ıa la configuraci´on b´asica y que es posible en casi todas las
+plataformas.
+Figura 5: DOM y T&S
+5.1. ¿Qu´e estoy viendo en el dom?
+Una configuraci´on m´as eficiente se logra an˜adiendo ciertos aspectos como son: p´erdida y ganancia,
+ordenes de compra y venta ejecutadas en el tick actual, el bid con las ´ordenes l´ımite, el precio, el ask
+con sus ´ordenes l´ımite y un perfil de volumen. Esa configuraci´on, permite visualizar todo el panorama
+completo en un simple recuadro.
+Con esta configuraci´on, se puede observar todos lo puntos relevantes que nos exige la teor´ıa de la
+microestructura.
+6. ¿Por qu´e el precio se mueve?
+A partir de esta informaci´on dada por las ´ordenes, es sencillo definir la raz´on por la cual el precio
+semueve.Laraz´onfundamentalporlaqueelprecioavanzaoretrocedeuntickesporlainteracci´onde
+´ordenesamercadoyl´ımite.Elmercadonosemueveporquetienesunniveldefibonacci,mediasmoviles,
+una onda de elliot, tampoco se mueve por la oferta y la demanda y mucho menos por “orderblocks
+institucionales”,recalcandoqueestoss´olosondibujosquesegeneranapartirdelas´ordenesejecutadas
+a trav´es del tiempo.
+Estollevaadoscosas,laprimeraesquecualquiertipodemetodolog´ıaodibujoir´asiempreretrasado.
+Imagina al operador que opera con una media m´ovil de 200 periodos en el gr´afico diario ¿qu´e dato
+est´a viendo? Lo que est´a viendo es el precio promedio de hace 200 d´ıas, su dato tiene un retraso de
+200 d´ıas. Lo mismo para cualquier tipo de vela o gr´afico. Debe recalcarse que s´olo son dibujos que
+ayudan a organizar de una mejor o peor forma los datos que va generando el mercado. Lo segundo
+5
+Figura 6: DOM y sus componentes
+es preguntarse ¿que tan relevantes son esos dibujos con niveles del pasado? Es decir, considerando
+estos dibujos y la microestructura ¿qu´e es m´as importante? ¿El dibujo con esos niveles atrasados o la
+interacci´on actual del mercado? La respuesta es obvia, lo importante es lo que est´a ocurriendo en el
+presenteentiemporeal.Notodoest´aperdidorespectoalosdibujos,sonu´tilesysirvenparaunacosa:
+generar contexto del mercado. Un contexto correcto aunado a un an´alisis en tiempo real de las
+´ordenes aumentar´a las probablidades de ´exito en las operaciones.
+De la figura 7, se puede observar que el precio est´a en 20115, se han ejecutado 125 contratos en el
+best bid y 29 en el best ask. Para que el precio suba hasta los 20120, se requiere una orden de unos 50
+contratosyparaquebajealos20110,senecesitanunos40contratos.Aqu´ıhayunaspectoimportante
+respecto a las ´ordenes l´ımte, est´as ´ordenes pueden modificarse siempre y cuando no se ejecuten, es
+decir,laliquidezenellibropuedemanipularsean˜adiendooquitandocontratos,dandocomoresultado
+que no todo el tiempo se pueda ver la ´orden l´ımite que frena al mercado o la contraparte que es tratar
+de engan˜ar a trav´es de quitar y poner ´ordenes (spoofing). Por eso es importante tener en cuenta la
+interacci´on completa y no s´olo ´ordenes l´ımite.
+Los aspectos a evaluar dentro del dom son el taman˜o de la ´orden tanto l´ımite como a mercado,
+el tiempo que pasa en el libro, la velocidad de ejecuci´on, el precio y en caso que se est´e buscando la
+ejecuci´on, es necesario analizar la cola de los contratos que est´an por ejecutarse.
+6.1. Aspectos importantes a evaluar en el DOM
+.
+Taman˜o de la ´orden: El taman˜o de la orden depender´a del activo a negociar, la liquidez var´ıa
+entre los mercados, no es lo mismo operar los bonos del tesoro donde se tienen 1000 contratos
+en cada nivel o negociar el nasdaq que tiene 10-20 contratos. Definir que una orden es grande
+o pequen˜a, depender´a del mercado. Por regla general, se dice que una orden grande es el doble
+del promedio de las ´ordenes l´ımite en los niveles. Ejemplo, si estoy operando el futuro del sp500,
+6
+Figura 7: O´rdenes interactuando
+tiene un promedio de 120-150 contratos por nivel, definiremos como orden grande o relevante
+una orden mayor o igual a 300 contratos.
+Duraci´ondelaordenenenlibro:Dadoquelaliquidezesmanipulable,sedebetenerunpar´ametro
+para diferenciar cuando una ´orden es falsa o verdadera. Como regla general se establece que una
+orden real y que tiene intenciones de ser ejecutada, permanecer´a en el libro durante un periodo
+largo que puede ir desde horas hasta d´ıas. Una ´orden falsa o spoofing, permanecer´a en el libro
+unos cuantos segundos o minutos.
+Velocidad de ejecuci´on: Esta permite analizar el timing de la entrada, ya que una ejecuci´on
+lenta te dice que no hay sufientes operadores con intenciones de mover al precio y que lo ´optimo
+es mantenerse alejado del mercado y esperar una mejor oportunidad. Una alta velocidad en la
+ejecuci´ondicequehayoperadoresmetiendo´ordenes,aumentandolavolatilidadylaprobabilidad
+de que tu ´orden sea llenada, asegurando tambi´en la suficiente liquidez para la ejecuci´on de
+entradas y salidas sin ningu´n problema.
+Ejecuci´on de ´ordenes a mercado: analizar d´onde se ejecutan ´ordenes a mercado y el impacto que
+tienendichasejecucionesayudaaentenderquetipodemovimientoesmejorbuscar.Porejemplo,
+7
+vemos una ´orden de 125 contratos a mercado a la baja, pero el precio no logra moverse m´as all´a
+de ese punto, eso implica que hay un operador con una ´orden l´ımite que no deja bajar al precio,
+si no lo deja bajar probablemente el precio suba. El otro punto es que se ejecute una ´orden a
+mercadograndeyqueempieceamoveralprecio.Estosepuedeverconelu´ltimotradeejecutado,
+en el time and sales o en las columnas de la ejecuci´on del bid y del ask.
+Cola: Cuando se coloca una ´orden l´ımite en el libro, dicha orden se coloca al final de la fila de
+´ordenes, El hecho de que se coloque la ´orden y no lleguen m´as operadores a colocar ´ordenes
+implica que no hay inter´es por negociar dicho precio. En cambio, cuando se empiezan a an˜adir
+ma´s ´ordenes, muestra que hay inter´es de negociaci´on.
+A forma de resumen para que el precio suba o baje un nivel, es necesario que exista una orden a
+mercadoquedeshagalaliquidezpresenteenelbestbidobestask.Unavezquesetraspasaesebestbid
+o best ask, el precio se mover´a al siguiente tick. Esto da la pauta para entender c´omo se va generando
+un desplazamiento del precio. Las ´ordenes a mercado sirven para mover al precio. Si existe una ´orden
+l´ımite muy grande, tal que las ´ordenes a mercado no logran deshacer dicha orden, el precio no podr´a
+subir o bajar, esto lleva a concluir que las ´ordenes l´ımite frenan al mercado.
+Referencias
+[Ald13] Irene Aldridge. High-Frequency trading. John Wiley and Sons, 4 2013.
+[CME16] CME. Matching algorithm overview. https://www.cmegroup.com/education/matching-
+algorithm-overview.html, 2016.
+[Tec] TradingTechnlogies.Ttordertypesoverview.https://library.tradingtechnologies.com/trade/tto-
+order-types-overview.html.
+8

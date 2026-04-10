@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: GaussiAnimate: Reconstruct and Rig Animatable Categories with Level of Dynamics
+Source: arxiv
+Date: 2026-04-09
+Authors: Jiaxin Wang, Dongxin Lyu, Zeyu Cai
+URL: https://arxiv.org/abs/2604.08547v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:54.338056+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Free-form bones, that conform closely to the surface, can effectively capture non-rigid deformations, but lack a kinematic structure necessary for intuitive control. Thus, we propose a Scaffold-Skin Rigging System, termed "Skelebones", with three key steps: (1) Bones: compress temporally-consistent deformable Gaussians into free-form bones, approximating non-rigid surface deformations; (2) Skeleton: extract a Mean Curvature Skeleton from canonical Gaussians and refine it temporally, ensuring a c
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: prediction market microstructure pricing 2025 2026

@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: E-3DPSM: A State Machine for Event-Based Egocentric 3D Human Pose Estimation
+Source: arxiv
+Date: 2026-04-09
+Authors: Mayur Deshmukh, Hiroyasu Akada, Helge Rhodin
+URL: https://arxiv.org/abs/2604.08543v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:55.858500+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Event cameras offer multiple advantages in monocular egocentric 3D human pose estimation from head-mounted devices, such as millisecond temporal resolution, high dynamic range, and negligible motion blur. Existing methods effectively leverage these properties, but suffer from low 3D estimation accuracy, insufficient in many applications (e.g., immersive VR/AR). This is due to the design not being fully tailored towards event streams (e.g., their asynchronous and continuous nature), leading to hi
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: Polymarket Kalshi prediction market arbitrage

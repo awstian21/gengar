@@ -1,0 +1,37 @@
+VERSION 9 — HYPEROPTIMIZACION CONCURRENCIA + DASHBOARD FIX
+Fecha: 2026-04-10
+Status: PENDIENTE RESTART
+
+CAMBIOS IMPLEMENTADOS:
+━━━━━━━━━━━━━━━━━━━━━
+
+1. FIX: Dashboard Risk Radar Capital 0%
+   - AutoBTC ahora sincroniza posiciones con TG_STATE (open + close)
+   - AutoSOL/AutoXRP ya lo hacian — verificado
+   - ws_broadcaster.py envia deployed_usdc real (suma de size_usdc)
+   - Dashboard usa deployed real en vez de estimado openCount x $3.50
+
+2. THROUGHPUT: Mas posiciones simultaneas
+   - AutoBTC: MAX_OPEN_POS 4 -> 5 (budget $84 soporta 5x$15=$75)
+   - AutoSOL: MAX_OPEN_POS 3 -> 4, BUDGET $25 -> $35 (Z=+3.95)
+   - AutoXRP: MAX_OPEN_POS 3 -> 4, BUDGET $25 -> $35 (Z=+5.38)
+   - Total auto-crypto slots: 10 -> 13 (+30%)
+
+3. DESACOPLAMIENTO: Copy <-> Auto position counting
+   - CopyTrader._portfolio_ok() filtra AUTO_* de TG_STATE
+   - EliteCopyTrader._portfolio_ok() filtra AUTO_* de TG_STATE
+   - Auto modules ya no bloquean CopyTrader/EliteCopy
+
+4. PROTECCION: Global Deployment Guard (85% cap)
+   - auto_btc, auto_sol, auto_xrp: check global antes de cada trade
+   - Si total_deployed + stake > 85% del wallet -> SKIP
+   - Siempre queda >=15% como colchon ($25.50 con $170)
+
+ARCHIVOS MODIFICADOS:
+   - auto_btc.py: MAX_OPEN 4->5, TG_STATE sync, global guard
+   - auto_sol.py: MAX_OPEN 3->4, BUDGET $25->$35, global guard
+   - auto_xrp.py: MAX_OPEN 3->4, BUDGET $25->$35, global guard
+   - copy_trader.py: _portfolio_ok filtra AUTO_*
+   - elite_copy_trader.py: _portfolio_ok filtra AUTO_*
+   - ws_broadcaster.py: +deployed_usdc en heartbeat
+   - dashboard QuantWidgets.tsx: capitalUtil usa deployed real

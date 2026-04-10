@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: Less Approximates More: Harmonizing Performance and Confidence Faithfulness via Hybrid Post-Training for High-Stakes Tasks
+Source: arxiv
+Date: 2026-04-09
+Authors: Haokai Ma, Lee Yan Zhen, Gang Yang
+URL: https://arxiv.org/abs/2604.08454v1
+Topic: Behavioral Finance in Betting
+Relevance to GENGAR: Edge discovery — exploiting systematic biases
+Ingested: 2026-04-10T06:38:15.715560+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Large language models are increasingly deployed in high-stakes tasks, where confident yet incorrect inferences may cause severe real-world harm, bringing the previously overlooked issue of confidence faithfulness back to the forefront. A promising solution is to jointly optimize unsupervised Reinforcement Learning from Internal Feedback (RLIF) with reasoning-trace-guided Reasoning Distillation (RD), which may face three persistent challenges: scarcity of high-quality training corpora, factually 
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: overconfidence bias sports betting crypto

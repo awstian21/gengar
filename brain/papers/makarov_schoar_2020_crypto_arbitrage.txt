@@ -1,0 +1,58 @@
+PAPER: Makarov, I. & Schoar, A. (2020)
+"Trading and Arbitrage in Cryptocurrency Markets"
+Journal of Financial Economics 135(2), 293-319.
+DOI: 10.1016/j.jfineco.2019.07.001
+
+=== DATA ===
+- Tick-level trade data for BTC, ETH, XRP
+- 34 exchanges across 19 jurisdictions; focus on top 15 liquid venues
+- Jan 2017 - Feb 2018 (BTC peak period)
+
+=== KEY FINDINGS ===
+
+1. CROSS-EXCHANGE PRICE DEVIATIONS (huge):
+   - Arbitrage index normally near 1.0 (no arbitrage)
+   - Spreads as high as 1.5× average (i.e., 50% mispricing in extreme
+     periods — most notably during BTC rallies)
+   - Deviations open up during BTC appreciations, persist for days/weeks
+
+2. CROSS-COUNTRY vs WITHIN-COUNTRY:
+   - Price differences much LARGER across countries than within
+   - Cross-crypto spreads small (BTC/ETH/XRP relatively aligned)
+   - Capital controls are the binding constraint on arbitrage capital
+
+3. COMMON COMPONENT:
+   - 80% of BTC returns explained by single common factor
+   - Idiosyncratic exchange component = 20% — enough for large
+     deviations but not for drift
+
+4. ARBITRAGEURS' PROFITS:
+   - Authors estimate crypto arbitrageurs earned billions in 2017-18
+   - Strategy: buy cheap venue, sell expensive venue, net of fees/latency
+   - Requires capital PRE-POSITIONED on both sides (no flash loans in
+     2017)
+
+=== IMPLICATION FOR POLYBOT ===
+
+1. OUR arb_scanner IS THEORETICALLY JUSTIFIED. The 80% common / 20%
+   idiosyncratic split means arb opportunities exist in the 20% gap,
+   which scales with volatility.
+
+2. Polymarket binary (YES + NO < $1) arb is the on-chain equivalent
+   of cross-exchange BTC arb. Sum-to-one violation is PURE arb (no
+   directional risk), and the gap widens during high-volume events
+   — we should INCREASE arb_scanner frequency during high-volume
+   political or sports peaks.
+
+3. POLYMARKET vs BINANCE BTC resolution markets: the Makarov/Schoar
+   result says BTC price itself has up to 50% deviations across
+   venues. If our oracle uses a single exchange (e.g., Binance), and
+   Polymarket resolves on a DIFFERENT oracle (e.g., Chainlink TWAP),
+   we can exploit the known ≤1.5× deviation. HOWEVER this is a
+   resolution-oracle risk, not a trading edge — document as a
+   WARNING not a strategy.
+
+4. CROSS-COUNTRY effect: Polymarket is US-excluded. If we detect
+   US-sentiment drift (Twitter, reddit) that hasn't hit Polymarket
+   yet, there may be a delayed arb — but capital controls here are
+   *legal*, not financial, so it's more fragile.

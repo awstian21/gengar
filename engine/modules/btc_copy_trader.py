@@ -12,7 +12,7 @@ Diferencias clave vs copy_trader / elite_copy_trader:
   - 15m: max_age=600s (10 min de ventana cómoda)
   - Journal separado: logs/btc_copy_journal.jsonl
   - NO comparte slots de posición con copy_trader principal
-  - Log prefix: [BTC_COPY]
+  - Log prefix: [GENGAR_BTC]
 
 Wallets 5m (Latency Arb / Señal privada — grandes trades):
   rank 8  — 0x2d8b401d2f... — avg $8,232
@@ -192,7 +192,7 @@ def _journal_record(entry: dict) -> None:
         with open(_BTC_JOURNAL_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
     except Exception as e:
-        logging.warning(f"[BTC_COPY] journal error: {e}")
+        logging.warning(f"[GENGAR_BTC] journal error: {e}")
 
 def _journal_stats() -> dict:
     try:
@@ -230,7 +230,7 @@ class BtcCopyTrader:
         self._session:    Optional[aiohttp.ClientSession] = None
 
         logging.info(
-            f"[BTC_COPY] Iniciado — Budget=${BTC_TOTAL_BUDGET:.2f} "
+            f"[GENGAR_BTC] Iniciado — Budget=${BTC_TOTAL_BUDGET:.2f} "
             f"| MaxTrade=${BTC_MAX_TRADE_USDC:.2f} "
             f"| Precio={BTC_MIN_PRICE:.2f}–{BTC_MAX_PRICE:.2f} "
             f"| Wallets={len(BTC_WHALE_WALLETS)}"
@@ -330,7 +330,7 @@ class BtcCopyTrader:
             slug  = mkt.get("slug") or mkt.get("market_slug") or ""
             return {"title": title, "slug": slug, "days_to_expiry": days}
         except Exception as e:
-            logging.debug(f"[BTC_COPY] market_info error {token_id[:10]}: {e}")
+            logging.debug(f"[GENGAR_BTC] market_info error {token_id[:10]}: {e}")
             return {}
 
     # ── Sell en CLOB ─────────────────────────────────────────────────────────
@@ -339,12 +339,12 @@ class BtcCopyTrader:
                          reason: str = "exit") -> None:
         sell_price = max(0.01, price - 0.05)   # vender con spread a favor de fill
         logging.info(
-            f"[BTC_COPY] SELL {reason} {title[:35]} "
+            f"[GENGAR_BTC] SELL {reason} {title[:35]} "
             f"size={size:.2f}sh @ {sell_price:.3f}"
         )
         try:
             if CONFIG.dry_run:
-                logging.info("[BTC_COPY] DRY RUN — sell simulado")
+                logging.info("[GENGAR_BTC] DRY RUN — sell simulado")
                 return
             loop = asyncio.get_event_loop()
             order = await loop.run_in_executor(None, lambda: self.client.create_order(
@@ -359,9 +359,9 @@ class BtcCopyTrader:
             resp = await loop.run_in_executor(None, lambda: self.client.post_order(
                 order, OrderType.GTC
             ))
-            logging.info(f"[BTC_COPY] Sell {reason} submitted: {resp}")
+            logging.info(f"[GENGAR_BTC] Sell {reason} submitted: {resp}")
         except Exception as e:
-            logging.warning(f"[BTC_COPY] Sell {reason} error {title[:25]}: {e}")
+            logging.warning(f"[GENGAR_BTC] Sell {reason} error {title[:25]}: {e}")
 
     # ── Place buy order ───────────────────────────────────────────────────────
 
@@ -369,7 +369,7 @@ class BtcCopyTrader:
                          actual_usdc: float, title: str, leader: dict,
                          ev_net: float, p_win: float) -> bool:
         logging.info(
-            f"[BTC_COPY] [{leader['name']}] {title[:40]}\n"
+            f"[GENGAR_BTC] [{leader['name']}] {title[:40]}\n"
             f"       price={price:.3f} size={size:.2f}sh ${actual_usdc:.2f} "
             f"p_win={p_win:.3f} EV_net=${ev_net:.3f}"
         )
@@ -398,7 +398,7 @@ class BtcCopyTrader:
                 order, OrderType.FOK
             ))
             logging.info(
-                f"[BTC_COPY] >> TRADE  {leader_name.upper()} -> {title[:35]}"
+                f"[GENGAR_BTC] ORDER FILLED  {leader_name.upper()} -> {title[:35]}"
                 f"  ${actual_usdc:.2f} @ {price:.3f}"
             )
 
@@ -417,7 +417,7 @@ class BtcCopyTrader:
             return True
 
         except Exception as e:
-            logging.warning(f"[BTC_COPY] place_buy error {title[:25]}: {e}")
+            logging.warning(f"[GENGAR_BTC] place_buy error {title[:25]}: {e}")
             return False
 
     # ── Evaluación de una señal de un líder ──────────────────────────────────
@@ -434,7 +434,7 @@ class BtcCopyTrader:
         # 3. Verificar que es mercado BTC y obtener tipo (5m vs 15m)
         is_btc, mtype = _is_btc_market(title)
         if not is_btc:
-            logging.debug(f"[BTC_COPY] SKIP — no es BTC market: {title[:40]}")
+            logging.debug(f"[GENGAR_BTC] SKIP — no es BTC market: {title[:40]}")
             return
 
         # Params diferenciados según tipo de mercado
@@ -452,7 +452,7 @@ class BtcCopyTrader:
         # 1. Tamaño mínimo del líder (diferenciado por tipo)
         if leader_usdc < min_leader_usdc:
             logging.debug(
-                f"[BTC_COPY] SKIP {leader['name']} — tamaño ${leader_usdc:.0f} "
+                f"[GENGAR_BTC] SKIP {leader['name']} — tamaño ${leader_usdc:.0f} "
                 f"< ${min_leader_usdc} mínimo ({mtype})"
             )
             return
@@ -460,31 +460,31 @@ class BtcCopyTrader:
         # 2. Edad de la señal (diferenciada por tipo)
         if trade_age_s > max_age_s:
             logging.debug(
-                f"[BTC_COPY] SKIP — señal vieja {trade_age_s:.0f}s > {max_age_s}s ({mtype})"
+                f"[GENGAR_BTC] SKIP — señal vieja {trade_age_s:.0f}s > {max_age_s}s ({mtype})"
             )
             return
 
         # 4. Portfolio: max 3 posiciones BTC abiertas
         if len(self._open_positions) >= BTC_MAX_OPEN:
-            logging.info(f"[BTC_COPY] SKIP — max {BTC_MAX_OPEN} posiciones BTC abiertas")
+            logging.info(f"[GENGAR_BTC] SKIP — max {BTC_MAX_OPEN} posiciones BTC abiertas")
             return
 
         # 5. Budget disponible
         if self._budget_remaining() < BTC_MAX_TRADE_USDC:
             logging.warning(
-                f"[BTC_COPY] Budget agotado — gastado=${self._spent:.2f} / ${BTC_TOTAL_BUDGET:.2f}"
+                f"[GENGAR_BTC] Budget agotado — gastado=${self._spent:.2f} / ${BTC_TOTAL_BUDGET:.2f}"
             )
             return
 
         # 6. Precio actual del CLOB
         ask, depth = await self._get_book_depth(token_id)
         if ask <= 0:
-            logging.debug(f"[BTC_COPY] SKIP — book vacío {title[:30]}")
+            logging.debug(f"[GENGAR_BTC] SKIP — book vacío {title[:30]}")
             return
 
         if not (BTC_MIN_PRICE <= ask <= BTC_MAX_PRICE):
             logging.info(
-                f"[BTC_COPY] SKIP — precio actual {ask:.3f} fuera de "
+                f"[GENGAR_BTC] SKIP — precio actual {ask:.3f} fuera de "
                 f"[{BTC_MIN_PRICE},{BTC_MAX_PRICE}] {title[:30]}"
             )
             return
@@ -493,7 +493,7 @@ class BtcCopyTrader:
         slippage = (ask - leader_price) / max(leader_price, 0.01)
         if slippage > 0.15:
             logging.info(
-                f"[BTC_COPY] SKIP — slippage {slippage:.1%} > 15% "
+                f"[GENGAR_BTC] SKIP — slippage {slippage:.1%} > 15% "
                 f"(lider={leader_price:.3f} actual={ask:.3f})"
             )
             return
@@ -542,14 +542,14 @@ class BtcCopyTrader:
         usdc_to_use = min(usdc_to_use, BTC_MAX_TRADE_USDC)   # doble verificación
 
         if usdc_to_use <= 0.10:
-            logging.debug(f"[BTC_COPY] SKIP — usdc_to_use=${usdc_to_use:.2f} demasiado bajo")
+            logging.debug(f"[GENGAR_BTC] SKIP — usdc_to_use=${usdc_to_use:.2f} demasiado bajo")
             return
 
         ev_net = usdc_to_use * (p_win / ask - (1.0 + TAKER_FEE_RATE)) - gas_cost
 
         if ev_net < MIN_EV_USDC:
             logging.info(
-                f"[BTC_COPY] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
+                f"[GENGAR_BTC] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
                 f"(p_win={p_win:.3f} ask={ask:.3f}) {title[:30]}"
             )
             return
@@ -562,7 +562,7 @@ class BtcCopyTrader:
         actual_usdc = min(actual_usdc, BTC_MAX_TRADE_USDC)   # nunca > $1.00
 
         logging.info(
-            f"[BTC_COPY] SEÑAL OK [{leader['name']}] {title[:40]}\n"
+            f"[GENGAR_BTC] SEÑAL OK [{leader['name']}] {title[:40]}\n"
             f"       lider_usdc=${leader_usdc:.0f} age={trade_age_s:.0f}s "
             f"slippage={slippage:.1%}\n"
             f"       ask={ask:.3f} p_win={p_win:.3f} EV=${ev_net:.3f} "
@@ -600,7 +600,7 @@ class BtcCopyTrader:
             return
 
         logging.info(
-            f"[BTC_COPY] On-chain: {leader['name']} → {title[:40]} "
+            f"[GENGAR_BTC] On-chain: {leader['name']} → {title[:40]} "
             f"@ ${price:.3f} (${usdc_size:.0f})"
         )
 
@@ -680,7 +680,7 @@ class BtcCopyTrader:
                 )
 
         except Exception as e:
-            logging.debug(f"[BTC_COPY] poll {leader['name']}: {e}")
+            logging.debug(f"[GENGAR_BTC] poll {leader['name']}: {e}")
 
     # ── Monitor de posiciones abiertas ────────────────────────────────────────
 
@@ -708,7 +708,7 @@ class BtcCopyTrader:
             if ask >= 0.92:
                 pnl = round(size * ask - cost, 2)
                 logging.info(
-                    f"[BTC_COPY] [WIN]  {title[:35]}"
+                    f"[GENGAR_BTC] [WIN]  {title[:35]}"
                     f"  exit={ask:.3f}  pnl=${pnl:+.2f}  ({age_m:.1f}m)"
                 )
                 self._pnl += pnl
@@ -730,7 +730,7 @@ class BtcCopyTrader:
             elif ask <= 0.05:
                 pnl = round(-cost, 2)
                 logging.info(
-                    f"[BTC_COPY] [LOSS]  {title[:35]}"
+                    f"[GENGAR_BTC] [LOSS]  {title[:35]}"
                     f"  price={ask:.3f}  pnl=${pnl:+.2f}"
                 )
                 self._pnl += pnl
@@ -751,7 +751,7 @@ class BtcCopyTrader:
 
             elif ask < BTC_EMERGENCY_EXIT and not CONFIG.dry_run:
                 logging.warning(
-                    f"[BTC_COPY] [STOP]  EMERGENCY EXIT  {title[:35]}"
+                    f"[GENGAR_BTC] [STOP]  EMERGENCY EXIT  {title[:35]}"
                     f"  price={ask:.3f} < {BTC_EMERGENCY_EXIT}"
                 )
                 asyncio.create_task(self._sell_clob(token_id, size, ask, title, "emergency"))
@@ -775,11 +775,11 @@ class BtcCopyTrader:
 
     async def run(self) -> None:
         wallets_str = ", ".join(l["name"] for l in BTC_WHALE_WALLETS)
-        logging.info(f"[BTC_COPY] Wallets: {wallets_str}")
+        logging.info(f"[GENGAR_BTC] Wallets: {wallets_str}")
         stats = _journal_stats()
         if stats["trades"]:
             logging.info(
-                f"[BTC_COPY] Journal previo: {stats['trades']} trades "
+                f"[GENGAR_BTC] Journal previo: {stats['trades']} trades "
                 f"| {stats['wins']}W/{stats['trades']-stats['wins']}L "
                 f"| P&L=${stats['pnl']:+.2f}"
             )
@@ -795,7 +795,7 @@ class BtcCopyTrader:
                 on_signal=self._on_chain_signal,
             )
             asyncio.create_task(watcher.run())
-            logging.info("[BTC_COPY] ChainWatcher BTC iniciado")
+            logging.info("[GENGAR_BTC] ChainWatcher BTC iniciado")
 
             monitor_ts = 0.0
             poll_ts    = 0.0
@@ -808,7 +808,7 @@ class BtcCopyTrader:
 
                     if self._budget_remaining() <= 0:
                         logging.info(
-                            f"[BTC_COPY] Budget $5.00 agotado — "
+                            f"[GENGAR_BTC] Budget $5.00 agotado — "
                             f"P&L sesion: ${self._pnl:+.2f}"
                         )
                         await asyncio.sleep(60)
@@ -834,5 +834,5 @@ class BtcCopyTrader:
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logging.error(f"[BTC_COPY] run loop error: {e}", exc_info=True)
+                    logging.error(f"[GENGAR_BTC] run loop error: {e}", exc_info=True)
                     await asyncio.sleep(10)

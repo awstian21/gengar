@@ -1,0 +1,44 @@
+PAPER: Kelly, J.L. (1956) "A New Interpretation of Information Rate"
+JOURNAL: Bell System Technical Journal
+DOI: 10.1002/j.1538-7305.1956.tb03809.x
+
+=== CORE INSIGHT ===
+Kelly reframed Shannon's information rate as the maximum exponential growth rate of a gambler's bankroll when a noisy communication channel provides side information on the outcome of repeated bets. Maximizing long-run wealth is equivalent to maximizing E[log(X)] each round.
+
+=== CORE FORMULA ===
+For a binary bet with:
+  p = probability of winning
+  q = 1 - p
+  b = net odds received on a win (profit per unit risked)
+
+Optimal fraction of bankroll:
+  f* = (bp - q) / b              (a.k.a. the "Kelly fraction")
+
+Special case (even-money, b=1):
+  f* = 2p - 1
+
+Expected log-growth per bet:
+  G(f) = p*log(1+bf) + q*log(1-f)
+  G_max = G(f*)
+
+Connection to information rate:
+  G_max equals the channel capacity (information per bet) that the side-information stream provides, measured in nats (or bits if log2 is used). Private information has a direct monetary value equal to the log-growth it unlocks.
+
+=== NUMERIC INTUITION ===
+p=0.55, b=1 -> f* = 0.10 (bet 10% of bankroll)
+p=0.60, b=1 -> f* = 0.20
+p=0.70, b=1 -> f* = 0.40
+p<=0.50 and b=1 -> f*<=0: do not bet.
+
+=== POLYMARKET APPLICATION ===
+Polymarket is the canonical Kelly environment: binary outcomes, known odds (price p_entry implies b = (1-p_entry)/p_entry when held to expiry), repeated independent bets.
+  Buy YES at price c, held to expiry: b = (1-c)/c, so f* = (p_win/c) - 1 simplified.
+  Bot's empirical p_win from parquet (e.g. 0.911 in 0.72-0.80 range) yields very large raw f* that MUST be fractionalized.
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+Already implemented: kelly_engine.py applies f* = (p_fill*B - (1-p_fill)*L)/B with p_win overrides and a hard 0.10 cap. The bot's fractional Kelly is orthodoxy-compliant. Kelly 1956 provides the theoretical floor for why TP<1.00 is always EV-negative: truncating winners lowers b and can flip f* negative (already documented in QUANT001).
+
+Sources:
+- https://en.wikipedia.org/wiki/Kelly_criterion
+- https://www.princeton.edu/~wbialek/rome/refs/kelly_56.pdf
+- https://www.adrian.idv.hk/2020-11-18-k56-inforate/

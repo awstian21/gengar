@@ -1,0 +1,668 @@
+"""
+AutoSOL — BB+StochRSI mean-reversion para mercados Solana Up/Down Polymarket.
+
+Módulo standalone — calibración específica para SOL (NO derivada de BTC).
+
+Validación académica:
+  Aronson Monte Carlo: p=0.005, Z=+3.95 (altamente significativo)
+  Backtest dual_tf:    338 trades, WR=60.1%, EV=+$2.70/trade, +$912 total PnL
+  Referencia:          Wu (2025, arXiv 2501.09911) — post-ETF BTC-altcoin decoupling
+
+Parámetros SOL-específicos:
+  BB std dev:     2.30 (vs BTC 2.25 — SOL más volátil, bandas más amplias)
+  StochRSI OS:    28   (vs BTC 30 — entradas más agresivas en oversold)
+  StochRSI OB:    72   (vs BTC 70)
+  ATR min %:      0.15% (vs BTC 0.08% — SOL tiene ATR ~2x mayor)
+  Vol spike mult: 1.15× (vs BTC 1.1× — filtra ruido en SOL más volátil)
+  SMA5 threshold: 0.50% (vs BTC 0.40%)
+
+Fuente: Binance REST API (SOLUSDT 15m/5m klines)
+Resolución: Chainlink oracle (Polymarket SOL/USD)
+
+Version: v1 (2026-04-10)
+"""
+
+import asyncio
+import json
+import logging
+import math
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+import aiohttp
+from py_clob_client.client import ClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOptions
+
+from core.config import CONFIG
+from engine.modules.risk_manager import KillSwitch
+from engine.modules.trade_journal import TradeJournal, JournalEntry
+from engine.modules.ta_indicators import (
+    calc_bb, calc_rsi, calc_stochrsi, calc_sma, calc_vol_ma, calc_atr,
+)
+
+BUY = "BUY"
+
+# ── Fuente de datos ───────────────────────────────────────────────────────────
+BINANCE_KLINES = "https://api.binance.com/api/v3/klines"
+CANDLES_NEEDED = 30
+
+# ── Asset config ──────────────────────────────────────────────────────────────
+SYMBOL       = "SOLUSDT"
+ASSET_NAME   = "SOL"
+MARKET_KW    = ["solana"]      # "sol" es genérico — solo "solana" es seguro
+GAMMA_API    = "https://gamma-api.polymarket.com"
+CLOB_API     = "https://clob.polymarket.com"
+
+# ── Indicadores — calibración SOL (Aronson-validated) ─────────────────────────
+BB_PERIOD          = 20
+BB_STD             = 2.30     # SOL: bandas más amplias (vol ~4-6% diario vs BTC ~2-3%)
+STOCHRSI_RSI_P     = 14
+STOCHRSI_STOCH_P   = 14
+STOCHRSI_K_P       = 3
+STOCHRSI_OVERSOLD  = 28       # SOL: más agresivo en OS (mean-reversion más fuerte)
+STOCHRSI_OVERBOUGHT = 72      # SOL: simétrico con OS
+SMA5_PERIOD        = 5
+SMA5_THRESHOLD     = 0.005    # 0.50% desviación (vs BTC 0.40%)
+ATR_PERIOD         = 14
+ATR_MIN_PCT        = 0.0015   # 0.15% mínimo (SOL ATR ~2x BTC)
+ATR_HIGH_5M_PCT    = 0.0010   # 0.10% para confirmar 5m
+VOL_MA_PERIOD      = 20
+VOL_SPIKE_MULT     = 1.15     # 1.15× (SOL: filtrar ruido alto)
+EXCLUDED_HOURS_UTC = [13]     # US market open
+
+# ── Trading ───────────────────────────────────────────────────────────────────
+MAX_ENTRY_PRICE    = 0.62
+MAX_ENTRY_PRICE_5M = 0.55
+MIN_ENTRY_PRICE    = 0.35
+STAKE_NORMAL       = 8.00
+STAKE_HIGH_CONV    = 15.00    # dual-TF confirmed
+STAKE_5M           = 5.00
+STAKE_SMA5         = 5.00
+STAKE_RSI          = 5.00
+TOTAL_BUDGET       = 25.00    # standalone SOL budget
+MAX_OPEN_POS       = 3
+MAX_LOSS_DAY       = 15.00    # max daily loss
+FEE_RATE           = 0.020
+MIN_EV_USDC        = 0.03
+ENTRY_DELAY_S      = 120
+
+# ── Journal ───────────────────────────────────────────────────────────────────
+JOURNAL_FILE = "logs/auto_sol_journal.jsonl"
+TAG          = "[AUTO_SOL]"
+
+
+class AutoSOL:
+    """
+    Standalone Solana mean-reversion strategy para Polymarket Up/Down.
+    Calibración independiente de BTC — parámetros validados por Aronson MC.
+    """
+
+    def __init__(self, client: ClobClient, kill_switch: KillSwitch):
+        self.client = client
+        self.ks     = kill_switch
+
+        self._deployed:    float = 0.0
+        self._positions:   dict[str, dict] = {}
+        self._recent:      set[str] = set()
+        self._total:       int   = 0
+        self._wins:        int   = 0
+        self._losses:      int   = 0
+        self._pnl_total:   float = 0.0
+        self._loss_today:  float = 0.0
+        self._loss_day:    str   = ""
+        self._session:     Optional[aiohttp.ClientSession] = None
+        self._journal      = TradeJournal()
+
+        logging.info(
+            f"{TAG} Iniciado v1 | Budget=${TOTAL_BUDGET} | {SYMBOL} | "
+            f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
+            f"+VOL({VOL_SPIKE_MULT}x) | Dual-TF: ON"
+        )
+
+    # ── Utilities ─────────────────────────────────────────────────────────────
+
+    def _budget_left(self) -> float:
+        return max(0.0, TOTAL_BUDGET - self._deployed)
+
+    async def _sess(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession()
+        return self._session
+
+    # ── Binance klines ────────────────────────────────────────────────────────
+
+    async def _fetch_candles(self, interval: str, limit: int) -> list[dict]:
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_KLINES,
+                             params={"symbol": SYMBOL, "interval": interval,
+                                     "limit": str(limit)},
+                             timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return []
+                raw = await r.json()
+            return [{"ts": int(row[0]), "open": float(row[1]), "high": float(row[2]),
+                     "low": float(row[3]), "close": float(row[4]),
+                     "volume": float(row[5])} for row in raw]
+        except Exception as e:
+            logging.warning(f"{TAG} klines error: {e}")
+            return []
+
+    # ── Signal generation ─────────────────────────────────────────────────────
+
+    def _get_signals(self, c15: list[dict], c5: list[dict]) -> dict:
+        hour = datetime.now(timezone.utc).hour
+        r = {
+            "bb_15m": None, "sma5_15m": None, "bb_5m": None,
+            "rsi_15m": None, "rsi_val": None,
+            "atr_15m": None, "atr_5m": None,
+            "vol_ok_15m": False, "vol_ok_5m": False,
+            "hour": hour, "excluded": hour in EXCLUDED_HOURS_UTC,
+            "dual_tf": False,
+        }
+
+        # ── 15m ──────────────────────────────────────────────────────────
+        if len(c15) >= CANDLES_NEEDED:
+            sc = c15[:-1]  # penúltima vela (cerrada)
+            closes = [c["close"] for c in sc]
+            vols   = [c["volume"] for c in sc]
+            price  = closes[-1]
+
+            atr = calc_atr(sc, ATR_PERIOD)
+            r["atr_15m"] = atr
+            atr_pct = (atr / price) if (atr and price > 0) else 0.0
+
+            vm = calc_vol_ma(vols[:-1], VOL_MA_PERIOD)
+            if vm and vm > 0:
+                r["vol_ok_15m"] = vols[-1] >= vm * VOL_SPIKE_MULT
+
+            vol_ratio = (vols[-1] / vm) if vm else 0.0
+            rsi_hb = calc_rsi(closes, 14)
+            logging.info(
+                f"{TAG} indicators | ATR%={atr_pct:.4f}(>={ATR_MIN_PCT}) "
+                f"vol={vol_ratio:.2f}x(need {VOL_SPIKE_MULT}x) "
+                f"price=${price:.2f} rsi={rsi_hb:.1f if rsi_hb else 'n/a'}"
+            )
+
+            if atr and atr_pct >= ATR_MIN_PCT:
+                # BB+StochRSI 15m
+                if r["vol_ok_15m"]:
+                    upper, mid, lower = calc_bb(closes, BB_PERIOD, BB_STD)
+                    k = calc_stochrsi(closes, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+                    if upper is not None and k is not None:
+                        if price <= lower and k < STOCHRSI_OVERSOLD:
+                            r["bb_15m"] = "UP"
+                        elif price >= upper and k > STOCHRSI_OVERBOUGHT:
+                            r["bb_15m"] = "DOWN"
+
+                # RSI standalone
+                rsi14 = calc_rsi(closes, 14)
+                if rsi14 is not None:
+                    r["rsi_val"] = rsi14
+                    if rsi14 < 30:
+                        r["rsi_15m"] = "UP"
+                    elif rsi14 > 70:
+                        r["rsi_15m"] = "DOWN"
+
+                # SMA5
+                sma5 = calc_sma(closes, SMA5_PERIOD)
+                if sma5 and sma5 > 0:
+                    dev = (price - sma5) / sma5
+                    if dev < -SMA5_THRESHOLD:
+                        r["sma5_15m"] = "UP"
+                    elif dev > SMA5_THRESHOLD:
+                        r["sma5_15m"] = "DOWN"
+
+        # ── 5m ───────────────────────────────────────────────────────────
+        if len(c5) >= CANDLES_NEEDED:
+            sc5 = c5[:-1]
+            closes5 = [c["close"] for c in sc5]
+            vols5   = [c["volume"] for c in sc5]
+            price5  = closes5[-1]
+
+            atr5 = calc_atr(sc5, ATR_PERIOD)
+            r["atr_5m"] = atr5
+            atr5_pct = (atr5 / price5) if (atr5 and price5 > 0) else 0.0
+
+            vm5 = calc_vol_ma(vols5[:-1], VOL_MA_PERIOD)
+            if vm5 and vm5 > 0:
+                r["vol_ok_5m"] = vols5[-1] >= vm5 * VOL_SPIKE_MULT
+
+            if atr5 and atr5_pct >= ATR_HIGH_5M_PCT and r["vol_ok_5m"]:
+                upper5, _, lower5 = calc_bb(closes5, BB_PERIOD, BB_STD)
+                k5 = calc_stochrsi(closes5, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+                if upper5 is not None and k5 is not None:
+                    if price5 <= lower5 and k5 < STOCHRSI_OVERSOLD:
+                        r["bb_5m"] = "UP"
+                    elif price5 >= upper5 and k5 > STOCHRSI_OVERBOUGHT:
+                        r["bb_5m"] = "DOWN"
+
+        # ── Dual-TF ──────────────────────────────────────────────────────
+        if r["bb_15m"] and r["bb_5m"] and r["bb_15m"] == r["bb_5m"]:
+            r["dual_tf"] = True
+
+        return r
+
+    # ── Market discovery ──────────────────────────────────────────────────────
+
+    async def _find_market(self, direction: str, tf: str = "15m") -> Optional[dict]:
+        s = await self._sess()
+        try:
+            async with s.get(f"{GAMMA_API}/markets",
+                             params={"active": "true", "limit": "500",
+                                     "closed": "false", "order": "volume",
+                                     "ascending": "false"},
+                             timeout=aiohttp.ClientTimeout(total=12)) as r:
+                if r.status != 200:
+                    return None
+                markets = await r.json()
+
+            now = time.time()
+            candidates = []
+            for m in markets:
+                slug  = (m.get("slug") or "").lower()
+                title = (m.get("question") or m.get("title") or "").lower()
+                full  = slug + " " + title
+
+                if not any(kw in full for kw in MARKET_KW):
+                    continue
+                if "up or down" not in full and "up-or-down" not in full:
+                    if tf not in full:
+                        continue
+
+                tokens = m.get("clobTokenIds") or m.get("clob_token_ids") or []
+                if isinstance(tokens, str):
+                    try:
+                        tokens = json.loads(tokens)
+                    except Exception:
+                        tokens = []
+                if len(tokens) < 2:
+                    continue
+
+                end_str = (m.get("endDateIso") or m.get("end_date_iso")
+                           or m.get("endDate") or "")
+                end_ts = 0.0
+                if end_str:
+                    try:
+                        end_ts = datetime.fromisoformat(
+                            str(end_str).replace("Z", "+00:00")
+                        ).timestamp()
+                    except Exception:
+                        pass
+                if not end_ts:
+                    try:
+                        end_ts = float(m.get("end_date") or m.get("endDateTs") or 0)
+                    except Exception:
+                        pass
+                if not end_ts:
+                    continue
+
+                remaining = end_ts - now
+                if remaining < ENTRY_DELAY_S + 30:
+                    continue
+
+                candidates.append({
+                    "token_yes": tokens[0], "token_no": tokens[1],
+                    "title": m.get("question") or m.get("title") or slug,
+                    "end_ts": end_ts, "remaining": remaining,
+                })
+
+            if not candidates:
+                return None
+            candidates.sort(key=lambda x: x["remaining"])
+            return candidates[0]
+        except Exception as e:
+            logging.warning(f"{TAG} _find_market error: {e}")
+            return None
+
+    async def _get_price(self, token_id: str) -> Optional[float]:
+        s = await self._sess()
+        try:
+            async with s.get(f"{CLOB_API}/book",
+                             params={"token_id": token_id},
+                             timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    return None
+                data = await r.json()
+            asks = sorted(data.get("asks", []),
+                          key=lambda x: float(x.get("price", 1)))
+            return float(asks[0]["price"]) if asks else None
+        except Exception:
+            return None
+
+    # ── Order execution ───────────────────────────────────────────────────────
+
+    async def _place(self, direction: str, token_id: str, price: float,
+                     stake: float, title: str, signal: str,
+                     atr: float, dual: bool) -> None:
+
+        killed = await self.ks.check(0.0, 0.0)
+        if killed:
+            logging.info(f"{TAG} SKIP {signal} — kill switch")
+            return
+        if self._budget_left() < stake:
+            logging.info(f"{TAG} SKIP {signal} — budget (${self._budget_left():.2f})")
+            return
+        if len(self._positions) >= MAX_OPEN_POS:
+            logging.info(f"{TAG} SKIP {signal} — max {MAX_OPEN_POS} pos")
+            return
+        if token_id in self._positions or token_id in self._recent:
+            return
+        if not (MIN_ENTRY_PRICE <= price <= MAX_ENTRY_PRICE):
+            logging.info(f"{TAG} SKIP {signal} price={price:.3f} fuera de rango")
+            return
+
+        # EV
+        wp = 0.601 if "DUAL" in signal else (0.762 if "SMA5" in signal else 0.60)
+        fee = stake * FEE_RATE
+        ev = stake * (wp * (1.0 - price) - (1.0 - wp) * price) - fee
+        if ev < MIN_EV_USDC:
+            logging.info(f"{TAG} SKIP {signal} EV={ev:.4f} < {MIN_EV_USDC}")
+            return
+
+        # Precision fix (integer cents arithmetic)
+        price = round(price, 2)
+        P_cents = round(price * 100)
+        stake_cents = round(stake * 100)
+        d = math.gcd(P_cents, 10000)
+        step = P_cents // d
+        n = int(stake_cents) // step
+        if n == 0:
+            n = 1
+        actual_cents = n * step
+        stake_floor = actual_cents / 100
+        size = round(actual_cents / P_cents, 4)
+
+        if stake_floor < 1.00:
+            logging.info(f"{TAG} SKIP {signal} — stake ${stake_floor:.2f} < $1 min")
+            return
+
+        logging.info(
+            f"{TAG} >> TRADE  {signal} -> {title[:40]}  "
+            f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}"
+            f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
+        )
+
+        order_id = "DRY_RUN"
+        if not CONFIG.dry_run:
+            try:
+                loop = asyncio.get_event_loop()
+                order = await loop.run_in_executor(
+                    None,
+                    lambda: self.client.create_order(
+                        OrderArgs(token_id=token_id, price=price,
+                                  size=size, side=BUY),
+                        options=PartialCreateOrderOptions(tick_size="0.01"),
+                    ),
+                )
+                resp = await loop.run_in_executor(
+                    None,
+                    lambda: self.client.post_order(order, OrderType.FOK),
+                )
+                if not resp.get("success"):
+                    logging.warning(f"{TAG} Rechazada: {resp.get('errorMsg')}")
+                    return
+                order_id = resp.get("orderID", "")
+                logging.info(
+                    f"{TAG} ORDER FILLED  {signal} -> {title[:35]}  "
+                    f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}  "
+                    f"[{order_id[:8]}]"
+                )
+            except Exception as e:
+                logging.warning(f"{TAG} CLOB error: {e}")
+                return
+
+        self._deployed += stake_floor
+        self._positions[token_id] = {
+            "title": title, "direction": direction, "signal": signal,
+            "entry_price": price, "stake": stake_floor, "size": size,
+            "ts": time.time(), "order_id": order_id, "atr": atr,
+            "dual_tf": dual,
+        }
+        self._recent.add(token_id)
+        if len(self._recent) > 20:
+            self._recent.discard(next(iter(self._recent)))
+
+        # TG_STATE update
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            TG_STATE["open_positions"][token_id] = {
+                "asset": title, "size_usdc": stake_floor,
+                "entry_price": price, "live_price": price,
+                "strategy": "AUTO_SOL", "_open_ts": time.time(),
+            }
+        except Exception:
+            pass
+
+        # Event bus
+        try:
+            from engine.modules.event_bus import bus
+            await bus.publish("TRADE_OPENED", {
+                "token_id": token_id, "asset": title, "direction": "BUY",
+                "size_usdc": stake_floor, "entry_price": price,
+                "ev_net": ev, "strategy": "AUTO_SOL",
+            })
+        except Exception:
+            pass
+
+        self._jwrite({"ts": int(time.time()), "signal": signal,
+                       "direction": direction, "title": title,
+                       "entry_price": price, "stake": stake_floor,
+                       "outcome": None, "pnl": None, "atr": round(atr, 2),
+                       "dual_tf": dual, "order_id": order_id})
+
+    # ── Signal evaluation loop ────────────────────────────────────────────────
+
+    async def _evaluate(self) -> None:
+        hour = datetime.now(timezone.utc).hour
+        if hour in EXCLUDED_HOURS_UTC:
+            logging.info(f"{TAG} SKIP hora excluida UTC {hour}")
+            return
+
+        # Daily loss guard
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if self._loss_day != today:
+            self._loss_day = today
+            self._loss_today = 0.0
+        if self._loss_today >= MAX_LOSS_DAY:
+            logging.info(f"{TAG} MAX_LOSS alcanzado ${self._loss_today:.2f} — pausa hoy")
+            return
+
+        try:
+            c15, c5 = await asyncio.gather(
+                self._fetch_candles("15m", CANDLES_NEEDED),
+                self._fetch_candles("5m",  CANDLES_NEEDED),
+            )
+        except Exception as e:
+            logging.warning(f"{TAG} fetch error: {e}")
+            return
+
+        if len(c15) < CANDLES_NEEDED or len(c5) < CANDLES_NEEDED:
+            return
+
+        # Update SOL price in TG_STATE
+        try:
+            from engine.modules.tg_commands import TG_STATE
+            TG_STATE["sol_price"] = float(c15[-1]["close"])
+        except Exception:
+            pass
+
+        sigs = self._get_signals(c15, c5)
+        atr = sigs["atr_15m"] or 0.0
+        dual = sigs["dual_tf"]
+        done: set[str] = set()
+
+        # Signal 1: BB+StochRSI 15m
+        s1 = sigs["bb_15m"]
+        if s1 and sigs["vol_ok_15m"]:
+            name = f"BB_DUAL_TF_SOL" if dual else f"BB_15M_SOL"
+            stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+            mkt = await self._find_market(s1, "15m")
+            if mkt:
+                tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
+                px = await self._get_price(tid)
+                if px:
+                    await self._place(s1, tid, px, stake, mkt["title"],
+                                      name, atr, dual)
+                    done.add(s1)
+
+        # Signal 2: SMA5 15m
+        s2 = sigs["sma5_15m"]
+        if s2 and s2 not in done:
+            mkt = await self._find_market(s2, "15m")
+            if mkt:
+                tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
+                px = await self._get_price(tid)
+                if px:
+                    await self._place(s2, tid, px, STAKE_SMA5, mkt["title"],
+                                      "SMA5_15M_SOL", atr, False)
+                    done.add(s2)
+
+        # Signal 3: BB+StochRSI 5m
+        s3 = sigs["bb_5m"]
+        if s3 and s3 not in done and sigs["vol_ok_5m"]:
+            mkt = await self._find_market(s3, "5m")
+            if mkt:
+                tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
+                px = await self._get_price(tid)
+                if px and px <= MAX_ENTRY_PRICE_5M:
+                    await self._place(s3, tid, px, STAKE_5M, mkt["title"],
+                                      "BB_5M_SOL", atr, False)
+
+        # Signal 4: RSI 15m
+        s4 = sigs["rsi_15m"]
+        if s4 and s4 not in done:
+            mkt = await self._find_market(s4, "15m")
+            if mkt:
+                tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
+                px = await self._get_price(tid)
+                if px:
+                    await self._place(s4, tid, px, STAKE_RSI, mkt["title"],
+                                      "RSI_15M_SOL", atr, False)
+
+    # ── Position monitor ──────────────────────────────────────────────────────
+
+    async def _monitor(self) -> None:
+        if not self._positions:
+            return
+        closed = []
+        for tid, pos in list(self._positions.items()):
+            try:
+                px = await self._get_price(tid)
+                if px is None:
+                    continue
+                if px >= 0.95:
+                    won = True
+                elif px <= 0.05:
+                    won = False
+                else:
+                    continue
+
+                stake = pos["stake"]
+                size  = pos["size"]
+                epx   = pos["entry_price"]
+                title = pos["title"]
+
+                pnl = (size * (1.0 - epx) - stake * FEE_RATE) if won else -stake
+                self._total += 1
+                self._pnl_total += pnl
+
+                if won:
+                    self._wins += 1
+                    logging.info(
+                        f"{TAG} [WIN]  {title[:45]}  +${pnl:.2f}  "
+                        f"(WR: {self._wins}/{self._total})"
+                    )
+                else:
+                    self._losses += 1
+                    self._loss_today += abs(pnl)
+                    logging.info(
+                        f"{TAG} [LOSS]  {title[:45]}  -${abs(pnl):.2f}  "
+                        f"(WR: {self._wins}/{self._total})"
+                    )
+
+                self._deployed = max(0.0, self._deployed - stake)
+                closed.append(tid)
+
+                # TG_STATE
+                try:
+                    from engine.modules.tg_commands import TG_STATE
+                    TG_STATE["open_positions"].pop(tid, None)
+                    if won:
+                        TG_STATE["wins"] = TG_STATE.get("wins", 0) + 1
+                    else:
+                        TG_STATE["losses"] = TG_STATE.get("losses", 0) + 1
+                    TG_STATE["pnl_session"] = TG_STATE.get("pnl_session", 0.0) + pnl
+                except Exception:
+                    pass
+
+                # Journal entry
+                self._journal.record(JournalEntry(
+                    ts=time.time(), leader="AUTO_SOL", market_type="crypto_updown",
+                    token_id=tid, title=title, entry_price=epx,
+                    exit_price=1.0 if won else 0.0, size_usdc=stake,
+                    pnl=round(pnl, 4), won=won,
+                    p_win_estimated=0.601 if pos.get("dual_tf") else 0.60,
+                    strategy="AUTO_SOL",
+                ))
+
+                self._jwrite({"ts": int(time.time()), "signal": pos["signal"],
+                              "direction": pos["direction"], "title": title,
+                              "entry_price": epx, "stake": stake,
+                              "outcome": "WIN" if won else "LOSS",
+                              "pnl": round(pnl, 4), "dual_tf": pos.get("dual_tf")})
+            except Exception as e:
+                logging.warning(f"{TAG} monitor error: {e}")
+
+        for tid in closed:
+            self._positions.pop(tid, None)
+
+    # ── Journal ───────────────────────────────────────────────────────────────
+
+    def _jwrite(self, entry: dict) -> None:
+        try:
+            p = Path(JOURNAL_FILE)
+            p.parent.mkdir(exist_ok=True)
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry) + "\n")
+        except Exception:
+            pass
+
+    # ── Main loop ─────────────────────────────────────────────────────────────
+
+    async def run(self) -> None:
+        logging.info(f"{TAG} run() iniciado")
+        last_eval = -1
+
+        while True:
+            try:
+                if self.ks.state.triggered:
+                    await asyncio.sleep(30)
+                    continue
+
+                now = datetime.now(timezone.utc)
+                period = (now.minute // 15) * 15
+                key = now.hour * 100 + period
+
+                if key != last_eval:
+                    secs_in = (now.minute % 15) * 60 + now.second
+                    if secs_in >= ENTRY_DELAY_S:
+                        last_eval = key
+                        try:
+                            await self._evaluate()
+                        except Exception as e:
+                            logging.warning(f"{TAG} evaluate: {e}")
+
+                try:
+                    await self._monitor()
+                except Exception as e:
+                    logging.warning(f"{TAG} monitor: {e}")
+
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.error(f"{TAG} run() error: {e}", exc_info=True)
+                await asyncio.sleep(60)

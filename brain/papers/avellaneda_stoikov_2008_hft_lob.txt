@@ -1,0 +1,66 @@
+PAPER: Avellaneda, M. & Stoikov, S. (2008) "High-Frequency Trading in a Limit Order Book"
+JOURNAL: Quantitative Finance 8(3), 217-224
+DOI: 10.1080/14697680701381228
+
+=== CORE INSIGHT ===
+A market maker who quotes symmetric bid/ask around the mid-price accumulates inventory risk when the mid drifts. Avellaneda-Stoikov (A-S) derive the optimal bid/ask quotes that MINIMIZE the variance of terminal P&L subject to maximizing expected terminal wealth, given that fill intensity decays exponentially in distance from the mid. The solution skews quotes AWAY from the current inventory position so that the book pulls inventory back toward zero.
+
+=== CORE FORMULAS ===
+
+Mid-price dynamics (Brownian):
+  dS_t = sigma * dW_t
+
+Reservation (indifference) price:
+  r(s, q, t) = s  -  q * gamma * sigma^2 * (T - t)
+  where:
+    s     = mid-price
+    q     = current inventory (>0 long, <0 short)
+    gamma = risk aversion parameter
+    sigma = volatility
+    T-t   = time to session end
+
+Optimal symmetric spread around reservation price:
+  delta_ask + delta_bid = gamma * sigma^2 * (T - t) + (2/gamma) * ln(1 + gamma/k)
+  where k = decay parameter of the fill intensity.
+
+Fill intensity (Poisson):
+  lambda(delta) = A * exp(-k * delta)
+  where A = base intensity at delta=0, k = depth-decay constant.
+
+Final quotes:
+  bid_price = r - (spread / 2)
+  ask_price = r + (spread / 2)
+
+=== NUMERIC PARAMETERS (paper simulation) ===
+  gamma = 0.1
+  sigma = 2.0
+  k     = 1.5
+  A     = 140
+  T     = 1.0
+  dt    = 0.005
+The paper shows ~25% P&L-variance reduction vs. a symmetric market maker.
+
+=== POLYMARKET APPLICATION ===
+Polymarket CLOB has bid/ask ladders and binary prices in [0,1], so A-S CAN be adapted BUT with caveats:
+  - Price is bounded [0, 1] and drifts to absorbing states (0 or 1 at resolution) -> the Brownian assumption is wrong near resolution.
+  - Order-fill arrivals ARE Poisson-ish empirically on liquid markets.
+  - Inventory penalty term q*gamma*sigma^2*(T-t) is meaningful because polybot already cares about inventory limits.
+  - 85ms RTT to US-East-1 is FAST enough to quote and cancel; A-S requires continuous requoting.
+  - HOWEVER: polybot is primarily a TAKER (copy_trader, btc sniper). A-S is for MAKERS earning spread. A new market-maker module (market_maker.py EXISTS in engine/modules already) could use A-S as its quoting engine.
+
+Implementable formulas for polybot:
+  sigma_t estimated from rolling 30-min price variance on the token_id
+  gamma from bankroll size (higher bankroll -> lower gamma is fine)
+  k calibrated from observed fill rates vs quote distance
+  A from baseline volume at mid
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+MEDIUM-HIGH for market_maker.py which already exists. Could be a new
+"as_quoting_engine" sub-module that feeds quotes to market_maker. Not useful
+for the current TAKER path (copy_trader, auto_btc) but highly useful for any
+new MAKER mode earning rebates / spread on quiet markets.
+
+Sources:
+- https://people.orie.cornell.edu/sfs33/LimitOrderBook.pdf
+- https://hummingbot.org/blog/guide-to-the-avellaneda--stoikov-strategy/
+- https://stanford.edu/class/msande448/2018/Final/Reports/gr5.pdf

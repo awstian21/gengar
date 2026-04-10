@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: Ads in AI Chatbots? An Analysis of How Large Language Models Navigate Conflicts of Interest
+Source: arxiv
+Date: 2026-04-09
+Authors: Addison J. Wu, Ryan Liu, Shuyue Stella Li
+URL: https://arxiv.org/abs/2604.08525v1
+Topic: Kelly Criterion
+Relevance to GENGAR: kelly_engine — sizing every trade
+Ingested: 2026-04-10T06:38:11.355148+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Today's large language models (LLMs) are trained to align with user preferences through methods such as reinforcement learning. Yet models are beginning to be deployed not merely to satisfy users, but also to generate revenue for the companies that created them through advertisements. This creates the potential for LLMs to face conflicts of interest, where the most beneficial response to a user may not be aligned with the company's incentives. For instance, a sponsored product may be more expens
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: bankroll management drawdown risk gambling

@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: PG-MDP: Profile-Guided Memory Dependence Prediction for Area-Constrained Cores
+Source: arxiv
+Date: 2026-04-09
+Authors: Luke Panayi, Johan Jino, Sebastian S. Kim
+URL: https://arxiv.org/abs/2604.08445v1
+Topic: Sports Betting Models
+Relevance to GENGAR: copy_trader sports — primary revenue source
+Ingested: 2026-04-10T06:38:02.567683+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Memory Dependence Prediction (MDP) is a speculative technique to determine which stores, if any, a given load will depend on. Area-constrained cores are increasingly relevant in various applications such as energy-efficient or edge systems, and often have limited space for MDP tables. This leads to a high rate of false dependencies as memory independent loads alias with unrelated predictor entries, causing unnecessary stalls in the processor pipeline.   The conventional way to address this probl
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: sports betting Kelly criterion bankroll management

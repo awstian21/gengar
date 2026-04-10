@@ -563,7 +563,7 @@ class WeeklyCryptoTrader:
         oid_short = order_id[:10] if order_id else "?"
 
         logging.info(
-            f"[WEEKLY_CRYPTO] >> TRADE {side} ${actual_usdc:.2f} "
+            f"[WEEKLY_CRYPTO] ORDER FILLED {side} ${actual_usdc:.2f} "
             f"@ {ask:.3f} | {asset} | {question[:50]} [{oid_short}]"
         )
 

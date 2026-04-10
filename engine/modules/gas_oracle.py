@@ -55,7 +55,7 @@ class GasOracle:
 
         self._gas_price_gwei:   Optional[float] = None
         self._gas_price_ts:     float            = 0.0
-        self._GAS_PRICE_TTL:    float            = 30.0   # segundos (was 10s — reduce Alchemy calls)
+        self._GAS_PRICE_TTL:    float            = 120.0  # 2 min TTL — Polygon gas is stable, saves RPC credits
         self._alchemy_gas_429_until: float       = 0.0    # backoff when Alchemy 429s gas price
 
         self._matic_price_usd:  Optional[float] = None

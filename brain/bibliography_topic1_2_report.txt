@@ -1,0 +1,256 @@
+================================================================================
+BIBLIOGRAPHY REPORT — Topics 1 & 2
+Quantitative Foundations / ML  +  Market Microstructure / CLOB
+Generated: 2026-04-08
+Target system: D:\claude\polybot (GENGAR + polybot)
+Existing baseline: kelly_engine.py (f*=(p_fill*B-(1-p_fill)*L)/B, max_frac=0.10),
+                   copy_trader.py (max_trade=$4, min_price=0.55), auto_btc.py
+                   (BB+StochRSI multi-asset), 85ms RTT to US-East-1.
+================================================================================
+
+================================================================================
+PART A — PER-PAPER SUMMARIES
+================================================================================
+
+----------------------------------------------------------------------
+1. KELLY (1956) — "A New Interpretation of Information Rate"
+----------------------------------------------------------------------
+Kelly reframed Shannon's channel capacity as the maximum exponential growth
+rate of a gambler's bankroll given side information. The result: bet
+fraction f* = (bp-q)/b maximizes E[log(X)] each round, equivalently the
+long-run geometric growth rate. Connection to information theory is exact:
+expected log-growth equals the information (in nats) the side channel
+provides per bet.
+
+For polybot this is the THEORETICAL foundation already in production via
+kelly_engine.py. The formula explains why ANY truncation of winners (TP <
+1.00 on a binary market) collapses b and can drive f* negative — already
+captured in the QUANT001 hold-to-expiry mandate stored in
+brain/knowledge.json. No new code needed; this paper validates the
+existing architecture.
+
+----------------------------------------------------------------------
+2. THORP (1969) — "Optimal Gambling Systems for Favorable Games"
+----------------------------------------------------------------------
+Thorp generalized Kelly to repeated favourable games and proved a dual
+optimality: the Kelly fraction simultaneously maximizes terminal wealth
+AND minimizes expected time to a fixed target. Critically he showed that
+the critical bankrupt-fraction f_c equals 2*f*, so OVERBETTING by 2x
+guarantees ruin. He recommended FRACTIONAL Kelly (~0.25-0.5*f*) because
+real-world p estimates are noisy and full Kelly causes intolerable
+drawdowns.
+
+Polybot's current 0.10 max-fraction cap is implicitly fractional Kelly
+against the parquet-empirical p_win values (0.72-0.91), placing it near
+quarter-Kelly. Thorp's noisy-estimate argument is the strongest case for
+NOT raising this cap. He also justifies dynamic fractioning by data
+maturity — already partially implemented through Bayesian Beta posteriors
+in kelly_engine.get_bayesian_p_win().
+
+----------------------------------------------------------------------
+3. DE PRADO (2018) — "Advances in Financial Machine Learning"
+----------------------------------------------------------------------
+The most actionable text in the bibliography. De Prado provides a
+production-quality ML pipeline for trading: information-driven bars,
+triple-barrier labelling (label = +1/-1/0 from upper/lower/vertical
+barrier hit), fractional differentiation (smallest d making series
+stationary while preserving memory), purged-and-embargoed k-fold CV
+(eliminate label-leakage), meta-labelling (secondary classifier learns
+when to trust the primary signal), and probability-driven bet sizing
+m = 2*Phi(z)-1 with z = (p-0.5)/sqrt(p*(1-p)).
+
+Direct mappings to polybot: triple-barrier IS the hold-to-expiry path.
+Meta-labelling can wrap auto_btc's BB+StochRSI primary to filter out
+low-confidence fires. Purged CV is mandatory before any new strategy
+trained on the 100M-trade parquet can be trusted. The m = 2*Phi(z)-1
+sizing function is a smooth, robust alternative to raw Kelly when p_win
+is uncertain. This book justifies a NEW SUB-AGENT (meta_labeler) and
+several refinements to copy_trader and the backtest harness.
+
+----------------------------------------------------------------------
+4. AVELLANEDA & STOIKOV (2008) — "HFT in a Limit Order Book"
+----------------------------------------------------------------------
+A-S derive optimal market-maker quotes for an inventory-averse maker
+quoting around a Brownian mid-price with exponential-decay fill
+intensity. The reservation price r = s - q*gamma*sigma^2*(T-t) skews
+quotes against current inventory, and the optimal symmetric spread is
+delta_a + delta_b = gamma*sigma^2*(T-t) + (2/gamma)*ln(1+gamma/k). Their
+simulation shows ~25% P&L variance reduction vs naive symmetric quoting.
+
+Polybot today is mostly a TAKER (copy_trader, auto_btc), so A-S is not
+load-bearing for current code. BUT engine/modules/market_maker.py already
+exists as a stub — A-S can be the analytic engine inside it. Caveats:
+binary prices in [0,1] violate the Brownian assumption near resolution,
+so use only for mid-life liquid markets. With 85ms RTT polybot can quote
+and cancel fast enough. This paper is the right blueprint when (and only
+when) we want a maker mode.
+
+----------------------------------------------------------------------
+5. ALMGREN & CHRISS (2000) — "Optimal Execution"
+----------------------------------------------------------------------
+A-C give the closed-form mean-variance-optimal liquidation schedule for
+a trader who must execute X shares by time T against linear permanent
++ temporary impact. Optimal trajectory x_t = X*sinh(kappa*(T-t))/sinh(kappa*T)
+with kappa = sqrt(lambda*sigma^2/eta_tilde). Risk-neutral limit (lambda->0)
+collapses to TWAP; high risk-aversion front-loads execution.
+
+LOW priority for polybot today because $4 max trades sit far below
+top-of-book liquidity on Polymarket — there is essentially no impact to
+manage. A-C becomes important if BtcCopyTrader scales to ~$50+ slugs or
+when copying very large whale positions on illiquid markets. Keep as a
+"future scaling" reference — no immediate code change required.
+
+----------------------------------------------------------------------
+6. O'HARA (1995) — "Market Microstructure Theory"
+----------------------------------------------------------------------
+The textbook treatment of asymmetric-information price formation. Key
+results: Glosten-Milgrom sequential trade model (bid/ask widen with
+adverse selection), Kyle's lambda (price impact scales with sqrt of
+order flow imbalance), and the PIN model (probability of informed
+trading from buy/sell intensities). Spread = expected loss to informed
+traders.
+
+For polybot: copy-trading is a proxy-informed strategy where the LEADER
+plays the role of the informed trader. O'Hara gives mathematical tools
+to enrich the signal: order flow imbalance over rolling windows,
+Kyle-lambda estimation per leader trade (high lambda = high information
+content -> scale up), and PIN-like filters to detect informed clusters
+near resolution dates. These become FEATURES feeding into the De-Prado
+meta-labeler. Not a new sub-agent on its own, but a microstructure
+feature module attached to market_intelligence.py.
+
+
+================================================================================
+PART B — TESTABLE HYPOTHESES (for parquet/journal backtests)
+================================================================================
+
+H01  Meta-labelling on auto_btc: training a secondary binary classifier
+     over [atr_pct, bb_width, rsi, volume_ratio, session_utc] to filter
+     primary BB+StochRSI signals lifts realized win rate from current
+     ~62% to >68% while reducing trade count by 30-50%.
+     Backtest set: auto_btc_journal.jsonl + parquet 100M trades.
+
+H02  Replacing the hard 0.10 max-fraction cap with smooth bet sizing
+     m = 2*Phi(z)-1 (z from posterior p_win) yields equal or higher
+     Sharpe and a 20%+ reduction in max drawdown over the journal
+     replay window.
+
+H03  Adding a Kyle-lambda feature (abs(price_move)/sqrt(volume)) to the
+     copy_trader leader-evaluation pipeline lifts copy precision (post-
+     copy WR conditional on >75th-percentile lambda) by >5 percentage
+     points vs the unconditional baseline.
+
+H04  Order-flow imbalance (OFI) over the prior 15 min, when |OFI|>0.4,
+     predicts mean-reversion of binary prices in [0.40, 0.60] with
+     edge >2% net of fees. Test on parquet rolling window.
+
+H05  Purged-and-embargoed 5-fold CV applied to ANY existing parquet-
+     derived strategy reduces measured Sharpe by >=15% vs naive k-fold,
+     proving leakage in current backtest results (specifically the
+     "Kelly exit Sharpe 0.500 vs Hold 0.281" claim in copy_trader).
+
+H06  Triple-barrier labelling with vertical barrier = market expiry,
+     upper = 1.00, lower = 0.00 (i.e. the existing path) is provably
+     optimal vs any non-trivial sub-1.00 upper barrier across all
+     parquet entry-price ranges. Replicates QUANT001 conclusion under
+     De Prado's framework.
+
+H07  Half-Kelly (cap at 0.05 instead of 0.10) reduces max drawdown >30%
+     while preserving >80% of geometric growth across the journal
+     replay (Thorp's drawdown trade-off, applied to polybot's noisy
+     p_win regime).
+
+H08  Avellaneda-Stoikov quoting in market_maker.py over the 5 most
+     liquid Polymarket markets, with gamma=0.1, k=1.5, sigma=rolling
+     30-min std, generates positive net spread P&L over a 7-day paper-
+     trade after fees (test of A-S applicability to bounded prices).
+
+
+================================================================================
+PART C — NEW SUB-AGENT PROPOSALS
+================================================================================
+
+PROPOSAL 1 — meta_labeler.py (HIGH priority, justified by De Prado)
+  Location: D:\claude\polybot\engine\modules\meta_labeler.py
+  Role: Secondary binary classifier consuming all primary signals
+        (auto_btc fires + copy_trader leader fires) and outputting
+        a confidence-adjusted size multiplier in [0, 1].
+  Inputs (features):
+    - Primary signal type and raw confidence
+    - Recent feature vector (atr_pct, bb_width, rsi, volume_ratio)
+    - Microstructure features (Kyle lambda, OFI, book depth)
+    - Session features (utc_hour, day_of_week)
+    - Bot recent rolling WR (Bayesian posterior)
+  Output:
+    - meta_score in [0,1] -> multiplier on Kelly size
+    - meta_skip flag if score < threshold (default 0.45)
+  Training:
+    - Triple-barrier labels from journal.jsonl + parquet replay
+    - Purged 5-fold CV with 1% embargo
+  Isolation:
+    - Pure read-only feature consumer; no order placement
+    - Drop-in via stake_multiplier = meta_score in copy_trader.py L1011
+
+PROPOSAL 2 — microstructure_features.py (MEDIUM priority, O'Hara + A-S)
+  Location: D:\claude\polybot\engine\modules\microstructure_features.py
+  Role: Compute and cache rolling-window microstructure features per
+        token_id: Kyle lambda, OFI, effective spread, book imbalance.
+  Consumed by: meta_labeler.py and (optionally) market_maker.py
+  Implementable today on the existing CLOB websocket stream.
+
+PROPOSAL 3 — as_market_maker module (LOW priority, gated on bankroll)
+  Replace the current market_maker.py stub with an Avellaneda-Stoikov
+  quoting engine. Only enable on liquid mid-life markets (avoid
+  resolution-day Brownian violation). Wait until bankroll > $500.
+
+DO-NOT-BUILD list:
+  - No "Almgren-Chriss execution" agent yet — trade size too small
+    relative to book depth to matter.
+  - No raw Kelly criterion module — already implemented in kelly_engine.
+
+
+================================================================================
+PART D — REFINEMENTS TO EXISTING MODULES
+================================================================================
+
+R1  kelly_engine.py — add optional smooth bet sizing (De Prado m formula)
+    Add function:
+        def deprado_bet_size(p_win: float) -> float:
+            from math import sqrt
+            from statistics import NormalDist
+            if not (0.0 < p_win < 1.0): return 0.0
+            z = (p_win - 0.5) / sqrt(p_win * (1.0 - p_win))
+            return 2.0 * NormalDist().cdf(z) - 1.0
+    Use as a multiplier on max_fraction in compute_kelly() guarded by a
+    feature flag. Allows H02 backtest without disturbing existing path.
+
+R2  kelly_engine.py — make max_fraction depend on the variance of the
+    Bayesian Beta posterior. Larger posterior std -> smaller cap. Direct
+    application of Thorp's noisy-estimate fractional argument:
+        cap = 0.10 * (1 - 2 * std(Beta(alpha, beta)))   bounded [0.02, 0.10]
+
+R3  copy_trader.py L1011 — replace stake_multiplier hard-coded path
+    with: stake_multiplier *= meta_labeler.score(features) when
+    meta_labeler is enabled. No hard dependency; opt-in via RISK flag.
+
+R4  auto_btc.py — log primary-signal feature vectors to a new
+    auto_btc_features.jsonl so meta-labeler can be trained offline
+    without modifying live decision logic.
+
+R5  Backtest harness (any new strategy script under brain/) — switch
+    from naive k-fold CV to purged-and-embargoed CV (1% embargo). De
+    Prado Chapter 7. Re-validate the "Kelly exit Sharpe 0.500 vs Hold
+    0.281" claim under purged CV (H05) before treating it as truth.
+
+R6  market_intelligence.py — add OFI and Kyle-lambda computation per
+    token_id on a 15-min rolling window. Cheap (O(N) over the trade
+    feed) and immediately useful as features for R3.
+
+R7  knowledge.json — record the De Prado bet-sizing formula and the
+    Thorp f_c=2*f* ruin warning as new theoretical anchors in the
+    "quant_foundations" section so future agents can cite them.
+
+
+================================================================================
+END OF REPORT
+================================================================================

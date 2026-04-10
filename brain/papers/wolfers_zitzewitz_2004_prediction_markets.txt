@@ -1,0 +1,77 @@
+PAPER: Wolfers, J. & Zitzewitz, E. (2004)
+"Prediction Markets" — Journal of Economic Perspectives, 18(2), 107-126.
+DOI: 10.1257/0895330041371321
+Source: NBER WP w10504 (extracted locally)
+
+=== CORE FINDINGS (with numbers) ===
+
+1. ACCURACY vs POLLS (Iowa Electronic Markets, IEM):
+   - IEM outperformed large-scale polls. Polls erred on average by 2.1
+     percentage points in presidential elections. IEM error was lower
+     (graph in paper, Berg/Nelson/Rietz/Leigh 2002).
+   - Hollywood Stock Exchange about as accurate as expert panels at
+     predicting Oscars and box office.
+   - Hewlett-Packard internal printer market beat official HP forecasts.
+
+2. SADDAM HUSSEIN CONTRACT (Tradesports, 2003):
+   Corr(Market, Actual)   = 0.91
+   Corr(Experts, Actual)  = 0.73
+   Corr(Polls, Actual)    = 0.22
+   Market price 65.7 cents when event had a 1.58 posterior probability
+   — prediction market aggregated insider information (Pentagon
+   leaks surfaced in public prices before in news).
+
+3. LONGSHOT / FAVORITE BIAS (direct quote paraphrase):
+   "People tend to overvalue small probabilities and undervalue near
+   certainties" — classic favorite-longshot bias from horse racing
+   (Thaler-Ziemba 1988) replicated in prediction markets. Extremely
+   unlikely outcomes for S&P 500 are *relatively over-priced* on
+   Tradesports. Implication: tails (p<0.10 or p>0.90) are mispriced —
+   specifically, cheap longshots are OVER-priced and near-certainties
+   are UNDER-priced. Magnitude in prediction markets is smaller than
+   racetracks but statistically present.
+
+4. INFORMATION AGGREGATION LAG:
+   - Markets sometimes failed when public info was absent, selective or
+     misleading (e.g. WMD in Iraq — market price absorbed public
+     misinformation).
+   - Markets react within minutes to major news (October 2003 Saddam
+     capture: spikes visible intraday).
+
+5. ARBITRAGE:
+   - "Prediction markets appear to present few opportunities for
+     arbitrage." Prices across exchanges co-move closely.
+   - Exception: real-money and play-money exchanges are NOT linked by
+     arbitrage (Bush contract: 67% on TradeSports vs different on
+     NewsFutures in Aug 2003). No cross-regime arbitrageurs.
+   - Small manipulators can move prices temporarily but informed
+     traders correct within hours.
+
+6. BIASES IDENTIFIED:
+   - Favorite-longshot bias (extremes over/under priced)
+   - Partisan bias (traders buy based on desires not beliefs) —
+     cancels out in aggregate IF there are profit-motive arbitrageurs.
+   - Overconfidence / narrow distribution bias.
+
+=== FORMULAS / CALIBRATION ===
+
+- Winner-take-all contract price = risk-neutral probability (assuming
+  risk neutrality).
+- Spread contract with median payoff: price = median belief.
+- Range contracts reveal the full belief distribution.
+- Variance of future outcome = mean(square) - square(mean), reconstructed
+  from range contracts.
+
+=== APPLICATION TO POLYMARKET ===
+
+- Our p_win_by_price calibration table already encodes a FAVORITE bias
+  correction: at 0.50-0.55 actual WR = 0.562 (slight edge above price),
+  at 0.70-0.80 WR = 0.8202 (favorites UNDER-priced, consistent with
+  longshot bias literature).
+- MISSING: our table has no bucket below 0.50 and above 0.80. The
+  longshot bias literature says prices in [0.05, 0.25] are SYSTEMATICALLY
+  over-priced (people pay 0.15 for 0.10 events). This is a tradable
+  insight for Polymarket binary markets.
+- The Saddam contract (corr 0.91) suggests Polymarket prices CAN be more
+  accurate than polls for political/geopolitical markets — trust
+  on-chain aggregation over Twitter sentiment.

@@ -56,12 +56,10 @@ _PUBLICNODE_WSS    = "wss://polygon-bor-rpc.publicnode.com"
 _BACKTEST_LOG = Path(__file__).parent.parent.parent / "logs" / "bracket_sniper_backtest.jsonl"
 
 
-def _alchemy_wss() -> str:
-    url = CONFIG.polygon_rpc_url
-    if "alchemy.com" in url:
-        api_key = url.rstrip("/").split("/")[-1]
-        return f"wss://polygon-mainnet.g.alchemy.com/v2/{api_key}"
-    return ""
+def _derive_wss() -> str:
+    """Derive WSS from RPC URL — supports Alchemy + Ankr Premium."""
+    from core.config import derive_polygon_wss
+    return derive_polygon_wss()
 
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────
@@ -99,7 +97,7 @@ class BracketSniper:
     Fase 1: BACKTEST_MODE=True — solo logging, cero trades reales.
     """
 
-    def __init__(self, client, kill_switch: KillSwitch):
+    def __init__(self, client, kill_switch: KillSwitch, log_hub=None):
         self.client = client
         self.ks     = kill_switch
 
@@ -113,8 +111,9 @@ class BracketSniper:
         self._cooldown:      dict[str, float] = {}
         self._seen_hashes:   set[str]         = set()
         self._journal        = TradeJournal()
+        self._log_hub        = log_hub
 
-        self._alch_wss          = _alchemy_wss()
+        self._alch_wss          = _derive_wss()
         self._use_alchemy       = bool(self._alch_wss)
         self._alchemy_retry_at: float = 0.0
 
@@ -129,6 +128,17 @@ class BracketSniper:
     # ── Entry point ───────────────────────────────────────────────────────────
 
     async def run(self):
+        # If SharedLogHub provided, skip own WSS — hub feeds _handle_log
+        if self._log_hub is not None:
+            self._log_hub.register(self._handle_log)
+            logging.info("[BRACKET] Usando SharedLogHub (sin WSS propio)")
+            await asyncio.gather(
+                self._refresh_markets_loop(),
+                self._cleanup_loop(),
+                # No _subscribe_loop — hub handles WSS
+            )
+            return
+
         await asyncio.gather(
             self._refresh_markets_loop(),
             self._subscribe_loop(),
@@ -465,7 +475,7 @@ class BracketSniper:
                 self._cooldown[token_id] = now
                 self._budget_spent += size_usdc
                 logging.info(
-                    f"[BRACKET] EJECUTADO ${size_usdc:.2f} @ {ask_now:.3f} "
+                    f"[BRACKET] ORDER FILLED ${size_usdc:.2f} @ {ask_now:.3f} "
                     f"token={token_id[:12]}..."
                 )
             else:

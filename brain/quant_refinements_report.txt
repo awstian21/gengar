@@ -1,0 +1,126 @@
+QUANT REFINEMENTS REPORT
+========================
+Generated: 2026-04-08
+Source docx : brain/papers/Análisis de Estrategias de Trading Cuantitativo.txt (49,342 chars, 183 lines, fully read)
+Journal     : polybot/logs/journal.jsonl (28 trades — ALL held to expiry)
+Threshold   : MIN_APPLICABLE = 50 trades per hypothesis (user rule)
+
+
+1. WHAT THE DOCX ADDS
+---------------------
+The treatise is a synthesis / theoretical reinforcement of RBS001 + FCOC002 +
+MFG003 + TEST004, already in knowledge.json. Reading every section end to end
+yielded only a handful of NEW numeric parameters not already captured:
+
+  a) Kelly worked example at entry=0.50, wr=0.55
+       f*(hold-to-expiry) = +0.10   (10% of bankroll)
+       f*(TP@0.80)        = -0.20   (model goes bankrupt)
+       break-even WR for TP@0.80 = 62.5% (at entry 0.50)
+
+  b) Testosterone / momentum bidding (line 17):
+       +22 ECUs overbid in early session
+       +40 ECUs overbid in late session
+       1.65x higher probability of irrational overbidding
+
+  c) Lima latency topology (lines 43-62) — already captured in QUANT001.
+
+  d) Relativistic "volatility frown" vs BS smile — already in RBS001 anti-
+     patterns. No new numeric thresholds.
+
+  e) Three independent proofs of TP@0.80 EV destruction — already in QUANT001.
+
+Everything else in the docx is prose reinforcement of existing entries. No
+refined formulas with new coefficients were found.
+
+
+2. HYPOTHESIS LIST
+------------------
+H01  TP@0.80 destroys EV                     (Kelly proof lines 76-104)
+H02  62.5% break-even WR with TP@0.80         (line 105)
+H03  Mid-price [0.48, 0.55] reliability       (RBS frown section)
+H04  Extreme-price >0.85 skepticism           (volatility frown)
+H05  Draw markets at high price fade          (biology/bubble section)
+H06  Sports entry >=0.70 fade                 (testosterone 22/40 ECU)
+H09  Kelly cap <=10% of bankroll at 55% WR    (line 103)
+
+Hypotheses that could NOT be tested because the journal lacks the required
+fields: leader-entry-price disagreement (no leader prices logged), dual-TF
+confirmation (no TF signals logged), volatility clustering (no vol logged),
+session-drift (only 28 trades across a handful of sessions).
+
+
+3. BACKTEST RESULTS
+-------------------
+| ID  | Hypothesis                             | n_appl | baseline PnL | alt PnL | verdict      |
+|-----|----------------------------------------|--------|--------------|---------|--------------|
+| H01 | TP@0.80 exit (Kelly proof)             |     28 |        -1.85 |  -19.47 | INCONCLUSIVE |
+| H03 | Mid-price [0.48,0.55] (inside)         |      7 |        +3.00 |   -4.85 | INCONCLUSIVE |
+| H04 | Extreme price >0.85 skepticism         |      1 |        +0.70 |   -2.55 | INCONCLUSIVE |
+| H05 | Draw markets, entry>0.55 fade          |      4 |        -7.70 |   -3.05 | INCONCLUSIVE |
+| H06 | Sports entry >=0.70 fade               |      7 |        -0.10 |   -4.59 | INCONCLUSIVE |
+| H09 | Kelly cap 10% (p=0.55)                 |     28 |        -1.85 |   +3.60 | INCONCLUSIVE |
+
+H02 (mathematical correction, not a replay):
+  observed_wr        = 64.3%
+  avg_entry_price    = 0.620
+  Kelly f (hold)     = +0.059
+  Kelly f (TP@0.80)  = -0.590
+  p_breakeven TP@0.80 at avg entry 0.62 = 77.5%  <-- correction to paper's
+                                                     62.5% which assumed entry=0.50
+
+
+4. VERDICT PER HYPOTHESIS
+-------------------------
+H01  INCONCLUSIVE by sample size rule.
+     DIRECTIONAL EVIDENCE: TP@0.80 simulation turned -1.85 into -19.47 PnL
+     (10.5x worse). Every single winner with entry<0.80 lost the portion
+     of payout between its TP trigger and 1.00. Consistent with treatise
+     triple proof. NOT promoted to validated because n<50.
+
+H02  THEORETICAL REFINEMENT, not a replay.
+     Paper stated 62.5% break-even at entry=0.50. Our avg journal entry is
+     0.62, which pushes the break-even WR to 77.5%. This is a REFINED
+     parameter the existing QUANT001 entry should reference, because it
+     means TP@0.80 is even harder to justify in practice than the paper's
+     worked example suggests.
+
+H03  INCONCLUSIVE. Only 7 trades in the [0.48, 0.55] band. Counter-intuitively
+     the inside bucket LOST money (-4.85) vs outside (+3.00), but the sample
+     is far too small to draw a conclusion. Watchlist, not invalidation.
+
+H04  INCONCLUSIVE. Only 1 trade with entry >0.85 (and it won). No signal.
+
+H05  INCONCLUSIVE. 4 draw trades total — too few to test.
+
+H06  INCONCLUSIVE. 7 trades. The high-entry sports bucket actually had
+     higher win rate (85.7%) but terrible maxdd due to the single Sarpsborg
+     -7.70 loss. The treatise's fade-the-bubble prediction is NOT supported
+     at this sample size.
+
+H09  INCONCLUSIVE by sample size, BUT the direction is favourable: scaling
+     large stakes down to the Kelly cap of 10% flipped total PnL from -1.85
+     to +3.60 (+5.45 swing). The Sarpsborg -7.70 loss alone was ~9% of
+     effective bankroll; capping it limits that drag. Strongest candidate
+     for a future re-test once we have >=50 trades.
+
+
+5. PASSERS FOR ENGINE INTEGRATION
+---------------------------------
+None.
+
+Zero hypotheses reached PASS under the MIN_APPLICABLE=50 rule. The single
+sufficient-sample hypotheses (H01 on all 28 trades, H09 on all 28 trades)
+are still below 50. No production changes are justified by this backtest.
+
+The ONLY refinement worth persisting in knowledge.json is H02 as a corrected
+numeric parameter (77.5% break-even at avg entry 0.62, vs the paper's 62.5%
+at entry 0.50). This is a math correction, not a strategy change — it further
+hardens the existing hold-to-expiry mandate rather than weakening it.
+
+
+6. NEXT STEPS
+-------------
+- Accumulate trades to n >= 150 before re-running this script.
+- Add leader_entry_price, bb_signal_5m/15m, vol_cluster_flag fields to
+  journal.jsonl so H07/H08/dual-TF hypotheses become testable.
+- Re-run with the same script path: research/quant_refinements_backtest.py

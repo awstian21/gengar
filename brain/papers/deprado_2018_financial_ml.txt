@@ -1,0 +1,79 @@
+BOOK: Lopez de Prado, Marcos (2018) "Advances in Financial Machine Learning"
+PUBLISHER: Wiley
+ISBN: 978-1-119-48208-6
+
+=== CORE INSIGHT ===
+Most academic ML-on-finance fails because labels leak, features are non-stationary, and backtests overfit. De Prado provides a concrete pipeline: (1) information-driven bars, (2) triple-barrier labeling, (3) fractional differentiation, (4) meta-labeling, (5) purged/embargoed cross-validation, (6) probability-driven bet sizing.
+
+=== KEY FORMULAS / TECHNIQUES ===
+
+1. TRIPLE BARRIER METHOD (Chapter 3)
+   For each event t_i, set three barriers:
+     upper barrier = entry * (1 + pt * sigma_t)      (profit take)
+     lower barrier = entry * (1 - sl * sigma_t)      (stop loss)
+     vertical barrier = t_i + holding_period         (time stop)
+   Label = +1 (upper hit first), -1 (lower hit first), 0 (vertical first).
+   pt, sl typically in [1, 3] multiples of realized volatility; dynamic.
+
+2. META-LABELING (Chapter 3.6)
+   Primary model decides SIDE (long/short). Secondary binary classifier
+   decides SIZE (bet/no-bet) given the primary's side. Improves precision
+   and F1 without sacrificing recall; lets you keep a high-recall primary
+   (e.g. rule-based signal) and filter out the low-confidence fires.
+
+3. FRACTIONAL DIFFERENTIATION (Chapter 5)
+   (1 - B)^d = Sum_{k>=0} C(d,k) * (-B)^k
+   Find the SMALLEST d in [0,1] that makes the series stationary (ADF test).
+   Preserves long memory that integer differencing (d=1, returns) destroys.
+   Typical optimal d for equities: 0.3-0.5.
+
+4. PURGED K-FOLD CV (Chapter 7)
+   When computing the test fold, PURGE training observations whose label
+   windows overlap the test window, and add an EMBARGO of ~1% of the series
+   length after each test fold to prevent serial-correlation leakage.
+
+5. BET SIZING FROM PROBABILITIES (Chapter 10)
+   Given ML probability p that a label is correct:
+     z = (p - 0.5) / sqrt(p*(1-p))
+     m = 2 * Phi(z) - 1      (Phi = standard normal CDF)
+   m in [-1, +1] is the bet size as a fraction of max position. This is a
+   smoothed alternative to Kelly when p is uncertain: sigmoid-shaped, goes
+   to ~0 at p=0.5, approaches +-1 slowly, robust to noisy p estimates.
+
+6. CONCURRENT BET AVERAGING
+   When multiple bets overlap, average the m values (weighted by time) to
+   reduce overtrading, then discretize (|m|>threshold) to fire orders.
+
+=== NUMERIC PARAMETERS (typical) ===
+  embargo_pct = 0.01 (1% of history)
+  fractional diff d in [0.3, 0.5]
+  triple-barrier pt, sl = [1.0, 2.0] * daily sigma
+  min bet-size threshold ~= 0.05 (ignore tiny m values)
+
+=== POLYMARKET APPLICATION ===
+- Triple barrier is a NATURAL fit: upper=1.00 (YES wins), lower=0.00 (NO wins),
+  vertical = market resolution date. That IS already polybot's hold-to-expiry.
+- Meta-labeling is the highest-leverage idea: current bot fires when
+  BB+StochRSI primary signals -> apply a secondary classifier over
+  [atr_pct, bb_width, volume_ratio, session, leader_recent_wr] to decide
+  whether to size up, down, or skip. Directly improves precision.
+- Purged CV is critical for the parquet backtest: if any strategy is being
+  tuned on the 100M-trade dataset, un-purged k-fold will over-estimate
+  edge by double-digit percentages.
+- Bet sizing m=2*Phi(z)-1 can replace the current hard cap with a smooth
+  risk function in the range p_win in [0.55, 0.90] where Kelly is otherwise
+  aggressive.
+- Fractional differentiation is less relevant (binary prices lie in [0,1]
+  and are already bounded / stationary-ish), but could apply to the BTC
+  price feed that feeds auto_btc.py.
+
+=== RELEVANCE TO GENGAR/POLYBOT ===
+HIGH. This book justifies a new ML sub-agent ("meta_labeler") and concrete
+refinements to the backtest harness (purged CV) and to kelly_engine.py
+(optional m-based sizing).
+
+Sources:
+- https://reasonabledeviations.com/notes/adv_fin_ml/
+- https://hudsonthames.org/does-meta-labeling-add-to-signal-efficacy-triple-barrier-method/
+- https://www.wiley.com/en-us/Advances+in+Financial+Machine+Learning-p-9781119482086
+- https://en.wikipedia.org/wiki/Meta-Labeling

@@ -229,7 +229,7 @@ class MarketMaker:
                 side.order_id    = resp.get("orderID", "")
                 side.entry_price = price
                 side.size        = size
-                logging.info(f"[MM] {label} BUY {size}sh @ {price:.3f} oid={side.order_id[:8]}")
+                logging.info(f"[MM] ORDER FILLED {label} BUY {size}sh @ {price:.3f} oid={side.order_id[:8]}")
             else:
                 logging.warning(f"[MM] {label} rechazada: {resp.get('errorMsg','?')}")
         except Exception as e:

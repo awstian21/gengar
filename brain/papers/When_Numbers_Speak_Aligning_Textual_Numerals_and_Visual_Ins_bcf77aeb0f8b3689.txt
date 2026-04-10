@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: When Numbers Speak: Aligning Textual Numerals and Visual Instances in Text-to-Video Diffusion Models
+Source: arxiv
+Date: 2026-04-09
+Authors: Zhengyang Sun, Yu Chen, Xin Zhou
+URL: https://arxiv.org/abs/2604.08546v1
+Topic: Sports Betting Models
+Relevance to GENGAR: copy_trader sports — primary revenue source
+Ingested: 2026-04-10T06:37:59.346616+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Text-to-video diffusion models have enabled open-ended video synthesis, but often struggle with generating the correct number of objects specified in a prompt. We introduce NUMINA , a training-free identify-then-guide framework for improved numerical alignment. NUMINA identifies prompt-layout inconsistencies by selecting discriminative self- and cross-attention heads to derive a countable latent layout. It then refines this layout conservatively and modulates cross-attention to guide regeneratio
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: quantitative sports betting models win probability

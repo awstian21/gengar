@@ -1,0 +1,20 @@
+RESEARCH FINDING
+================
+Title: SIM1: Physics-Aligned Simulator as Zero-Shot Data Scaler in Deformable Worlds
+Source: arxiv
+Date: 2026-04-09
+Authors: Yunsong Zhou, Hangxu Liu, Xuekun Jiang
+URL: https://arxiv.org/abs/2604.08544v1
+Topic: Prediction Markets
+Relevance to GENGAR: Core venue — GENGAR trades on Polymarket
+Ingested: 2026-04-10T06:37:57.503011+00:00
+
+ABSTRACT / SUMMARY
+-------------------
+Robotic manipulation with deformable objects represents a data-intensive regime in embodied learning, where shape, contact, and topology co-evolve in ways that far exceed the variability of rigids. Although simulation promises relief from the cost of real-world data acquisition, prevailing sim-to-real pipelines remain rooted in rigid-body abstractions, producing mismatched geometry, fragile soft dynamics, and motion primitives poorly suited for cloth interaction. We posit that simulation fails n
+
+KEY INSIGHTS FOR GENGAR
+-----------------------
+(To be analyzed by StrategyBrain on next run)
+
+RAW QUERY: prediction market efficiency information aggregation
