@@ -25,7 +25,10 @@ Parámetros XRP-específicos:
 Fuente: Binance REST API (XRPUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket XRP/USD)
 
-Version: v1.1 (2026-04-10) — VOL_SPIKE_MULT 1.10→1.00
+Version: v1.2 (2026-04-10) — BTC correlation filters:
+  - 3-candle DOWN streak → skip (WR→52%)
+  - XRP OS + BTC DOWN concurrent → skip (WR=28%)
+  - XRP OS + BTC UP concurrent → STAKE_HIGH_CONV (divergencia, WR=66.7%)
 """
 
 import asyncio
@@ -145,6 +148,48 @@ class AutoXRP:
         return self._session
 
     # ── Binance klines ────────────────────────────────────────────────────────
+
+    async def _fetch_btc_candles(self, limit: int = 5) -> list[dict]:
+        """BTCUSDT 15m — usado para filtros de correlación (estudio 2026-04-10).
+        Hallazgos del estudio (N=1000 candles Binance):
+          - BTC-XRP sync corr = 0.83: se mueven juntos en el MISMO candle
+          - Lag-1 cae a -0.04: BTC del candle anterior NO predice XRP
+          - XRP OS + BTC concurrent UP  → WR=66.7% (divergencia explotable)
+          - XRP OS + BTC concurrent DOWN → WR=28%  (se filtra)
+          - BTC 3-candle DOWN streak     → WR→52%  (se filtra)
+        """
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_KLINES,
+                             params={"symbol": "BTCUSDT", "interval": "15m",
+                                     "limit": str(limit)},
+                             timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return []
+                raw = await r.json()
+            return [{"open": float(row[1]), "close": float(row[4])} for row in raw]
+        except Exception:
+            return []
+
+    def _btc_streak_down(self, btc_candles: list[dict], n: int = 3) -> bool:
+        """True si los últimos n candles CERRADOS de BTC son todos bearish consecutivos."""
+        closed = btc_candles[:-1]
+        if len(closed) < n:
+            return False
+        return all(c["close"] < c["open"] for c in closed[-n:])
+
+    def _btc_last_dir(self, btc_candles: list[dict]) -> str:
+        """Dirección del último candle CERRADO de BTC: 'UP', 'DOWN', o 'FLAT'."""
+        closed = btc_candles[:-1]
+        if not closed:
+            return "FLAT"
+        last = closed[-1]
+        diff = (last["close"] - last["open"]) / last["open"]
+        if diff > 0.0005:
+            return "UP"
+        elif diff < -0.0005:
+            return "DOWN"
+        return "FLAT"
 
     async def _fetch_candles(self, interval: str, limit: int) -> list[dict]:
         s = await self._sess()
@@ -514,9 +559,10 @@ class AutoXRP:
             return
 
         try:
-            c15, c5 = await asyncio.gather(
+            c15, c5, btc5 = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
+                self._fetch_btc_candles(5),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
@@ -525,24 +571,49 @@ class AutoXRP:
         if len(c15) < CANDLES_NEEDED or len(c5) < CANDLES_NEEDED:
             return
 
+        # ── Filtros BTC (estudio correlación 2026-04-10) ─────────────────────
+        btc_dir = self._btc_last_dir(btc5) if btc5 else "FLAT"
+        btc_streak = self._btc_streak_down(btc5) if btc5 else False
+
+        if btc_streak:
+            logging.info(f"{TAG} SKIP — BTC 3-candle DOWN streak (WR cae a coin flip)")
+            return
+
+        logging.info(f"{TAG} BTC state: dir={btc_dir} streak_down={btc_streak}")
+
         sigs = self._get_signals(c15, c5)
         atr = sigs["atr_15m"] or 0.0
         dual = sigs["dual_tf"]
         done: set[str] = set()
 
-        # Signal 1: BB+StochRSI 15m (con asimetría)
+        # Signal 1: BB+StochRSI 15m (con asimetría + filtro BTC concurrente)
         s1 = sigs["bb_15m"]
         if s1 and sigs["vol_ok_15m"]:
-            name = f"BB_DUAL_TF_XRP" if dual else f"BB_15M_XRP"
-            stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
-            mkt = await self._find_market(s1, "15m")
-            if mkt:
-                tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px:
-                    await self._place(s1, tid, px, stake, mkt["title"],
-                                      name, atr, dual)
-                    done.add(s1)
+            # Filtro dirección concurrente para señales UP:
+            # XRP OS + BTC DOWN → WR=28% (coin flip minus) → SKIP
+            # XRP OS + BTC UP  → WR=66.7% (divergencia) → STAKE_HIGH_CONV
+            if s1 == "UP" and btc_dir == "DOWN":
+                logging.info(
+                    f"{TAG} SKIP BB_XRP UP — BTC concurrent DOWN "
+                    f"(WR=28% en estudio, evitado)"
+                )
+            else:
+                if s1 == "UP" and btc_dir == "UP":
+                    # Divergencia BTC↑/XRP↓ → XRP rebota contra corriente → alta convicción
+                    name  = "BB_DIV_XRP" if not dual else "BB_DIV_DUAL_XRP"
+                    stake = STAKE_HIGH_CONV
+                    logging.info(f"{TAG} BTC-XRP DIVERGENCIA — BTC UP, XRP OS → stake boost")
+                else:
+                    name  = "BB_DUAL_TF_XRP" if dual else "BB_15M_XRP"
+                    stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+                mkt = await self._find_market(s1, "15m")
+                if mkt:
+                    tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px:
+                        await self._place(s1, tid, px, stake, mkt["title"],
+                                          name, atr, dual)
+                        done.add(s1)
 
         # Signal 2: SMA5 15m
         s2 = sigs["sma5_15m"]

@@ -19,7 +19,7 @@ Parámetros SOL-específicos:
 Fuente: Binance REST API (SOLUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket SOL/USD)
 
-Version: v1.1 (2026-04-10) — VOL_SPIKE_MULT 1.15→1.05
+Version: v1.2 (2026-04-10) — BTC momentum filter (3-candle streak DOWN → skip, WR 52%)
 """
 
 import asyncio
@@ -133,6 +133,30 @@ class AutoSOL:
         return self._session
 
     # ── Binance klines ────────────────────────────────────────────────────────
+
+    async def _fetch_btc_candles(self, limit: int = 5) -> list[dict]:
+        """BTCUSDT 15m — usado para filtro de momentum (corr. estudio 2026-04-10)."""
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_KLINES,
+                             params={"symbol": "BTCUSDT", "interval": "15m",
+                                     "limit": str(limit)},
+                             timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return []
+                raw = await r.json()
+            return [{"open": float(row[1]), "close": float(row[4])} for row in raw]
+        except Exception:
+            return []
+
+    def _btc_streak_down(self, btc_candles: list[dict], n: int = 3) -> bool:
+        """True si los últimos n candles CERRADOS de BTC son todos bearish consecutivos.
+        Estudio: cuando BTC en streak DOWN, señales OS de SOL → WR≈52% (coin flip).
+        """
+        closed = btc_candles[:-1]  # excluir vela actual abierta
+        if len(closed) < n:
+            return False
+        return all(c["close"] < c["open"] for c in closed[-n:])
 
     async def _fetch_candles(self, interval: str, limit: int) -> list[dict]:
         s = await self._sess()
@@ -487,15 +511,21 @@ class AutoSOL:
             return
 
         try:
-            c15, c5 = await asyncio.gather(
+            c15, c5, btc5 = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
+                self._fetch_btc_candles(5),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
             return
 
         if len(c15) < CANDLES_NEEDED or len(c5) < CANDLES_NEEDED:
+            return
+
+        # BTC momentum filter — estudio muestra WR→52% cuando BTC en streak DOWN de 3 candles
+        if btc5 and self._btc_streak_down(btc5):
+            logging.info(f"{TAG} SKIP — BTC 3-candle DOWN streak (WR cae a 52%, coin flip)")
             return
 
         # Update SOL price in TG_STATE
