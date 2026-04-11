@@ -3,10 +3,10 @@ const nextConfig = {
   reactStrictMode: true,
   async rewrites() {
     return [
-      // Proxy REST API calls to bot server
+      // Proxy REST API calls to bot server (port 8000)
       {
         source: '/bot/:path*',
-        destination: 'http://localhost:8080/:path*',
+        destination: 'http://localhost:8000/:path*',
       },
       {
         source: '/engine/:path*',
@@ -14,7 +14,5 @@ const nextConfig = {
       },
     ];
   },
-  // WebSocket proxy via custom server isn't needed — handled by the WS hook
-  // pointing to ws://localhost:8080/ws directly. The rewrites above handle REST.
 };
 export default nextConfig;

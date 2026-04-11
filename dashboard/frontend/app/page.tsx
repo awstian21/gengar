@@ -381,7 +381,7 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
 
 // ── Strategy Breakdown (Analytics tab) ───────────────────────────────────────
 
-import type { StrategyRow } from '@/app/api/journal-stats/route';
+import type { StrategyRow } from '@/hooks/useJournalStats';
 
 function StrategyBreakdown({ rows }: { rows: StrategyRow[] }) {
   const BAR_CHARS = 10;
