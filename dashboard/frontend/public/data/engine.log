@@ -1,751 +1,3 @@
-2026-04-11 09:47:28,883 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will cagliari calcio win on 2026-04
-2026-04-11 09:47:28,883 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony vfl wolfsburg vs. eintracht frankfu
-2026-04-11 09:47:28,883 INFO     [GENGAR] swisstony señal: FC Südtirol vs. Modena FC 2018: O/U 2.5 @ $0.750 age=25.427888870239258s
-2026-04-11 09:47:28,883 INFO     [GENGAR] SKIP stale_cache (expira en 3400s) FC Südtirol vs. Modena FC 2018: O/U
-2026-04-11 09:47:28,883 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.770 age=29.427888870239258s
-2026-04-11 09:47:29,077 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=93245059677606867003785829064885536304781197344221358443826953209524620448981 "HTTP/2 200 OK"
-2026-04-11 09:47:29,078 INFO     [GENGAR] SKIP precio líder 0.510 fuera de [0.55,0.92] swisstony rb leipzig vs. borussia mönchenglad
-2026-04-11 09:47:29,078 INFO     [GENGAR] swisstony señal: Will Blackburn Rovers FC win on 2026-04- @ $0.650 age=31.427888870239258s
-2026-04-11 09:47:29,301 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=52398667057944903835801020133130628124266686872188686913298394476405023774218 "HTTP/2 200 OK"
-2026-04-11 09:47:29,461 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:47:37,414 INFO     [GENGAR_ELITE] elite_33 señal: BMW Open, Qualification: Emilio Nava vs  @ $0.830 age=6s
-2026-04-11 09:47:37,655 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=42074336670340107006363919131212652706583026756395282193311392428736775605707 "HTTP/2 200 OK"
-2026-04-11 09:47:37,655 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:47:37,655 INFO     [GENGAR_ELITE] elite_33 señal: BMW Open, Qualification: Emilio Nava vs  @ $0.830 age=12s
-2026-04-11 09:47:37,655 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BMW Open, Qualification: Emilio Nav
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] elite_33 señal: BMW Open, Qualification: Emilio Nava vs  @ $0.830 age=18s
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BMW Open, Qualification: Emilio Nav
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will hibernian fc win on 2026-04-11
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] elite_33 señal: BMW Open, Qualification: Emilio Nava vs  @ $0.830 age=24s
-2026-04-11 09:47:37,656 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BMW Open, Qualification: Emilio Nav
-2026-04-11 09:47:40,298 INFO     [ARB_SCAN] REST scan: 11 pares en 0.8s
-2026-04-11 09:47:41,693 INFO     [GENGAR_ELITE] elite_44 señal: LoL: G2 Esports vs Team Vitality - Game  @ $0.620 age=21s
-2026-04-11 09:47:41,895 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=85231657212814446305613418930354175668771812849947487011299593833222249239904 "HTTP/2 200 OK"
-2026-04-11 09:47:41,895 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,895 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.488 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.481 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,896 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,897 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:41,897 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:47:42,558 INFO     [GENGAR_ELITE] elite_49 señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.600 age=12s
-2026-04-11 09:47:42,845 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=75839534461985375187053465676993642976651520751304911138523640405635817662289 "HTTP/2 200 OK"
-2026-04-11 09:47:44,331 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=5.331835746765137s
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP stale_cache (expira en 3447s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.370 fuera de [0.55,0.92] swisstony will trabzonspor win on 2026-04-11?
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony stoke city fc vs. blackburn rovers 
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony stoke city fc vs. blackburn rovers 
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.080 fuera de [0.55,0.92] swisstony will kristiansund bk win on 2026-04
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony burnley fc vs. brighton & hove albi
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony will elche cf win on 2026-04-11?
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP swisstony — draw market precio 0.89 > 0.68 (late-goal flip risk)
-2026-04-11 09:47:44,332 INFO     [GENGAR] SKIP precio líder 0.220 fuera de [0.55,0.92] swisstony will stoke city fc vs. blackburn ro
-2026-04-11 09:47:44,333 INFO     [GENGAR] SKIP swisstony — draw market precio 0.76 > 0.68 (late-goal flip risk)
-2026-04-11 09:47:44,333 INFO     [GENGAR] SKIP swisstony — precio 0.59 fuera de rango global
-2026-04-11 09:47:44,333 INFO     [GENGAR] SKIP swisstony — draw market precio 0.76 > 0.68 (late-goal flip risk)
-2026-04-11 09:47:44,333 INFO     [GENGAR] SKIP precio líder 0.370 fuera de [0.55,0.92] swisstony oxford united fc vs. watford fc: o/
-2026-04-11 09:47:44,333 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony stoke city fc vs. blackburn rovers 
-2026-04-11 09:47:44,333 INFO     [GENGAR] swisstony señal: Spread: Cagliari Calcio (-1.5) @ $0.900 age=23.331835746765137s
-2026-04-11 09:47:44,532 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=55967364208356312305208575735128213430648782908096524250348785299271938251397 "HTTP/2 200 OK"
-2026-04-11 09:47:44,533 INFO     [GENGAR] SKIP precio líder 0.120 fuera de [0.55,0.92] swisstony will cagliari calcio win on 2026-04
-2026-04-11 09:47:46,279 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:47:47,831 INFO     [GENGAR_ELITE] elite_29 señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.600 age=17s
-2026-04-11 09:47:47,831 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3594s) VfL Wolfsburg vs. Eintracht Frankfu
-2026-04-11 09:47:47,831 INFO     [GENGAR_ELITE] elite_29 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.690 age=31s
-2026-04-11 09:47:47,831 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3576s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:47:59,378 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:47:59,738 INFO     [GENGAR_ELITE] SKIP elite_50 — draw market precio 0.78 > 0.68
-2026-04-11 09:48:00,257 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:48:00,324 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:48:01,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.535 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:48:01,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.240 fuera de [0.55,0.92] elite_70 dogecoin up or down - april 11, 10:
-2026-04-11 09:48:01,345 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:45am-1]
-2026-04-11 09:48:11,827 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,827 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,827 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,827 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,827 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.473 fuera de [0.55,0.92] elite_33 barcelona open, qualification: pedr
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_33 indian premier league: chennai supe
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.350 fuera de [0.55,0.92] elite_33 will blackburn rovers fc win on 202
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.59 fuera de rango
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.370 fuera de [0.55,0.92] elite_33 sarasota: yibing wu vs darwin blanc
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_33 indian premier league: chennai supe
-2026-04-11 09:48:11,828 INFO     [GENGAR_ELITE] SKIP precio líder 0.060 fuera de [0.55,0.92] elite_33 rolex monte carlo masters: carlos a
-2026-04-11 09:48:14,684 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will preston north end fc win on 20
-2026-04-11 09:48:14,684 INFO     [GENGAR] SKIP swisstony — draw market precio 0.72 > 0.68 (late-goal flip risk)
-2026-04-11 09:48:14,684 INFO     [GENGAR] swisstony señal: 1. FC Heidenheim 1846 vs. 1. FC Union Be @ $0.680 age=21.68414878845215s
-2026-04-11 09:48:14,921 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=14300537673793297763458557236211593206875728409082723827579488987021109218338 "HTTP/2 200 OK"
-2026-04-11 09:48:14,922 INFO     [GENGAR] SKIP precio líder 0.061 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:48:14,922 INFO     [GENGAR] swisstony señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.810 age=23.68414878845215s
-2026-04-11 09:48:14,922 INFO     [GENGAR] SKIP stale_cache (expira en 3400s) Burnley FC vs. Brighton & Hove Albi
-2026-04-11 09:48:14,922 INFO     [GENGAR] swisstony señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.810 age=23.68414878845215s
-2026-04-11 09:48:14,922 INFO     [GENGAR] SKIP stale_cache (expira en 3400s) Burnley FC vs. Brighton & Hove Albi
-2026-04-11 09:48:14,922 INFO     [GENGAR] SKIP precio líder 0.510 fuera de [0.55,0.92] swisstony ogc nice vs. le havre ac: o/u 2.5
-2026-04-11 09:48:14,923 INFO     [GENGAR] SKIP precio líder 0.061 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:48:14,923 INFO     [GENGAR] SKIP precio líder 0.061 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:48:14,923 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=25.68414878845215s
-2026-04-11 09:48:14,923 INFO     [GENGAR] SKIP stale_cache (expira en 3416s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:48:14,923 INFO     [GENGAR] swisstony señal: Leicester City FC vs. Swansea City AFC:  @ $0.710 age=29.68414878845215s
-2026-04-11 09:48:15,150 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=72746655436440353028874961414908525525690949437596660683352132581868273830324 "HTTP/2 200 OK"
-2026-04-11 09:48:15,151 INFO     [GENGAR] SKIP precio líder 0.320 fuera de [0.55,0.92] swisstony spread: vitória sc (-1.5)
-2026-04-11 09:48:15,552 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:48:16,188 INFO     [GENGAR_ELITE] elite_49 señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=9s
-2026-04-11 09:48:16,431 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=20874560267944557780273801635886155524704674187190353454459224082931979438977 "HTTP/2 200 OK"
-2026-04-11 09:48:16,432 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_49 ogc nice vs. le havre ac: o/u 2.5
-2026-04-11 09:48:17,165 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:48:18,424 INFO     [GENGAR_ELITE] SKIP precio líder 0.542 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:48:18,425 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:48:18,425 INFO     [GENGAR_ELITE] SKIP precio líder 0.078 fuera de [0.55,0.92] elite_70 will atletico madrid win the 2025–2
-2026-04-11 09:48:18,425 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:48:20,222 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:48:21,565 INFO     [GENGAR_ELITE] elite_29 señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.800 age=7s
-2026-04-11 09:48:21,811 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=82969106016444217716934638226431520692996412006978275891714016873684355610434 "HTTP/2 200 OK"
-2026-04-11 09:48:21,811 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_29 ogc nice vs. le havre ac: o/u 2.5
-2026-04-11 09:48:29,750 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:48:30,214 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,214 INFO     [GENGAR] SKIP precio líder 0.072 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:48:30,214 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=9.213947534561157s
-2026-04-11 09:48:30,214 INFO     [GENGAR] SKIP stale_cache (expira en 3401s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:48:30,214 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will brighton & hove albion fc win 
-2026-04-11 09:48:30,214 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,214 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.800 age=11.213947534561157s
-2026-04-11 09:48:30,472 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=25443665438453617812827131099427311957594271255442308378926193432850546318093 "HTTP/2 200 OK"
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony rb leipzig vs. borussia mönchenglad
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony will hull city afc win on 2026-04-1
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,473 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony torino fc vs. hellas verona fc: o/u
-2026-04-11 09:48:30,474 INFO     [GENGAR] SKIP swisstony — draw market precio 0.87 > 0.68 (late-goal flip risk)
-2026-04-11 09:48:30,474 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:48:30,474 INFO     [GENGAR] SKIP precio líder 0.320 fuera de [0.55,0.92] swisstony spread: vitória sc (-1.5)
-2026-04-11 09:48:30,474 INFO     [GENGAR] swisstony señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.850 age=21.213947534561157s
-2026-04-11 09:48:30,667 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=17907310882457703286055733286631028188163746104583794388779711768291844391340 "HTTP/2 200 OK"
-2026-04-11 09:48:30,668 INFO     [GENGAR] SKIP swisstony — precio 0.59 fuera de rango global
-2026-04-11 09:48:30,668 INFO     [GENGAR] swisstony señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=25.213947534561157s
-2026-04-11 09:48:30,858 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=20874560267944557780273801635886155524704674187190353454459224082931979438977 "HTTP/2 200 OK"
-2026-04-11 09:48:30,859 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will preston north end fc win on 20
-2026-04-11 09:48:30,859 INFO     [GENGAR] swisstony señal: Torino FC vs. Hellas Verona FC: O/U 3.5 @ $0.740 age=27.213947534561157s
-2026-04-11 09:48:30,859 INFO     [GENGAR] SKIP stale_cache (expira en 3430s) Torino FC vs. Hellas Verona FC: O/U
-2026-04-11 09:48:31,228 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:48:33,321 INFO     [GENGAR_ELITE] elite_49 señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.810 age=8s
-2026-04-11 09:48:33,321 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3390s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:48:33,322 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_49 will hull city afc win on 2026-04-1
-2026-04-11 09:48:33,322 INFO     [GENGAR_ELITE] elite_49 señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.800 age=18s
-2026-04-11 09:48:33,322 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3588s) Cagliari Calcio vs. US Cremonese: O
-2026-04-11 09:48:33,322 INFO     [GENGAR_ELITE] elite_49 señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.860 age=18s
-2026-04-11 09:48:33,519 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=17907310882457703286055733286631028188163746104583794388779711768291844391340 "HTTP/2 200 OK"
-2026-04-11 09:48:33,837 INFO     [GENGAR_ELITE] elite_50 señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.810 age=9s
-2026-04-11 09:48:33,837 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3390s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:48:33,837 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_50 will hull city afc win on 2026-04-1
-2026-04-11 09:48:33,837 INFO     [GENGAR_ELITE] elite_50 señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.860 age=19s
-2026-04-11 09:48:33,837 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) VfL Wolfsburg vs. Eintracht Frankfu
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] elite_50 señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.800 age=19s
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3587s) Cagliari Calcio vs. US Cremonese: O
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] SKIP precio líder 0.290 fuera de [0.55,0.92] elite_50 will preston north end fc win on 20
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] elite_50 señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=27s
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3582s) Will Philadelphia Union win on 2026
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] SKIP precio líder 0.280 fuera de [0.55,0.92] elite_50 will preston north end fc win on 20
-2026-04-11 09:48:33,838 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_50 ogc nice vs. le havre ac: o/u 2.5
-2026-04-11 09:48:35,819 INFO     [GENGAR_ELITE] elite_76 señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.860 age=21s
-2026-04-11 09:48:35,819 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3597s) VfL Wolfsburg vs. Eintracht Frankfu
-2026-04-11 09:48:35,819 INFO     [GENGAR_ELITE] SKIP precio líder 0.290 fuera de [0.55,0.92] elite_76 will preston north end fc win on 20
-2026-04-11 09:48:40,200 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:48:46,146 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
-2026-04-11 09:48:46,147 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.59 fuera de rango
-2026-04-11 09:48:46,147 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:46,147 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
-2026-04-11 09:48:46,147 INFO     [GENGAR_ELITE] SKIP precio líder 0.080 fuera de [0.55,0.92] elite_33 rolex monte carlo masters: carlos a
-2026-04-11 09:48:48,028 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:48:50,181 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:48:50,181 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:48:52,698 INFO     [GENGAR_ELITE] SKIP precio líder 0.080 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:48:52,698 INFO     [GENGAR_ELITE] SKIP precio líder 0.318 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:48:55,758 INFO     [GENGAR_ELITE] elite_29 señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.810 age=31s
-2026-04-11 09:48:55,758 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3368s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:49:00,147 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:49:00,220 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:49:00,872 INFO     [GENGAR] swisstony señal: 1. FC Heidenheim 1846 vs. 1. FC Union Be @ $0.910 age=19.87268304824829s
-2026-04-11 09:49:01,123 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=73545610854277464822746771784889757440065953267437427786991624553565694643803 "HTTP/2 200 OK"
-2026-04-11 09:49:01,124 INFO     [GENGAR] swisstony señal: Leicester City FC vs. Swansea City AFC:  @ $0.710 age=23.87268304824829s
-2026-04-11 09:49:01,124 INFO     [GENGAR] SKIP stale_cache (expira en 3553s) Leicester City FC vs. Swansea City 
-2026-04-11 09:49:01,124 INFO     [GENGAR] SKIP precio líder 0.220 fuera de [0.55,0.92] swisstony will dundee united fc win on 2026-0
-2026-04-11 09:49:01,124 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 2.5 @ $0.680 age=29.87268304824829s
-2026-04-11 09:49:01,405 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=35355824524430649518348397105818811253775334047577469008639643187415381851629 "HTTP/2 200 OK"
-2026-04-11 09:49:01,406 INFO     [GENGAR] swisstony señal: Leicester City FC vs. Swansea City AFC:  @ $0.710 age=31.87268304824829s
-2026-04-11 09:49:01,406 INFO     [GENGAR] SKIP stale_cache (expira en 3553s) Leicester City FC vs. Swansea City 
-2026-04-11 09:49:01,406 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 3.5 @ $0.860 age=33.87268304824829s
-2026-04-11 09:49:01,626 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=49252911802427946536256671577943435387660089596731463511878216587724445205970 "HTTP/2 200 OK"
-2026-04-11 09:49:01,627 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony stoke city fc vs. blackburn rovers 
-2026-04-11 09:49:01,627 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=33.87268304824829s
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP stale_cache (expira en 3369s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:49:01,628 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=35.87268304824829s
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP stale_cache (expira en 3369s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:49:01,628 INFO     [GENGAR] swisstony señal: Leicester City FC vs. Swansea City AFC:  @ $0.710 age=35.87268304824829s
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP stale_cache (expira en 3553s) Leicester City FC vs. Swansea City 
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony stoke city fc vs. blackburn rovers 
-2026-04-11 09:49:01,628 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:49:02,097 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:49:07,578 INFO     [GENGAR_ELITE] elite_49 señal: Will Real Sporting de Gijón win on 2026- @ $0.770 age=17s
-2026-04-11 09:49:08,148 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=19524208231749032651427213276509228370489991991156959146734572348131176724846 "HTTP/2 200 OK"
-2026-04-11 09:49:08,694 INFO     [GENGAR_ELITE] elite_50 señal: Will Real Sporting de Gijón win on 2026- @ $0.770 age=18s
-2026-04-11 09:49:08,694 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3598s) Will Real Sporting de Gijón win on 
-2026-04-11 09:49:11,068 INFO     [GENGAR_ELITE] SKIP precio líder 0.448 fuera de [0.55,0.92] elite_77 bitcoin up or down - april 11, 10:4
-2026-04-11 09:49:14,065 INFO     [GENGAR] swisstony señal: Will Preston North End FC win on 2026-04 @ $0.710 age=11.065775632858276s
-2026-04-11 09:49:14,288 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=1275517151155928821332689797527408202309267967640386234785519803800188454961 "HTTP/2 200 OK"
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP swisstony — precio 0.55 fuera de rango global
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP swisstony — precio 0.55 fuera de rango global
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP precio líder 0.430 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will brighton & hove albion fc win 
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP swisstony — precio 0.55 fuera de rango global
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP precio líder 0.021 fuera de [0.55,0.92] swisstony will vfl wolfsburg win on 2026-04-1
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will brighton & hove albion fc win 
-2026-04-11 09:49:14,289 INFO     [GENGAR] SKIP precio líder 0.021 fuera de [0.55,0.92] swisstony will vfl wolfsburg win on 2026-04-1
-2026-04-11 09:49:14,290 INFO     [GENGAR] swisstony señal: Will Preston North End FC win on 2026-04 @ $0.710 age=27.065775632858276s
-2026-04-11 09:49:14,290 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Preston North End FC win on 20
-2026-04-11 09:49:14,290 INFO     [GENGAR] swisstony señal: Will Real Sporting de Gijón win on 2026- @ $0.760 age=29.065775632858276s
-2026-04-11 09:49:14,484 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=19524208231749032651427213276509228370489991991156959146734572348131176724846 "HTTP/2 200 OK"
-2026-04-11 09:49:14,485 INFO     [GENGAR] SKIP swisstony — precio 0.59 fuera de rango global
-2026-04-11 09:49:14,485 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.860 age=29.065775632858276s
-2026-04-11 09:49:14,485 INFO     [GENGAR] SKIP stale_cache (expira en 3356s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:49:17,334 INFO     [GENGAR_ELITE] elite_25 señal: CF Montréal vs. Philadelphia Union: O/U  @ $0.670 age=14s
-2026-04-11 09:49:17,542 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=109600212841360928267063450549246370768444101830549278968739357856716330264012 "HTTP/2 200 OK"
-2026-04-11 09:49:18,883 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:49:20,255 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:49:21,098 INFO     [GENGAR_ELITE] SKIP precio líder 0.400 fuera de [0.55,0.92] elite_33 will bayer 04 leverkusen win on 202
-2026-04-11 09:49:21,099 INFO     [GENGAR_ELITE] elite_33 señal: BMW Open, Qualification: Emilio Nava vs  @ $0.850 age=24s
-2026-04-11 09:49:21,099 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3496s) BMW Open, Qualification: Emilio Nav
-2026-04-11 09:49:21,099 INFO     [GENGAR_ELITE] elite_33 señal: Will Modena FC 2018 win on 2026-04-11? @ $0.890 age=32s
-2026-04-11 09:49:21,295 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=107774827761864464605764249143028188363697330109780143211762137442963127127970 "HTTP/2 200 OK"
-2026-04-11 09:49:22,267 INFO     [GENGAR_ELITE] SKIP elite_44 — precio 0.57 fuera de rango
-2026-04-11 09:49:22,268 INFO     [GENGAR_ELITE] SKIP elite_44 — precio 0.57 fuera de rango
-2026-04-11 09:49:23,464 INFO     [GENGAR_ELITE] SKIP precio líder 0.050 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:49:23,465 INFO     [GENGAR_ELITE] SKIP precio líder 0.439 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:49:23,465 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:49:23,465 INFO     [GENGAR_ELITE] SKIP elite_70 — precio 0.60 fuera de rango
-2026-04-11 09:49:23,465 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:49:23,465 INFO     [GENGAR_ELITE] SKIP precio líder 0.420 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:49:26,919 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_51 open capfinances rouen metropole, q
-2026-04-11 09:49:29,611 INFO     [GENGAR] SKIP precio líder 0.320 fuera de [0.55,0.92] swisstony avs futebol vs. vitória sc: o/u 1.5
-2026-04-11 09:49:29,611 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony burnley fc vs. brighton & hove albi
-2026-04-11 09:49:29,612 INFO     [GENGAR] swisstony señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.840 age=6.611620187759399s
-2026-04-11 09:49:29,612 INFO     [GENGAR] SKIP stale_cache (expira en 3416s) Cagliari Calcio vs. US Cremonese: O
-2026-04-11 09:49:29,612 INFO     [GENGAR] swisstony señal: Brentford FC vs. Everton FC: O/U 4.5 @ $0.810 age=12.6116201877594s
-2026-04-11 09:49:29,849 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=95805026314226951348536129435671696573669424472784839539737084768279963456292 "HTTP/2 200 OK"
-2026-04-11 09:49:29,850 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony rb leipzig vs. borussia mönchenglad
-2026-04-11 09:49:29,850 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony spread: valencia cf (-1.5)
-2026-04-11 09:49:29,850 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.700 age=18.6116201877594s
-2026-04-11 09:49:29,851 INFO     [GENGAR] SKIP stale_cache (expira en 3478s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:49:29,851 INFO     [GENGAR] swisstony señal: Spread: Valencia CF (-1.5) @ $0.880 age=22.6116201877594s
-2026-04-11 09:49:30,037 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=29774178082190014541960171448581126658595145326074487380949259956524924178785 "HTTP/2 200 OK"
-2026-04-11 09:49:30,037 INFO     [GENGAR] SKIP precio actual=0.940 fuera de [0.55,0.92] (lider=0.880) Spread: Valencia CF (-1.5)
-2026-04-11 09:49:30,038 INFO     [GENGAR] SKIP precio líder 0.072 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:49:30,522 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:49:32,948 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:49:39,447 INFO     [GENGAR_ELITE] elite_49 señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.850 age=10s
-2026-04-11 09:49:39,447 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3522s) Cagliari Calcio vs. US Cremonese: O
-2026-04-11 09:49:39,447 INFO     [GENGAR_ELITE] elite_49 señal: Brentford FC vs. Everton FC: O/U 4.5 @ $0.820 age=16s
-2026-04-11 09:49:39,685 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=95805026314226951348536129435671696573669424472784839539737084768279963456292 "HTTP/2 200 OK"
-2026-04-11 09:49:39,686 INFO     [GENGAR_ELITE] elite_49 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.700 age=22s
-2026-04-11 09:49:39,686 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3465s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:49:40,225 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_50 avs futebol vs. vitória sc: o/u 1.5
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] elite_50 señal: Cagliari Calcio vs. US Cremonese: O/U 1. @ $0.850 age=14s
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3518s) Cagliari Calcio vs. US Cremonese: O
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] elite_50 señal: Brentford FC vs. Everton FC: O/U 4.5 @ $0.820 age=20s
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3596s) Brentford FC vs. Everton FC: O/U 4.
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] elite_50 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.700 age=26s
-2026-04-11 09:49:43,222 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3461s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:49:47,637 INFO     [GENGAR_ELITE] elite_29 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.700 age=31s
-2026-04-11 09:49:47,637 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3457s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:49:49,782 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:49:54,705 INFO     [GENGAR_ELITE] SKIP precio líder 0.150 fuera de [0.55,0.92] elite_33 bmw open, qualification: emilio nav
-2026-04-11 09:49:54,705 INFO     [GENGAR_ELITE] elite_33 señal: Will Modena FC 2018 win on 2026-04-11? @ $0.900 age=12s
-2026-04-11 09:49:54,705 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3566s) Will Modena FC 2018 win on 2026-04-
-2026-04-11 09:49:54,706 INFO     [GENGAR_ELITE] elite_33 señal: Will Modena FC 2018 win on 2026-04-11? @ $0.900 age=14s
-2026-04-11 09:49:54,706 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3566s) Will Modena FC 2018 win on 2026-04-
-2026-04-11 09:49:54,706 INFO     [GENGAR_ELITE] SKIP precio líder 0.080 fuera de [0.55,0.92] elite_33 rolex monte carlo masters: carlos a
-2026-04-11 09:49:55,722 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:49:55,722 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:49:55,722 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:49:55,722 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:49:56,883 INFO     [GENGAR_ELITE] SKIP precio líder 0.031 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:49:56,883 INFO     [GENGAR_ELITE] SKIP precio líder 0.240 fuera de [0.55,0.92] elite_70 solana up or down - april 11, 10:45
-2026-04-11 09:49:56,883 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:45am-1]
-2026-04-11 09:49:56,883 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:45am-1]
-2026-04-11 09:50:00,076 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.750 age=11.076576471328735s
-2026-04-11 09:50:00,237 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:50:00,643 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=49213891633908069889301818571340275074572104751467783909367497701972399898207 "HTTP/2 200 OK"
-2026-04-11 09:50:00,643 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:00,644 INFO     [GENGAR] SKIP precio líder 0.090 fuera de [0.55,0.92] swisstony will vfl wolfsburg vs. eintracht fr
-2026-04-11 09:50:00,644 INFO     [GENGAR] SKIP precio líder 0.081 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:50:00,644 INFO     [GENGAR] SKIP precio líder 0.081 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:50:00,644 INFO     [GENGAR] SKIP precio líder 0.450 fuera de [0.55,0.92] swisstony vfl wolfsburg vs. eintracht frankfu
-2026-04-11 09:50:00,644 INFO     [GENGAR] SKIP precio líder 0.170 fuera de [0.55,0.92] swisstony will stade rennais fc 1901 vs. ange
-2026-04-11 09:50:00,645 INFO     [GENGAR] SKIP precio líder 0.170 fuera de [0.55,0.92] swisstony will stade rennais fc 1901 vs. ange
-2026-04-11 09:50:00,645 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.750 age=19.076576471328735s
-2026-04-11 09:50:00,645 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:00,645 INFO     [GENGAR] swisstony señal: Spread: RB Leipzig (-1.5) @ $0.780 age=19.076576471328735s
-2026-04-11 09:50:00,965 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=94836351992468339583401800555905328816149503645772067098911610043871471548211 "HTTP/2 200 OK"
-2026-04-11 09:50:00,966 INFO     [GENGAR] SKIP swisstony — draw market precio 0.81 > 0.68 (late-goal flip risk)
-2026-04-11 09:50:00,966 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony spread: oxford united fc (-1.5)
-2026-04-11 09:50:00,966 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony dundee united fc vs. livingston fc:
-2026-04-11 09:50:00,967 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony spread: bayer 04 leverkusen (-1.5)
-2026-04-11 09:50:00,967 INFO     [GENGAR] SKIP precio líder 0.440 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:01,272 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:50:03,339 INFO     [GENGAR] Nuevo periodo 1775919000
-2026-04-11 09:50:03,812 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:50:04,182 INFO     [GENGAR_ELITE] Nuevo periodo 1775919000
-2026-04-11 09:50:13,368 INFO     [GENGAR_ELITE] elite_49 señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.840 age=8s
-2026-04-11 09:50:13,369 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3290s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:13,369 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony will oxford united fc win on 2026-0
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP swisstony — precio 0.57 fuera de rango global
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:16,187 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:50:16,188 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.830 age=17.187159776687622s
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP stale_cache (expira en 3494s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP precio líder 0.081 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP precio líder 0.470 fuera de [0.55,0.92] swisstony will rb leipzig win on 2026-04-11?
-2026-04-11 09:50:16,188 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.770 age=21.187159776687622s
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP stale_cache (expira en 3583s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:16,188 INFO     [GENGAR] SKIP precio líder 0.081 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:50:16,188 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.770 age=25.187159776687622s
-2026-04-11 09:50:16,189 INFO     [GENGAR] SKIP stale_cache (expira en 3583s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:16,659 INFO     [GENGAR_ELITE] elite_50 señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.840 age=12s
-2026-04-11 09:50:16,659 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3287s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:50:16,659 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:50:20,250 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:50:20,682 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:50:24,837 INFO     [GENGAR_ELITE] elite_25 señal: Spread: Liverpool FC (-1.5) @ $0.660 age=20s
-2026-04-11 09:50:24,837 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3393s) Spread: Liverpool FC (-1.5)
-2026-04-11 09:50:24,837 INFO     [GENGAR_ELITE] elite_25 señal: Spread: Liverpool FC (-1.5) @ $0.660 age=20s
-2026-04-11 09:50:24,837 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3393s) Spread: Liverpool FC (-1.5)
-2026-04-11 09:50:28,446 INFO     [GENGAR_ELITE] SKIP precio líder 0.410 fuera de [0.55,0.92] elite_33 will liverpool fc win on 2026-04-11
-2026-04-11 09:50:28,802 INFO     [BRACKET] Markets cargados: 500 mercados, 1000 tokens indexados
-2026-04-11 09:50:30,763 INFO     [GENGAR_ELITE] SKIP precio líder 0.320 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:30,763 INFO     [GENGAR_ELITE] SKIP precio líder 0.360 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:30,763 INFO     [GENGAR_ELITE] SKIP precio líder 0.100 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 8:00
-2026-04-11 09:50:30,764 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
-2026-04-11 09:50:30,764 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:30,764 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:45am-1]
-2026-04-11 09:50:31,650 INFO     [CAPITAL] Balance=$179.36 | Reserva=$17.94 (10%) | Desplegable=$161.43 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:50:33,699 INFO     [GENGAR] SKIP precio líder 0.380 fuera de [0.55,0.92] rank450 sarasota: yibing wu vs darwin blanc
-2026-04-11 09:50:34,678 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:50:37,964 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_29 sporting kansas city vs. san jose e
-2026-04-11 09:50:39,819 INFO     [ARB_SCAN] 11 pares cargados (22 tokens)
-2026-04-11 09:50:40,020 INFO     [LAT_ARB] sigma_solusdt=0.00004/tick (n=60, fallback=0.003)
-2026-04-11 09:50:40,504 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:50:41,252 INFO     [WEEKLY_CRYPTO] scan | BTC=$72,665 ETH=$2,241 | deployed=$0.00/$15.0 | pos=0/4
-2026-04-11 09:50:41,557 INFO     HTTP Request: POST https://clob.polymarket.com/auth/api-key "HTTP/2 400 Bad Request"
-2026-04-11 09:50:41,764 INFO     HTTP Request: GET https://clob.polymarket.com/auth/derive-api-key "HTTP/2 200 OK"
-2026-04-11 09:50:41,966 INFO     HTTP Request: GET https://clob.polymarket.com/balance-allowance?asset_type=COLLATERAL&signature_type=0 "HTTP/2 200 OK"
-2026-04-11 09:50:42,274 INFO     [WEEKLY_CRYPTO] _find_markets: 0 candidatos de 500 mercados
-2026-04-11 09:50:42,276 INFO     [WEEKLY_CRYPTO] No hay mercados candidatos
-2026-04-11 09:50:43,052 INFO     [LIVE_BANKROLL] refreshed → $179.43 (cash=78.59+0.95 pos=99.88 src=live)
-2026-04-11 09:50:43,053 INFO     [LIVE_BANKROLL] TG_STATE balance → $179.43
-2026-04-11 09:50:46,950 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:50:47,402 INFO     [GENGAR_ELITE] SKIP precio líder 0.290 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:47,402 INFO     [GENGAR_ELITE] SKIP precio líder 0.300 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:47,402 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:50:47,402 INFO     [GENGAR_ELITE] SKIP precio líder 0.100 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 8:00
-2026-04-11 09:50:47,489 INFO     [GENGAR] SKIP precio líder 0.360 fuera de [0.55,0.92] swisstony will bayer 04 leverkusen win on 202
-2026-04-11 09:50:47,489 INFO     [GENGAR] SKIP precio líder 0.470 fuera de [0.55,0.92] swisstony will rb leipzig win on 2026-04-11?
-2026-04-11 09:50:47,490 INFO     [GENGAR] swisstony señal: Will Elche CF vs. Valencia CF end in a d @ $0.660 age=14.489591836929321s
-2026-04-11 09:50:47,721 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=32881232884471925219398315724110501833662459448142814199650002108907748913634 "HTTP/2 200 OK"
-2026-04-11 09:50:47,722 INFO     [GENGAR] swisstony señal: Will Everton FC win on 2026-04-11? @ $0.740 age=20.48959183692932s
-2026-04-11 09:50:47,914 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=66327591580955355971887973790621832053797025636817249485880634969182438169028 "HTTP/2 200 OK"
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony will liverpool fc win on 2026-04-11
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP precio líder 0.360 fuera de [0.55,0.92] swisstony will bayer 04 leverkusen win on 202
-2026-04-11 09:50:47,915 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.770 age=24.48959183692932s
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP stale_cache (expira en 3338s) Will Albacete Balompié win on 2026-
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP precio líder 0.985 fuera de [0.55,0.92] swisstony cagliari calcio vs. us cremonese: o
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP precio líder 0.930 fuera de [0.55,0.92] swisstony will cagliari calcio win on 2026-04
-2026-04-11 09:50:47,915 INFO     [GENGAR] SKIP precio líder 0.420 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
-2026-04-11 09:50:47,916 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:50:47,916 INFO     [GENGAR] swisstony señal: Will Elche CF vs. Valencia CF end in a d @ $0.660 age=32.48959183692932s
-2026-04-11 09:50:47,916 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Elche CF vs. Valencia CF end i
-2026-04-11 09:50:47,916 INFO     [GENGAR] SKIP precio líder 0.170 fuera de [0.55,0.92] swisstony will stade rennais fc 1901 vs. ange
-2026-04-11 09:50:47,916 INFO     [GENGAR] swisstony señal: Will Everton FC win on 2026-04-11? @ $0.740 age=32.48959183692932s
-2026-04-11 09:50:47,916 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Everton FC win on 2026-04-11?
-2026-04-11 09:50:47,916 INFO     [GENGAR] SKIP swisstony — sports precio 0.91 > 0.9 (limite)
-2026-04-11 09:50:50,321 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.790 age=21s
-2026-04-11 09:50:50,564 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=54523609059413991853394820492889265549046830235438488657586861473883249599459 "HTTP/2 200 OK"
-2026-04-11 09:50:50,565 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:50:51,577 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:51:00,527 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:51:02,045 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:51:02,367 INFO     [GENGAR_ELITE] SKIP precio líder 0.070 fuera de [0.55,0.92] elite_33 will 1. fc heidenheim 1846 win on 2
-2026-04-11 09:51:02,982 INFO     [GENGAR] SKIP precio líder 0.997 fuera de [0.55,0.92] swisstony will us cremonese win on 2026-04-11
-2026-04-11 09:51:04,027 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_49 barcelona open, qualification: pedr
-2026-04-11 09:51:05,535 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:51:07,311 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_50 barcelona open, qualification: pedr
-2026-04-11 09:51:07,678 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_51 barcelona open, qualification: pedr
-2026-04-11 09:51:16,675 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:50am-1]
-2026-04-11 09:51:16,675 INFO     [GENGAR_ELITE] SKIP precio líder 0.370 fuera de [0.55,0.92] elite_70 dogecoin up or down - april 11, 10:
-2026-04-11 09:51:20,511 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:51:22,880 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:51:32,491 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:51:32,975 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=13.97575330734253s
-2026-04-11 09:51:33,223 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=55131418113271523165024202100049623174808946907219365478437298161435353638465 "HTTP/2 200 OK"
-2026-04-11 09:51:33,224 INFO     [GENGAR] SKIP precio líder 0.470 fuera de [0.55,0.92] swisstony spread: brighton & hove albion fc (
-2026-04-11 09:51:33,224 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: torino fc (-2.5)
-2026-04-11 09:51:33,224 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=17.97575330734253s
-2026-04-11 09:51:33,224 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,224 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: torino fc (-2.5)
-2026-04-11 09:51:33,224 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=19.97575330734253s
-2026-04-11 09:51:33,224 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,225 INFO     [GENGAR] swisstony señal: Spread: 1. FC Heidenheim 1846 (-1.5) @ $0.680 age=19.97575330734253s
-2026-04-11 09:51:33,439 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=96576026666631768367808676624557206723289901526048776034018046129938133223376 "HTTP/2 200 OK"
-2026-04-11 09:51:33,440 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=23.97575330734253s
-2026-04-11 09:51:33,440 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,440 INFO     [GENGAR] SKIP precio líder 0.090 fuera de [0.55,0.92] swisstony will torino fc vs. hellas verona fc
-2026-04-11 09:51:33,440 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=25.97575330734253s
-2026-04-11 09:51:33,441 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,441 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=27.97575330734253s
-2026-04-11 09:51:33,441 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,441 INFO     [GENGAR] SKIP precio líder 0.090 fuera de [0.55,0.92] swisstony will torino fc vs. hellas verona fc
-2026-04-11 09:51:33,441 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=29.97575330734253s
-2026-04-11 09:51:33,441 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:33,442 INFO     [GENGAR] swisstony señal: Will Borussia Mönchengladbach win on 202 @ $0.870 age=31.97575330734253s
-2026-04-11 09:51:33,635 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=361878551603982785058851656660969604074874855065324772119729099342446222966 "HTTP/2 200 OK"
-2026-04-11 09:51:33,636 INFO     [GENGAR] SKIP precio líder 0.997 fuera de [0.55,0.92] swisstony will us cremonese win on 2026-04-11
-2026-04-11 09:51:36,038 INFO     [GENGAR_ELITE] SKIP precio líder 0.370 fuera de [0.55,0.92] elite_33 campinas: gonzalo bueno vs lautaro 
-2026-04-11 09:51:36,038 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 porsche tennis grand prix, qualific
-2026-04-11 09:51:36,038 INFO     [GENGAR_ELITE] SKIP precio líder 0.370 fuera de [0.55,0.92] elite_33 campinas: gonzalo bueno vs lautaro 
-2026-04-11 09:51:36,039 INFO     [GENGAR_ELITE] elite_33 señal: Will Telstar 1963 win on 2026-04-11? @ $0.900 age=17s
-2026-04-11 09:51:36,245 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=62797344338275163252188546226891233200207923146254823796801809415900826142894 "HTTP/2 200 OK"
-2026-04-11 09:51:36,246 INFO     [GENGAR_ELITE] SKIP precio líder 0.370 fuera de [0.55,0.92] elite_33 campinas: gonzalo bueno vs lautaro 
-2026-04-11 09:51:36,246 INFO     [GENGAR_ELITE] SKIP precio líder 0.290 fuera de [0.55,0.92] elite_33 will kilmarnock fc win on 2026-04-1
-2026-04-11 09:51:36,246 INFO     [GENGAR_ELITE] SKIP precio líder 0.410 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
-2026-04-11 09:51:36,440 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:51:37,253 INFO     [GENGAR_ELITE] elite_44 señal: Counter-Strike: Astralis vs FUT Esports  @ $0.640 age=20s
-2026-04-11 09:51:37,459 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=33077263055674469633919985124424642721364847571953707027424764889753702104550 "HTTP/2 200 OK"
-2026-04-11 09:51:38,086 INFO     [GENGAR_ELITE] elite_49 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=23s
-2026-04-11 09:51:38,321 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=55131418113271523165024202100049623174808946907219365478437298161435353638465 "HTTP/2 200 OK"
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] elite_49 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=25s
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] elite_49 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=27s
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] elite_49 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=29s
-2026-04-11 09:51:38,322 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:40,553 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] elite_50 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=15s
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3342s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_50 spread: brighton & hove albion fc (
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] elite_50 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=27s
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3596s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:41,784 INFO     [GENGAR_ELITE] elite_50 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=29s
-2026-04-11 09:51:41,785 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3596s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:41,785 INFO     [GENGAR_ELITE] elite_50 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=31s
-2026-04-11 09:51:41,785 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3596s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:41,785 INFO     [GENGAR_ELITE] elite_50 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.640 age=33s
-2026-04-11 09:51:41,785 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3596s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:51:48,924 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 2.5 @ $0.700 age=5.924493789672852s
-2026-04-11 09:51:48,924 INFO     [GENGAR] SKIP stale_cache (expira en 3432s) Elche CF vs. Valencia CF: O/U 2.5
-2026-04-11 09:51:48,924 INFO     [GENGAR] swisstony señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=5.924493789672852s
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP stale_cache (expira en 3401s) Will Philadelphia Union win on 2026
-2026-04-11 09:51:48,925 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 2.5 @ $0.700 age=5.924493789672852s
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP stale_cache (expira en 3432s) Elche CF vs. Valencia CF: O/U 2.5
-2026-04-11 09:51:48,925 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 2.5 @ $0.700 age=7.924493789672852s
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP stale_cache (expira en 3432s) Elche CF vs. Valencia CF: O/U 2.5
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony tromsø il vs. kristiansund bk: o/u 
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will rb leipzig win on 2026-04-11?
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP swisstony — sports precio 0.92 > 0.9 (limite)
-2026-04-11 09:51:48,925 INFO     [GENGAR] SKIP precio líder 0.140 fuera de [0.55,0.92] swisstony will delfino pescara 1936 win on 20
-2026-04-11 09:51:48,925 INFO     [GENGAR] swisstony señal: Spread: Eintracht Frankfurt (-1.5) @ $0.620 age=15.924493789672852s
-2026-04-11 09:51:49,168 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=22959176519273325102929522386873347565703479984242074631206394403643784637742 "HTTP/2 200 OK"
-2026-04-11 09:51:49,169 INFO     [GENGAR] SKIP precio líder 0.980 fuera de [0.55,0.92] swisstony spread: livingston fc (-1.5)
-2026-04-11 09:51:49,169 INFO     [GENGAR] SKIP precio líder 0.980 fuera de [0.55,0.92] swisstony spread: livingston fc (-1.5)
-2026-04-11 09:51:49,169 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=27.92449378967285s
-2026-04-11 09:51:49,169 INFO     [GENGAR] SKIP stale_cache (expira en 3339s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:51:51,158 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:50am-1]
-2026-04-11 09:51:51,158 INFO     [GENGAR_ELITE] SKIP precio líder 0.080 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:51:51,158 INFO     [GENGAR_ELITE] SKIP precio líder 0.090 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:51:51,158 INFO     [GENGAR_ELITE] SKIP precio líder 0.150 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:51:53,935 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:51:55,460 INFO     [GENGAR_ELITE] elite_49 señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=6s
-2026-04-11 09:51:55,460 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3380s) Will Philadelphia Union win on 2026
-2026-04-11 09:51:55,460 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_49 tromsø il vs. kristiansund bk: o/u 
-2026-04-11 09:51:55,461 INFO     [GENGAR_ELITE] SKIP precio líder 0.130 fuera de [0.55,0.92] elite_49 will delfino pescara 1936 win on 20
-2026-04-11 09:51:55,461 INFO     [GENGAR_ELITE] elite_49 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=28s
-2026-04-11 09:51:55,461 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3329s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:52:00,574 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:52:02,883 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:52:03,376 INFO     [GENGAR_ELITE] elite_29 señal: Spread: Eintracht Frankfurt (-1.5) @ $0.630 age=24s
-2026-04-11 09:52:03,677 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=22959176519273325102929522386873347565703479984242074631206394403643784637742 "HTTP/2 200 OK"
-2026-04-11 09:52:03,678 INFO     [GENGAR_ELITE] elite_29 señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=36s
-2026-04-11 09:52:03,678 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3321s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:52:07,295 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:52:11,232 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 bmw open, qualification: emilio nav
-2026-04-11 09:52:11,233 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will ss juve stabia vs. cesena fc e
-2026-04-11 09:52:11,233 INFO     [GENGAR_ELITE] elite_33 señal: Will Vitória SC win on 2026-04-11? @ $0.600 age=10s
-2026-04-11 09:52:11,484 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=83738600689597973623499368142172068823252254364132969914974061478600674584929 "HTTP/2 200 OK"
-2026-04-11 09:52:11,484 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_33 will 1. fc union berlin win on 2026
-2026-04-11 09:52:11,485 INFO     [GENGAR_ELITE] elite_33 señal: Will Elche CF win on 2026-04-11? @ $0.680 age=20s
-2026-04-11 09:52:11,694 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=39165676138833319727598644382054718234093497056188415684210015375661480807249 "HTTP/2 200 OK"
-2026-04-11 09:52:11,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.060 fuera de [0.55,0.92] elite_33 will 1. fc heidenheim 1846 win on 2
-2026-04-11 09:52:11,695 INFO     [GENGAR_ELITE] elite_33 señal: Will Elche CF win on 2026-04-11? @ $0.680 age=22s
-2026-04-11 09:52:11,695 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) Will Elche CF win on 2026-04-11?
-2026-04-11 09:52:11,695 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.620 age=34s
-2026-04-11 09:52:11,919 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=31287487124626750306598594856557438841312370233381067859224706771687168602723 "HTTP/2 200 OK"
-2026-04-11 09:52:11,920 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.55 fuera de rango
-2026-04-11 09:52:11,920 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.55 fuera de rango
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.458 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.449 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.020 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.020 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.080 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.100 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:12,900 INFO     [GENGAR_ELITE] SKIP precio líder 0.100 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:12,901 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
-2026-04-11 09:52:16,919 INFO     [GENGAR_ELITE] SKIP precio líder 0.380 fuera de [0.55,0.92] elite_50 will vancouver whitecaps fc win on 
-2026-04-11 09:52:16,919 INFO     [GENGAR_ELITE] SKIP precio líder 0.420 fuera de [0.55,0.92] elite_50 alanyaspor vs. trabzonspor: o/u 1.5
-2026-04-11 09:52:16,919 INFO     [GENGAR_ELITE] elite_50 señal: Will Philadelphia Union win on 2026-04-1 @ $0.640 age=28s
-2026-04-11 09:52:16,919 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3359s) Will Philadelphia Union win on 2026
-2026-04-11 09:52:16,920 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_50 tromsø il vs. kristiansund bk: o/u 
-2026-04-11 09:52:16,920 INFO     [GENGAR_ELITE] SKIP precio líder 0.140 fuera de [0.55,0.92] elite_50 will delfino pescara 1936 win on 20
-2026-04-11 09:52:17,287 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_51 rolex monte carlo masters: carlos a
-2026-04-11 09:52:19,797 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.650 age=14.79695439338684s
-2026-04-11 09:52:19,797 INFO     [GENGAR] SKIP stale_cache (expira en 3553s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:52:19,797 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.650 age=16.79695439338684s
-2026-04-11 09:52:19,797 INFO     [GENGAR] SKIP stale_cache (expira en 3553s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:52:19,797 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:52:19,797 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=16.79695439338684s
-2026-04-11 09:52:19,797 INFO     [GENGAR] SKIP stale_cache (expira en 3308s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:52:19,797 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.890 age=16.79695439338684s
-2026-04-11 09:52:19,797 INFO     [GENGAR] SKIP stale_cache (expira en 3171s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:52:19,798 INFO     [GENGAR] swisstony señal: Will Vitória SC win on 2026-04-11? @ $0.600 age=18.79695439338684s
-2026-04-11 09:52:20,063 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=83738600689597973623499368142172068823252254364132969914974061478600674584929 "HTTP/2 200 OK"
-2026-04-11 09:52:20,064 INFO     [GENGAR] SKIP precio líder 0.390 fuera de [0.55,0.92] swisstony avs futebol vs. vitória sc: o/u 2.5
-2026-04-11 09:52:20,064 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony alanyaspor vs. trabzonspor: o/u 1.5
-2026-04-11 09:52:20,064 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony will sc heerenveen win on 2026-04-1
-2026-04-11 09:52:20,064 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony will sc heerenveen win on 2026-04-1
-2026-04-11 09:52:20,065 INFO     [GENGAR] swisstony señal: Spread: RB Leipzig (-1.5) @ $0.790 age=30.79695439338684s
-2026-04-11 09:52:20,065 INFO     [GENGAR] SKIP stale_cache (expira en 3460s) Spread: RB Leipzig (-1.5)
-2026-04-11 09:52:20,065 INFO     [GENGAR] SKIP swisstony — draw market precio 0.88 > 0.68 (late-goal flip risk)
-2026-04-11 09:52:20,065 INFO     [GENGAR] SKIP precio líder 0.070 fuera de [0.55,0.92] swisstony will 1. fc heidenheim 1846 win on 2
-2026-04-11 09:52:20,065 INFO     [GENGAR] swisstony señal: Campinas: Gonzalo Bueno vs Lautaro Midon @ $0.620 age=30.79695439338684s
-2026-04-11 09:52:20,302 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=93770152607656183630213819885444269429813620757166835795704191512024225185317 "HTTP/2 200 OK"
-2026-04-11 09:52:20,303 INFO     [GENGAR] SKIP precio líder 0.300 fuera de [0.55,0.92] swisstony will viking fk win on 2026-04-11?
-2026-04-11 09:52:20,303 INFO     [GENGAR] SKIP precio líder 0.350 fuera de [0.55,0.92] swisstony will rb leipzig vs. borussia mönche
-2026-04-11 09:52:20,526 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:52:22,282 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 10:50am-1]
-2026-04-11 09:52:22,282 INFO     [GENGAR_ELITE] SKIP precio líder 0.510 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:52:22,283 INFO     [GENGAR_ELITE] SKIP precio líder 0.120 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:52:22,283 INFO     [GENGAR_ELITE] SKIP precio líder 0.110 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:52:24,839 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:52:30,478 INFO     [GENGAR_ELITE] SKIP precio líder 0.380 fuera de [0.55,0.92] elite_49 will vancouver whitecaps fc win on 
-2026-04-11 09:52:33,313 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:52:35,372 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.710 age=10.372371435165405s
-2026-04-11 09:52:35,372 INFO     [GENGAR] SKIP stale_cache (expira en 3293s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:52:35,372 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.780 age=10.372371435165405s
-2026-04-11 09:52:35,372 INFO     [GENGAR] SKIP stale_cache (expira en 3444s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:52:35,373 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.790 age=12.372371435165405s
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP stale_cache (expira en 3444s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.060 fuera de [0.55,0.92] swisstony will 1. fc heidenheim 1846 win on 2
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.945 fuera de [0.55,0.92] swisstony rolex monte carlo masters: carlos a
-2026-04-11 09:52:35,373 INFO     [GENGAR] swisstony señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.810 age=20.372371435165405s
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP stale_cache (expira en 3140s) Burnley FC vs. Brighton & Hove Albi
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony will cagliari calcio win on 2026-04
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:52:35,373 INFO     [GENGAR] SKIP precio líder 0.380 fuera de [0.55,0.92] swisstony will vancouver whitecaps fc win on 
-2026-04-11 09:52:38,192 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:52:40,546 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:52:42,935 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:42,935 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
-2026-04-11 09:52:46,133 INFO     [GENGAR_ELITE] elite_33 señal: Will Stoke City FC win on 2026-04-11? @ $0.890 age=7s
-2026-04-11 09:52:46,373 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=103919062745266929429035089084644403625653057192939935757861821787688038818412 "HTTP/2 200 OK"
-2026-04-11 09:52:46,374 INFO     [GENGAR_ELITE] SKIP precio líder 0.350 fuera de [0.55,0.92] elite_33 will bayer 04 leverkusen win on 202
-2026-04-11 09:52:46,374 INFO     [GENGAR_ELITE] elite_33 señal: Will Valencia CF win on 2026-04-11? @ $0.660 age=13s
-2026-04-11 09:52:46,572 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=51522407160421350789909321544897180302230105963941498270247650025610905507085 "HTTP/2 200 OK"
-2026-04-11 09:52:46,573 INFO     [GENGAR_ELITE] SKIP precio líder 0.060 fuera de [0.55,0.92] elite_33 will 1. fc heidenheim 1846 win on 2
-2026-04-11 09:52:46,573 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 bmw open, qualification: emilio nav
-2026-04-11 09:52:46,573 INFO     [GENGAR_ELITE] elite_33 señal: Will Valencia CF win on 2026-04-11? @ $0.660 age=31s
-2026-04-11 09:52:46,573 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) Will Valencia CF win on 2026-04-11?
-2026-04-11 09:52:47,915 INFO     [GENGAR] SKIP precio líder 0.490 fuera de [0.55,0.92] rank450 barcelona open, qualification: arth
-2026-04-11 09:52:47,915 INFO     [GENGAR] SKIP precio líder 0.490 fuera de [0.55,0.92] rank450 barcelona open, qualification: arth
-2026-04-11 09:52:47,915 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] rank450 oilers vs. kings
-2026-04-11 09:52:47,960 INFO     [GENGAR_ELITE] elite_49 señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.820 age=27s
-2026-04-11 09:52:47,960 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3136s) Burnley FC vs. Brighton & Hove Albi
-2026-04-11 09:52:50,670 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:52:50,670 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.890 age=3.670398712158203s
-2026-04-11 09:52:50,670 INFO     [GENGAR] SKIP stale_cache (expira en 3140s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:52:50,670 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:52:50,670 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP precio líder 0.100 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP precio líder 0.510 fuera de [0.55,0.92] swisstony will rb leipzig win on 2026-04-11?
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:52:50,671 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.710 age=9.670398712158203s
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP stale_cache (expira en 3277s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:52:50,671 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.890 age=15.670398712158203s
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP stale_cache (expira en 3140s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP precio líder 0.430 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
-2026-04-11 09:52:50,671 INFO     [GENGAR] swisstony señal: Torino FC vs. Hellas Verona FC: O/U 3.5 @ $0.820 age=21.670398712158203s
-2026-04-11 09:52:50,671 INFO     [GENGAR] SKIP stale_cache (expira en 3170s) Torino FC vs. Hellas Verona FC: O/U
-2026-04-11 09:52:50,672 INFO     [GENGAR] swisstony señal: Will RB Leipzig vs. Borussia Mönchenglad @ $0.630 age=23.670398712158203s
-2026-04-11 09:52:50,903 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=114868971170082890587371312287043387979255748210439381812200079037538102450468 "HTTP/2 200 OK"
-2026-04-11 09:52:50,904 INFO     [GENGAR] swisstony señal: Will RB Leipzig vs. Borussia Mönchenglad @ $0.630 age=23.670398712158203s
-2026-04-11 09:52:50,904 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will RB Leipzig vs. Borussia Mönche
-2026-04-11 09:52:51,826 INFO     [GENGAR_ELITE] elite_50 señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.820 age=31s
-2026-04-11 09:52:51,826 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3132s) Burnley FC vs. Brighton & Hove Albi
-2026-04-11 09:52:55,746 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:52:58,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.078 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:53:00,579 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:53:03,711 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:53:09,041 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:53:14,863 INFO     [GENGAR_ELITE] SKIP precio líder 0.070 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:53:18,989 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.620 age=2s
-2026-04-11 09:53:18,989 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3532s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:18,989 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.610 age=6s
-2026-04-11 09:53:18,989 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3532s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.610 age=12s
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3532s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_33 will ss juve stabia win on 2026-04-
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.610 age=22s
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3532s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.610 age=28s
-2026-04-11 09:53:18,990 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3532s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:20,495 INFO     [GENGAR] swisstony señal: FC Barcelona vs. RCD Espanyol de Barcelo @ $0.670 age=23.495022773742676s
-2026-04-11 09:53:20,587 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:53:20,734 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=54519565098996823591206026871896842211184638736420867674300189875836502180041 "HTTP/2 200 OK"
-2026-04-11 09:53:20,735 INFO     [GENGAR] swisstony señal: Will BV Borussia 09 Dortmund win on 2026 @ $0.890 age=29.495022773742676s
-2026-04-11 09:53:20,735 INFO     [GENGAR] SKIP stale_cache (expira en 3110s) Will BV Borussia 09 Dortmund win on
-2026-04-11 09:53:20,735 INFO     [GENGAR] SKIP precio líder 0.110 fuera de [0.55,0.92] swisstony will eintracht frankfurt win on 202
-2026-04-11 09:53:26,522 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_50 counter-strike: astralis vs fut esp
-2026-04-11 09:53:26,522 INFO     [GENGAR_ELITE] elite_50 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.820 age=8s
-2026-04-11 09:53:26,663 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:53:26,763 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=68631125026898654439852835272646265499000260802138836517970524122257233575981 "HTTP/2 200 OK"
-2026-04-11 09:53:26,763 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_50 counter-strike: astralis vs fut esp
-2026-04-11 09:53:34,118 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:53:35,893 INFO     [GENGAR] SKIP precio líder 0.430 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
-2026-04-11 09:53:39,437 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_49 counter-strike: astralis vs fut esp
-2026-04-11 09:53:39,438 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_49 counter-strike: astralis vs fut esp
-2026-04-11 09:53:39,438 INFO     [GENGAR_ELITE] elite_49 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.820 age=20s
-2026-04-11 09:53:39,438 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3587s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:53:39,438 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_49 counter-strike: astralis vs fut esp
-2026-04-11 09:53:39,894 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:53:40,544 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:53:45,283 INFO     [GENGAR_ELITE] SKIP precio líder 0.040 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:53:45,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.040 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:53:45,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.504 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:53:51,619 INFO     [GENGAR] SKIP rank450 — precio 0.55 fuera de rango global
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.59 fuera de rango
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.620 age=22s
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3496s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_33 will bayer 04 leverkusen win on 202
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] elite_33 señal: Barcelona Open, Qualification: Hamad Med @ $0.620 age=24s
-2026-04-11 09:53:55,455 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3496s) Barcelona Open, Qualification: Hama
-2026-04-11 09:53:55,456 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_33 will bayer 04 leverkusen win on 202
-2026-04-11 09:53:57,539 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:54:00,556 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:54:01,580 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:54:01,580 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:54:01,581 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:54:01,581 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_50 sporting kansas city vs. san jose e
-2026-04-11 09:54:01,581 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_50 counter-strike: astralis vs fut esp
-2026-04-11 09:54:04,522 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:54:05,451 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:54:05,452 INFO     [GENGAR] SKIP precio líder 0.430 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
-2026-04-11 09:54:05,452 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:54:05,452 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:54:05,452 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:54:05,452 INFO     [GENGAR] SKIP precio líder 0.530 fuera de [0.55,0.92] swisstony sporting kansas city vs. san jose e
-2026-04-11 09:54:10,779 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:54:14,283 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:54:14,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:54:14,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:54:14,284 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_49 sporting kansas city vs. san jose e
-2026-04-11 09:54:20,032 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:54:20,032 INFO     [GENGAR_ELITE] SKIP precio líder 0.030 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:54:20,032 INFO     [GENGAR_ELITE] SKIP precio líder 0.512 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:54:20,033 INFO     [GENGAR_ELITE] SKIP precio líder 0.020 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:54:20,541 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony bv borussia 09 dortmund vs. bayer 0
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony spread: motherwell fc (-1.5)
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.960 fuera de [0.55,0.92] swisstony will cagliari calcio win on 2026-04
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,714 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: rotherham united fc (-2.5)
-2026-04-11 09:54:22,715 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony spread: stevenage fc (-1.5)
-2026-04-11 09:54:22,715 INFO     [GENGAR] SKIP precio líder 0.988 fuera de [0.55,0.92] swisstony spread: rotherham united fc (-2.5)
-2026-04-11 09:54:22,715 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.800 age=23.714311599731445s
-2026-04-11 09:54:22,715 INFO     [GENGAR] SKIP stale_cache (expira en 3337s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:54:22,715 INFO     [GENGAR] swisstony señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=23.714311599731445s
-2026-04-11 09:54:22,962 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=68631125026898654439852835272646265499000260802138836517970524122257233575981 "HTTP/2 200 OK"
-2026-04-11 09:54:22,963 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony spread: stevenage fc (-1.5)
-2026-04-11 09:54:22,963 INFO     [GENGAR] SKIP precio líder 0.984 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,963 INFO     [GENGAR] SKIP precio líder 0.984 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,963 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.800 age=23.714311599731445s
-2026-04-11 09:54:22,963 INFO     [GENGAR] SKIP stale_cache (expira en 3337s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:54:22,963 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.800 age=23.714311599731445s
-2026-04-11 09:54:22,964 INFO     [GENGAR] SKIP stale_cache (expira en 3337s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:54:22,964 INFO     [GENGAR] SKIP precio líder 0.984 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,964 INFO     [GENGAR] swisstony señal: RB Leipzig vs. Borussia Mönchengladbach: @ $0.800 age=25.714311599731445s
-2026-04-11 09:54:22,964 INFO     [GENGAR] SKIP stale_cache (expira en 3337s) RB Leipzig vs. Borussia Mönchenglad
-2026-04-11 09:54:22,964 INFO     [GENGAR] SKIP precio líder 0.984 fuera de [0.55,0.92] swisstony will 1. fc union berlin win on 2026
-2026-04-11 09:54:22,964 INFO     [GENGAR] swisstony señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=25.714311599731445s
-2026-04-11 09:54:22,964 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:54:23,646 INFO     [GENGAR_ELITE] SKIP precio líder 0.530 fuera de [0.55,0.92] elite_29 sporting kansas city vs. san jose e
-2026-04-11 09:54:28,399 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
-2026-04-11 09:54:29,813 INFO     [GENGAR_ELITE] SKIP elite_33 — precio 0.58 fuera de rango
-2026-04-11 09:54:29,814 INFO     [GENGAR_ELITE] SKIP precio líder 0.250 fuera de [0.55,0.92] elite_33 will bv borussia 09 dortmund vs. ba
-2026-04-11 09:54:29,814 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
-2026-04-11 09:54:29,814 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_33 will bayer 04 leverkusen win on 202
-2026-04-11 09:54:31,914 INFO     [GENGAR_ELITE] elite_49 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.700 age=5s
-2026-04-11 09:54:32,175 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=59698811022705189212767175779667856627908984938390552134506707222278796802477 "HTTP/2 200 OK"
-2026-04-11 09:54:32,175 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_49 al okhdood sc vs. al nassr saudi cl
-2026-04-11 09:54:32,176 INFO     [GENGAR_ELITE] elite_49 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=27s
-2026-04-11 09:54:32,176 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3534s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:54:32,176 INFO     [GENGAR_ELITE] elite_49 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=29s
-2026-04-11 09:54:32,176 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3534s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:54:33,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.511 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:54:33,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.010 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:5
-2026-04-11 09:54:33,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.050 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 10:4
-2026-04-11 09:54:33,345 INFO     [GENGAR_ELITE] SKIP precio líder 0.020 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 10:
-2026-04-11 09:54:35,294 INFO     [CAPITAL] Balance=$179.43 | Reserva=$17.94 (10%) | Desplegable=$161.48 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] elite_50 señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.700 age=10s
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3594s) BV Borussia 09 Dortmund vs. Bayer 0
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_50 al okhdood sc vs. al nassr saudi cl
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] elite_50 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=32s
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3529s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] elite_50 señal: Delfino Pescara 1936 vs. UC Sampdoria: O @ $0.840 age=34s
-2026-04-11 09:54:37,147 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3529s) Delfino Pescara 1936 vs. UC Sampdor
-2026-04-11 09:54:38,178 INFO     [GENGAR] swisstony señal: VfL Wolfsburg vs. Eintracht Frankfurt: O @ $0.900 age=3.1778900623321533s
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP stale_cache (expira en 3232s) VfL Wolfsburg vs. Eintracht Frankfu
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony spread: eintracht frankfurt (-2.5)
-2026-04-11 09:54:38,178 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=5.177890062332153s
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP stale_cache (expira en 3170s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony vfl wolfsburg vs. eintracht frankfu
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP precio líder 0.050 fuera de [0.55,0.92] swisstony will 1. fc heidenheim 1846 vs. 1. f
-2026-04-11 09:54:38,178 INFO     [GENGAR] swisstony señal: Will FK Rubin Kazan win on 2026-04-11? @ $0.720 age=9.177890062332153s
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP stale_cache (expira en 3170s) Will FK Rubin Kazan win on 2026-04-
-2026-04-11 09:54:38,178 INFO     [GENGAR] SKIP precio líder 0.470 fuera de [0.55,0.92] swisstony al okhdood sc vs. al nassr saudi cl
-2026-04-11 09:54:38,179 INFO     [GENGAR] swisstony señal: BV Borussia 09 Dortmund vs. Bayer 04 Lev @ $0.690 age=17.177890062332153s
 2026-04-11 09:54:38,775 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=59698811022705189212767175779667856627908984938390552134506707222278796802477 "HTTP/2 200 OK"
 2026-04-11 09:54:38,776 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony will ss juve stabia win on 2026-04-
 2026-04-11 09:54:40,571 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
@@ -4995,6 +4247,754 @@ E] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_50 will blackburn rovers 
 2026-04-11 10:32:50,266 INFO     HTTP Request: GET https://clob.polymarket.com/auth/derive-api-key "HTTP/2 200 OK"
 2026-04-11 10:32:50,320 INFO     [WEEKLY_CRYPTO] _find_markets: 0 candidatos de 500 mercados
 2026-04-11 10:32:50,322 INFO     [WEEKLY_CRYPTO] No hay mercados candidatos
-0:32:50,266 INFO     HTTP Request: GET https://clob.polymarket.com/auth/derive-api-key "HTTP/2 200 OK"
-2026-04-11 10:32:50,320 INFO     [WEEKLY_CRYPTO] _find_markets: 0 candidatos de 500 mercados
-2026-04-11 10:32:50,322 INFO     [WEEKLY_CRYPTO] No hay mercados candidatos
+2026-04-11 10:32:50,460 INFO     HTTP Request: GET https://clob.polymarket.com/balance-allowance?asset_type=COLLATERAL&signature_type=0 "HTTP/2 200 OK"
+2026-04-11 10:32:51,482 INFO     [LIVE_BANKROLL] refreshed → $179.64 (cash=78.59+0.95 pos=100.10 src=live)
+2026-04-11 10:32:51,483 INFO     [LIVE_BANKROLL] TG_STATE balance → $179.64
+2026-04-11 10:33:00,411 INFO     [GENGAR] swisstony señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.830 age=5.411535978317261s
+2026-04-11 10:33:00,411 INFO     [GENGAR] SKIP stale_cache (expira en 3383s) Burnley FC vs. Brighton & Hove Albi
+2026-04-11 10:33:00,411 INFO     [GENGAR] SKIP precio líder 0.270 fuera de [0.55,0.92] swisstony will burgos cf win on 2026-04-11?
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will manchester city fc win on 2026
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.250 fuera de [0.55,0.92] swisstony spread: manchester city fc (-1.5)
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.998 fuera de [0.55,0.92] swisstony alanyaspor vs. trabzonspor: both te
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.250 fuera de [0.55,0.92] swisstony will valencia cf win on 2026-04-11?
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony chicago fire fc vs. atlanta united 
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony us avellino 1912 vs. us catanzaro 1
+2026-04-11 10:33:00,412 INFO     [GENGAR] swisstony señal: Will Elche CF win on 2026-04-11? @ $0.730 age=23.41153597831726s
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP stale_cache (expira en 3521s) Will Elche CF win on 2026-04-11?
+2026-04-11 10:33:00,412 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:33:00,413 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:33:00,413 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:33:02,429 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:33:03,362 INFO     [GENGAR_ELITE] SKIP precio líder 0.960 fuera de [0.55,0.92] elite_33 campinas: gonzalo bueno vs lautaro 
+2026-04-11 10:33:03,362 INFO     [GENGAR_ELITE] elite_33 señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=4s
+2026-04-11 10:33:03,626 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=46654601539453306754891786002378400456665543064111771586858080230388720517281 "HTTP/2 200 OK"
+2026-04-11 10:33:03,627 INFO     [GENGAR_ELITE] SKIP precio líder 0.390 fuera de [0.55,0.92] elite_33 will stoke city fc vs. blackburn ro
+2026-04-11 10:33:03,627 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_33 will manchester city fc win on 2026
+2026-04-11 10:33:05,835 INFO     [GENGAR_ELITE] SKIP precio líder 0.280 fuera de [0.55,0.92] elite_50 will burgos cf win on 2026-04-11?
+2026-04-11 10:33:05,835 INFO     [GENGAR_ELITE] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_50 spread: manchester city fc (-1.5)
+2026-04-11 10:33:05,836 INFO     [GENGAR_ELITE] elite_50 señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=31s
+2026-04-11 10:33:05,836 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3436s) Will Southampton FC win on 2026-04-
+2026-04-11 10:33:05,836 INFO     [GENGAR_ELITE] elite_50 señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=33s
+2026-04-11 10:33:05,836 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3436s) Will Southampton FC win on 2026-04-
+2026-04-11 10:33:09,923 INFO     [ARB_SCAN] REST scan: 11 pares en 1.2s
+2026-04-11 10:33:10,138 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:33:15,657 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:33:22,459 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_49 will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:33:22,459 INFO     [GENGAR_ELITE] elite_49 señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=17s
+2026-04-11 10:33:22,459 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3580s) Will FC Bayern München win on 2026-
+2026-04-11 10:33:22,460 INFO     [GENGAR_ELITE] elite_49 señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.840 age=17s
+2026-04-11 10:33:22,460 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3373s) Burnley FC vs. Brighton & Hove Albi
+2026-04-11 10:33:24,556 INFO     [GENGAR_ELITE] SKIP precio líder 0.050 fuera de [0.55,0.92] elite_70 solana up or down - april 11, 11:30
+2026-04-11 10:33:24,557 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 11:30am-1]
+2026-04-11 10:33:24,557 INFO     [GENGAR_ELITE] SKIP precio líder 0.222 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:33:24,557 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:33:28,189 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_29 will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:33:29,460 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:33:30,875 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony cd leganés vs. albacete balompié: o
+2026-04-11 10:33:30,876 INFO     [GENGAR] SKIP precio líder 0.290 fuera de [0.55,0.92] swisstony viking fk vs. fk bodø/glimt: o/u 2.
+2026-04-11 10:33:30,876 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 2.5 @ $0.920 age=23.87589931488037s
+2026-04-11 10:33:31,124 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=35355824524430649518348397105818811253775334047577469008639643187415381851629 "HTTP/2 200 OK"
+2026-04-11 10:33:31,125 INFO     [GENGAR] SKIP swisstony — sports precio 0.92 > 0.9 (limite)
+2026-04-11 10:33:31,125 INFO     [GENGAR] swisstony señal: Aberdeen FC vs. Hibernian FC: O/U 2.5 @ $0.840 age=25.87589931488037s
+2026-04-11 10:33:31,325 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=105695587059434638144550973559812263764645774161644744824156540966199669258930 "HTTP/2 200 OK"
+2026-04-11 10:33:31,326 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony us avellino 1912 vs. us catanzaro 1
+2026-04-11 10:33:31,326 INFO     [GENGAR] swisstony señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=27.87589931488037s
+2026-04-11 10:33:31,524 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=46654601539453306754891786002378400456665543064111771586858080230388720517281 "HTTP/2 200 OK"
+2026-04-11 10:33:31,525 INFO     [GENGAR] swisstony señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=27.87589931488037s
+2026-04-11 10:33:31,525 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will FC Bayern München win on 2026-
+2026-04-11 10:33:31,525 INFO     [GENGAR] SKIP precio líder 0.340 fuera de [0.55,0.92] swisstony will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:33:31,525 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:33:31,525 INFO     [GENGAR] SKIP precio líder 0.330 fuera de [0.55,0.92] swisstony fc st. pauli 1910 vs. fc bayern mün
+2026-04-11 10:33:33,322 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:33:38,367 INFO     [GENGAR_ELITE] SKIP precio líder 0.169 fuera de [0.55,0.92] elite_33 will southampton fc win on 2026-04-
+2026-04-11 10:33:38,367 INFO     [GENGAR_ELITE] SKIP precio líder 0.390 fuera de [0.55,0.92] elite_33 will stoke city fc vs. blackburn ro
+2026-04-11 10:33:38,367 INFO     [GENGAR_ELITE] elite_33 señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=35s
+2026-04-11 10:33:38,367 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3564s) Will FC Bayern München win on 2026-
+2026-04-11 10:33:39,955 INFO     [GENGAR_ELITE] elite_49 señal: Aberdeen FC vs. Hibernian FC: O/U 2.5 @ $0.850 age=29s
+2026-04-11 10:33:40,525 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=105695587059434638144550973559812263764645774161644744824156540966199669258930 "HTTP/2 200 OK"
+2026-04-11 10:33:40,565 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:33:40,886 INFO     [GENGAR_ELITE] elite_50 señal: Aberdeen FC vs. Hibernian FC: O/U 2.5 @ $0.850 age=30s
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3599s) Aberdeen FC vs. Hibernian FC: O/U 2
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] SKIP precio líder 0.300 fuera de [0.55,0.92] elite_50 viking fk vs. fk bodø/glimt: o/u 2.
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_50 will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] elite_50 señal: Will FC Bayern München win on 2026-04-11 @ $0.690 age=36s
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3562s) Will FC Bayern München win on 2026-
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] elite_50 señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.840 age=38s
+2026-04-11 10:33:40,887 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3355s) Burnley FC vs. Brighton & Hove Albi
+2026-04-11 10:33:46,548 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:33:49,509 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:34:00,003 INFO     [GENGAR_ELITE] SKIP precio líder 0.420 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:34:00,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.230 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:34:00,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.240 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:34:00,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.254 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:34:00,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.510 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:34:04,182 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:34:09,456 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:34:10,965 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:34:13,836 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:13,836 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 will brentford fc vs. everton fc en
+2026-04-11 10:34:13,836 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_33 will stoke city fc win on 2026-04-1
+2026-04-11 10:34:13,836 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 will leicester city fc win on 2026-
+2026-04-11 10:34:13,836 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 will leicester city fc win on 2026-
+2026-04-11 10:34:13,837 INFO     [GENGAR_ELITE] SKIP precio líder 0.200 fuera de [0.55,0.92] elite_33 will charlton athletic fc vs. prest
+2026-04-11 10:34:13,837 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 will leicester city fc win on 2026-
+2026-04-11 10:34:13,837 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 will leicester city fc win on 2026-
+2026-04-11 10:34:13,837 INFO     [GENGAR_ELITE] SKIP precio líder 0.940 fuera de [0.55,0.92] elite_33 will leicester city fc win on 2026-
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] elite_49 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=20s
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3232s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] elite_49 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=20s
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3232s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] elite_49 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=22s
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3232s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:15,369 INFO     [GENGAR_ELITE] SKIP precio líder 0.400 fuera de [0.55,0.92] elite_49 will austin fc win on 2026-04-11?
+2026-04-11 10:34:15,822 INFO     [GENGAR_ELITE] elite_50 señal: Will Oxford United FC win on 2026-04-11? @ $0.820 age=7s
+2026-04-11 10:34:16,484 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=103801651094603972677974785943434261045964090813890350266364230561927663467753 "HTTP/2 200 OK"
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] elite_50 señal: Will Brighton & Hove Albion FC win on 20 @ $0.840 age=7s
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3053s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] SKIP precio líder 0.190 fuera de [0.55,0.92] elite_50 will fulham fc win on 2026-04-11?
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] elite_50 señal: Will Everton FC win on 2026-04-11? @ $0.831 age=13s
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3171s) Will Everton FC win on 2026-04-11?
+2026-04-11 10:34:16,485 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_50 will elche cf vs. valencia cf end i
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] elite_50 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=21s
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3231s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.840 age=21s
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2919s) Will Albacete Balompié win on 2026-
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] elite_50 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=21s
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3231s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP precio líder 0.400 fuera de [0.55,0.92] elite_50 will austin fc win on 2026-04-11?
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] elite_50 señal: Will Trabzonspor win on 2026-04-11? @ $0.750 age=23s
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3231s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] elite_50 señal: Middlesbrough FC vs. Portsmouth FC: O/U  @ $0.850 age=33s
+2026-04-11 10:34:16,486 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3141s) Middlesbrough FC vs. Portsmouth FC:
+2026-04-11 10:34:17,209 INFO     [GENGAR] swisstony señal: Will Brighton & Hove Albion FC win on 20 @ $0.840 age=14.209792137145996s
+2026-04-11 10:34:17,449 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:34:17,521 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=60037504219761932550629529267945793065665076890537592455146089993501937685019 "HTTP/2 200 OK"
+2026-04-11 10:34:17,522 INFO     [GENGAR] swisstony señal: Will Oxford United FC win on 2026-04-11? @ $0.810 age=16.209792137145996s
+2026-04-11 10:34:17,522 INFO     [GENGAR] SKIP stale_cache (expira en 3029s) Will Oxford United FC win on 2026-0
+2026-04-11 10:34:17,522 INFO     [GENGAR] SKIP precio líder 0.350 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
+2026-04-11 10:34:17,522 INFO     [GENGAR] swisstony señal: Will Everton FC win on 2026-04-11? @ $0.820 age=18.209792137145996s
+2026-04-11 10:34:17,846 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=66327591580955355971887973790621832053797025636817249485880634969182438169028 "HTTP/2 200 OK"
+2026-04-11 10:34:17,847 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony will elche cf vs. valencia cf end i
+2026-04-11 10:34:17,847 INFO     [GENGAR] swisstony señal: Will Everton FC win on 2026-04-11? @ $0.820 age=20.209792137145996s
+2026-04-11 10:34:17,847 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Everton FC win on 2026-04-11?
+2026-04-11 10:34:17,847 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony will elche cf vs. valencia cf end i
+2026-04-11 10:34:17,847 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony will elche cf vs. valencia cf end i
+2026-04-11 10:34:17,848 INFO     [GENGAR] SKIP precio líder 0.400 fuera de [0.55,0.92] swisstony will austin fc win on 2026-04-11?
+2026-04-11 10:34:17,848 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.820 age=28.209792137145996s
+2026-04-11 10:34:17,848 INFO     [GENGAR] SKIP stale_cache (expira en 2921s) Will Albacete Balompié win on 2026-
+2026-04-11 10:34:17,848 INFO     [GENGAR] swisstony señal: Will Trabzonspor win on 2026-04-11? @ $0.740 age=28.209792137145996s
+2026-04-11 10:34:18,166 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=25739350719151714035335830972512425552580879718448564285960309655054754489422 "HTTP/2 200 OK"
+2026-04-11 10:34:18,167 INFO     [GENGAR] swisstony señal: Will Trabzonspor win on 2026-04-11? @ $0.740 age=28.209792137145996s
+2026-04-11 10:34:18,167 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:18,167 INFO     [GENGAR] swisstony señal: Will Trabzonspor win on 2026-04-11? @ $0.740 age=30.209792137145996s
+2026-04-11 10:34:18,167 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:34:18,167 INFO     [GENGAR] swisstony señal: Will Brentford FC win on 2026-04-11? @ $0.710 age=32.209792137145996s
+2026-04-11 10:34:18,520 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=45534598878084620507044750116534898694437308365388181727607715893506618911123 "HTTP/2 200 OK"
+2026-04-11 10:34:29,482 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:34:31,200 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: elche cf (-2.5)
+2026-04-11 10:34:31,200 INFO     [GENGAR] swisstony señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=8.200303792953491s
+2026-04-11 10:34:31,200 INFO     [GENGAR] SKIP stale_cache (expira en 3493s) Will Southampton FC win on 2026-04-
+2026-04-11 10:34:31,200 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: albacete balompié (-2.5)
+2026-04-11 10:34:31,200 INFO     [GENGAR] swisstony señal: Spread: Brighton & Hove Albion FC (-1.5) @ $0.690 age=10.200303792953491s
+2026-04-11 10:34:31,200 INFO     [GENGAR] SKIP stale_cache (expira en 3276s) Spread: Brighton & Hove Albion FC (
+2026-04-11 10:34:31,201 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.740 age=16.20030379295349s
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP stale_cache (expira en 3478s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP swisstony — precio 0.56 fuera de rango global
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP swisstony — precio 0.56 fuera de rango global
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: albacete balompié (-2.5)
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony will elche cf vs. valencia cf end i
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony spread: albacete balompié (-1.5)
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: valencia cf (-2.5)
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will fulham fc win on 2026-04-11?
+2026-04-11 10:34:31,201 INFO     [GENGAR] SKIP precio líder 0.975 fuera de [0.55,0.92] swisstony will watford fc win on 2026-04-11?
+2026-04-11 10:34:31,202 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony spread: albacete balompié (-1.5)
+2026-04-11 10:34:34,573 INFO     [GENGAR_ELITE] elite_49 señal: Spread: Brighton & Hove Albion FC (-1.5) @ $0.699 age=8s
+2026-04-11 10:34:34,820 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=111352791339579290263749887250545963017332293834019070076371027911955941822135 "HTTP/2 200 OK"
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] SKIP elite_49 — precio 0.56 fuera de rango
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] SKIP elite_49 — precio 0.56 fuera de rango
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] elite_49 señal: Will Oxford United FC win on 2026-04-11? @ $0.820 age=26s
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3581s) Will Oxford United FC win on 2026-0
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] SKIP precio líder 0.190 fuera de [0.55,0.92] elite_49 will fulham fc win on 2026-04-11?
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] elite_49 señal: Will Everton FC win on 2026-04-11? @ $0.830 age=32s
+2026-04-11 10:34:34,821 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3152s) Will Everton FC win on 2026-04-11?
+2026-04-11 10:34:35,085 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:34:37,032 INFO     [GENGAR_ELITE] SKIP precio líder 0.336 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:34:41,427 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:34:48,318 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:34:49,466 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:34:50,183 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,183 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,183 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,184 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,184 INFO     [GENGAR_ELITE] SKIP precio líder 0.200 fuera de [0.55,0.92] elite_33 will charlton athletic fc vs. prest
+2026-04-11 10:34:50,184 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,184 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:50,184 INFO     [GENGAR_ELITE] SKIP precio líder 0.970 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:34:51,858 INFO     [GENGAR_ELITE] SKIP elite_50 — precio 0.57 fuera de rango
+2026-04-11 10:34:51,858 INFO     [GENGAR_ELITE] SKIP precio líder 0.300 fuera de [0.55,0.92] elite_50 will swansea city afc win on 2026-0
+2026-04-11 10:34:51,859 INFO     [GENGAR_ELITE] elite_50 señal: Spread: Brighton & Hove Albion FC (-1.5) @ $0.700 age=25s
+2026-04-11 10:34:51,859 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3582s) Spread: Brighton & Hove Albion FC (
+2026-04-11 10:34:51,859 INFO     [GENGAR_ELITE] SKIP elite_50 — precio 0.56 fuera de rango
+2026-04-11 10:34:51,859 INFO     [GENGAR_ELITE] SKIP elite_50 — precio 0.56 fuera de rango
+2026-04-11 10:34:53,670 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:34:53,670 INFO     [GENGAR_ELITE] SKIP precio líder 0.330 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:34:53,670 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [will the price of bitcoin be above $72,0]
+2026-04-11 10:34:53,670 INFO     [GENGAR_ELITE] SKIP precio líder 0.060 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:35:01,863 INFO     [GENGAR] Nuevo periodo 1775921700
+2026-04-11 10:35:02,294 INFO     [GENGAR] SKIP swisstony — precio 0.56 fuera de rango global
+2026-04-11 10:35:03,333 INFO     [GENGAR_ELITE] Nuevo periodo 1775921700
+2026-04-11 10:35:05,951 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:35:09,494 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:35:10,564 INFO     [GENGAR_ELITE] SKIP elite_49 — precio 0.57 fuera de rango
+2026-04-11 10:35:11,827 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:35:17,857 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.750 age=10.857810258865356s
+2026-04-11 10:35:17,858 INFO     [GENGAR] SKIP stale_cache (expira en 3431s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:35:17,858 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: albacete balompié (-2.5)
+2026-04-11 10:35:17,858 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: elche cf (-2.5)
+2026-04-11 10:35:17,858 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.740 age=16.857810258865356s
+2026-04-11 10:35:17,858 INFO     [GENGAR] SKIP stale_cache (expira en 3431s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:35:17,858 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will us catanzaro 1929 win on 2026-
+2026-04-11 10:35:17,858 INFO     [GENGAR] swisstony señal: Charlton Athletic FC vs. Preston North E @ $0.870 age=18.857810258865356s
+2026-04-11 10:35:18,416 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=16696958045166160690680977750630973230913641865826575424551520465107150850921 "HTTP/2 200 OK"
+2026-04-11 10:35:18,416 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: albacete balompié (-2.5)
+2026-04-11 10:35:19,171 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:35:23,026 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:35:23,026 INFO     [GENGAR_ELITE] SKIP precio líder 0.490 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:35:23,026 INFO     [GENGAR_ELITE] SKIP precio líder 0.032 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:35:23,026 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [will the price of bitcoin be above $74,0]
+2026-04-11 10:35:26,540 INFO     [GENGAR_ELITE] elite_33 señal: Will US Catanzaro 1929 win on 2026-04-11 @ $0.700 age=8s
+2026-04-11 10:35:27,153 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=103689402336329159893738659696076137290741942495132367292740707296445782174475 "HTTP/2 200 OK"
+2026-04-11 10:35:27,154 INFO     [GENGAR_ELITE] elite_33 señal: Will US Avellino 1912 vs. US Catanzaro 1 @ $0.650 age=12s
+2026-04-11 10:35:27,154 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3067s) Will US Avellino 1912 vs. US Catanz
+2026-04-11 10:35:27,154 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_33 will vitória sc win on 2026-04-11?
+2026-04-11 10:35:27,154 INFO     [GENGAR_ELITE] SKIP precio líder 0.110 fuera de [0.55,0.92] elite_33 will aberdeen fc win on 2026-04-11?
+2026-04-11 10:35:27,155 INFO     [GENGAR_ELITE] SKIP precio líder 0.420 fuera de [0.55,0.92] elite_33 will santos fc win on 2026-04-11?
+2026-04-11 10:35:27,155 INFO     [GENGAR_ELITE] SKIP precio líder 0.480 fuera de [0.55,0.92] elite_33 will hull city afc win on 2026-04-1
+2026-04-11 10:35:29,406 INFO     [GENGAR_ELITE] SKIP precio líder 0.190 fuera de [0.55,0.92] elite_50 will fulham fc win on 2026-04-11?
+2026-04-11 10:35:29,406 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_50 avs futebol vs. vitória sc: o/u 3.5
+2026-04-11 10:35:29,406 INFO     [GENGAR_ELITE] elite_50 señal: Aberdeen FC vs. Hibernian FC: O/U 2.5 @ $0.870 age=20s
+2026-04-11 10:35:29,406 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3490s) Aberdeen FC vs. Hibernian FC: O/U 2
+2026-04-11 10:35:29,478 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:35:36,826 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:35:40,287 INFO     [GENGAR_ELITE] SKIP precio líder 0.460 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:35:40,287 INFO     [GENGAR_ELITE] SKIP precio líder 0.460 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:35:42,523 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:35:45,805 INFO     [GENGAR_ELITE] SKIP precio líder 0.190 fuera de [0.55,0.92] elite_49 will fulham fc win on 2026-04-11?
+2026-04-11 10:35:45,805 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_49 avs futebol vs. vitória sc: o/u 3.5
+2026-04-11 10:35:49,487 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:35:49,780 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:35:49,780 INFO     [GENGAR] SKIP swisstony — precio 0.58 fuera de rango global
+2026-04-11 10:35:49,780 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.820 age=18.780385732650757s
+2026-04-11 10:35:49,780 INFO     [GENGAR] SKIP stale_cache (expira en 2829s) Will Albacete Balompié win on 2026-
+2026-04-11 10:35:49,780 INFO     [GENGAR] SKIP precio líder 0.340 fuera de [0.55,0.92] swisstony will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: valencia cf (-2.5)
+2026-04-11 10:35:49,781 INFO     [GENGAR] swisstony señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=28.780385732650757s
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP stale_cache (expira en 3415s) Will Southampton FC win on 2026-04-
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will fulham fc win on 2026-04-11?
+2026-04-11 10:35:49,781 INFO     [GENGAR] swisstony señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=32.78038573265076s
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP stale_cache (expira en 3415s) Will Southampton FC win on 2026-04-
+2026-04-11 10:35:49,781 INFO     [GENGAR] swisstony señal: Will Southampton FC win on 2026-04-11? @ $0.860 age=34.78038573265076s
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP stale_cache (expira en 3415s) Will Southampton FC win on 2026-04-
+2026-04-11 10:35:49,781 INFO     [GENGAR] SKIP precio líder 0.440 fuera de [0.55,0.92] swisstony avs futebol vs. vitória sc: o/u 3.5
+2026-04-11 10:35:50,031 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:35:58,348 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:35:58,348 INFO     [GENGAR_ELITE] SKIP precio líder 0.297 fuera de [0.55,0.92] elite_70 will the highest temperature in lon
+2026-04-11 10:36:01,720 INFO     [GENGAR_ELITE] SKIP precio líder 0.210 fuera de [0.55,0.92] elite_33 will al kholood saudi club win on 2
+2026-04-11 10:36:01,721 INFO     [GENGAR_ELITE] SKIP precio líder 0.280 fuera de [0.55,0.92] elite_33 will us catanzaro 1929 win on 2026-
+2026-04-11 10:36:03,124 INFO     [GENGAR_ELITE] SKIP elite_49 — precio 0.58 fuera de rango
+2026-04-11 10:36:03,124 INFO     [GENGAR_ELITE] elite_49 señal: Will Albacete Balompié win on 2026-04-11 @ $0.830 age=26s
+2026-04-11 10:36:03,124 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2812s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:03,124 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_49 will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:36:03,494 INFO     [GENGAR_ELITE] elite_50 señal: Burgos CF vs. Real Sporting de Gijón: O/ @ $0.850 age=4s
+2026-04-11 10:36:03,729 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=73367908386392786416181510639595173811943699701190395726424836604425293151412 "HTTP/2 200 OK"
+2026-04-11 10:36:03,729 INFO     [GENGAR_ELITE] elite_50 señal: Aberdeen FC vs. Hibernian FC: Both Teams @ $0.840 age=6s
+2026-04-11 10:36:03,924 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=58291231988967230340582314371585078456448640632161568836946862625267259683129 "HTTP/2 200 OK"
+2026-04-11 10:36:03,924 INFO     [GENGAR_ELITE] SKIP elite_50 — precio 0.59 fuera de rango
+2026-04-11 10:36:03,924 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.830 age=26s
+2026-04-11 10:36:03,925 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2811s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:03,925 INFO     [GENGAR_ELITE] SKIP precio líder 0.340 fuera de [0.55,0.92] elite_50 will fenerbahçe sk win on 2026-04-1
+2026-04-11 10:36:03,958 INFO     [GENGAR] SKIP precio líder 0.980 fuera de [0.55,0.92] swisstony spread: fc uta arad (-2.5)
+2026-04-11 10:36:03,958 INFO     [GENGAR] SKIP precio líder 0.240 fuera de [0.55,0.92] swisstony will burgos cf win on 2026-04-11?
+2026-04-11 10:36:03,958 INFO     [GENGAR] swisstony señal: Burgos CF vs. Real Sporting de Gijón: O/ @ $0.830 age=10.95799970626831s
+2026-04-11 10:36:03,958 INFO     [GENGAR] SKIP stale_cache (expira en 2815s) Burgos CF vs. Real Sporting de Gijó
+2026-04-11 10:36:03,958 INFO     [GENGAR] swisstony señal: Aberdeen FC vs. Hibernian FC: Both Teams @ $0.820 age=12.95799970626831s
+2026-04-11 10:36:04,154 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=58291231988967230340582314371585078456448640632161568836946862625267259683129 "HTTP/2 200 OK"
+2026-04-11 10:36:04,155 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony cd leganés vs. albacete balompié: o
+2026-04-11 10:36:04,155 INFO     [GENGAR] SKIP precio líder 0.130 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:36:04,155 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will us catanzaro 1929 win on 2026-
+2026-04-11 10:36:04,155 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will us catanzaro 1929 win on 2026-
+2026-04-11 10:36:04,155 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony will st mirren fc win on 2026-04-11
+2026-04-11 10:36:07,708 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:36:09,657 INFO     [ARB_SCAN] REST scan: 11 pares en 0.8s
+2026-04-11 10:36:12,990 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:36:20,964 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:36:29,507 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:36:33,745 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:36:33,745 INFO     [GENGAR_ELITE] SKIP precio líder 0.456 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:36:33,746 INFO     [GENGAR_ELITE] SKIP precio líder 0.030 fuera de [0.55,0.92] elite_70 bitcoin up or down on april 11?
+2026-04-11 10:36:33,746 INFO     [GENGAR_ELITE] SKIP precio líder 0.540 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:36:35,014 INFO     [GENGAR] SKIP precio líder 0.994 fuera de [0.55,0.92] swisstony will tromsø il win on 2026-04-11?
+2026-04-11 10:36:35,014 INFO     [GENGAR] SKIP precio líder 0.300 fuera de [0.55,0.92] swisstony will cf pachuca win on 2026-04-11?
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony fc bayern münchen leading at halfti
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:36:35,015 INFO     [GENGAR] swisstony señal: Middlesbrough FC vs. Portsmouth FC: O/U  @ $0.860 age=24.014668226242065s
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP stale_cache (expira en 2784s) Middlesbrough FC vs. Portsmouth FC:
+2026-04-11 10:36:35,015 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.820 age=24.014668226242065s
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP stale_cache (expira en 2784s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP precio líder 0.989 fuera de [0.55,0.92] swisstony spread: fc uta arad (-2.5)
+2026-04-11 10:36:35,015 INFO     [GENGAR] swisstony señal: Will Valencia CF win on 2026-04-11? @ $0.720 age=34.014668226242065s
+2026-04-11 10:36:35,015 INFO     [GENGAR] SKIP stale_cache (expira en 3061s) Will Valencia CF win on 2026-04-11?
+2026-04-11 10:36:35,016 INFO     [GENGAR] SKIP precio líder 0.150 fuera de [0.55,0.92] swisstony fc utrecht vs. telstar 1963: o/u 1.
+2026-04-11 10:36:37,305 INFO     [GENGAR_ELITE] SKIP precio líder 0.960 fuera de [0.55,0.92] elite_33 will charlton athletic fc win on 20
+2026-04-11 10:36:38,337 INFO     [GENGAR_ELITE] elite_49 señal: Will Albacete Balompié win on 2026-04-11 @ $0.830 age=13s
+2026-04-11 10:36:38,337 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2777s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:38,337 INFO     [GENGAR_ELITE] SKIP precio líder 0.300 fuera de [0.55,0.92] elite_49 will cf pachuca win on 2026-04-11?
+2026-04-11 10:36:38,586 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:36:38,736 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.830 age=14s
+2026-04-11 10:36:38,736 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2777s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:38,736 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.835 age=14s
+2026-04-11 10:36:38,736 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2777s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:38,736 INFO     [GENGAR_ELITE] elite_50 señal: Will Albacete Balompié win on 2026-04-11 @ $0.840 age=14s
+2026-04-11 10:36:38,737 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2777s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:38,737 INFO     [GENGAR_ELITE] SKIP precio líder 0.300 fuera de [0.55,0.92] elite_50 will cf pachuca win on 2026-04-11?
+2026-04-11 10:36:43,374 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:36:49,358 INFO     [GENGAR] SKIP precio líder 0.280 fuera de [0.55,0.92] swisstony will us catanzaro 1929 win on 2026-
+2026-04-11 10:36:49,358 INFO     [GENGAR] swisstony señal: Spread: Pyramids FC (-1.5) @ $0.720 age=12.358065843582153s
+2026-04-11 10:36:49,519 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:36:49,694 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,695 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:36:49,916 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=43110725286931686148047605448177056851442346526455864886826037958947117886190 "HTTP/2 200 OK"
+2026-04-11 10:36:49,917 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will vitória sc win on 2026-04-11?
+2026-04-11 10:36:49,917 INFO     [GENGAR] SKIP precio líder 0.997 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: o/u 4.5
+2026-04-11 10:36:49,917 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.820 age=30.358065843582153s
+2026-04-11 10:36:49,917 INFO     [GENGAR] SKIP stale_cache (expira en 2769s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:49,917 INFO     [GENGAR] swisstony señal: Burnley FC vs. Brighton & Hove Albion FC @ $0.860 age=30.358065843582153s
+2026-04-11 10:36:49,917 INFO     [GENGAR] SKIP stale_cache (expira en 3154s) Burnley FC vs. Brighton & Hove Albi
+2026-04-11 10:36:49,918 INFO     [GENGAR] swisstony señal: Will Albacete Balompié win on 2026-04-11 @ $0.820 age=30.358065843582153s
+2026-04-11 10:36:49,918 INFO     [GENGAR] SKIP stale_cache (expira en 2769s) Will Albacete Balompié win on 2026-
+2026-04-11 10:36:50,499 INFO     [WS] Dashboard desconectado (21 clientes)
+2026-04-11 10:36:50,500 INFO     127.0.0.1 [11/Apr/2026:10:30:59 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,500 INFO     [WS] Dashboard desconectado (20 clientes)
+2026-04-11 10:36:50,500 INFO     127.0.0.1 [11/Apr/2026:10:30:59 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,500 INFO     [WS] Dashboard desconectado (19 clientes)
+2026-04-11 10:36:50,500 INFO     127.0.0.1 [11/Apr/2026:10:31:02 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,501 INFO     [WS] Dashboard desconectado (18 clientes)
+2026-04-11 10:36:50,501 INFO     127.0.0.1 [11/Apr/2026:10:31:02 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,501 INFO     [WS] Dashboard desconectado (17 clientes)
+2026-04-11 10:36:50,501 INFO     127.0.0.1 [11/Apr/2026:10:31:00 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,501 INFO     [WS] Dashboard desconectado (16 clientes)
+2026-04-11 10:36:50,501 INFO     127.0.0.1 [11/Apr/2026:10:31:02 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,501 INFO     [WS] Dashboard desconectado (15 clientes)
+2026-04-11 10:36:50,501 INFO     127.0.0.1 [11/Apr/2026:10:31:21 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,502 INFO     [WS] Dashboard desconectado (14 clientes)
+2026-04-11 10:36:50,502 INFO     127.0.0.1 [11/Apr/2026:10:31:25 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,502 INFO     [WS] Dashboard desconectado (13 clientes)
+2026-04-11 10:36:50,502 INFO     127.0.0.1 [11/Apr/2026:10:31:42 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,502 INFO     [WS] Dashboard desconectado (12 clientes)
+2026-04-11 10:36:50,502 INFO     127.0.0.1 [11/Apr/2026:10:31:51 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:50,502 INFO     [WS] Dashboard desconectado (11 clientes)
+2026-04-11 10:36:50,502 INFO     127.0.0.1 [11/Apr/2026:10:31:48 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:51,227 INFO     [WS] Dashboard conectado (12 clientes)
+2026-04-11 10:36:51,241 INFO     [WS] Dashboard conectado (13 clientes)
+2026-04-11 10:36:51,256 INFO     [WS] Dashboard conectado (14 clientes)
+2026-04-11 10:36:51,568 INFO     [WS] Dashboard conectado (15 clientes)
+2026-04-11 10:36:51,827 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:36:54,261 INFO     [WS] Dashboard conectado (16 clientes)
+2026-04-11 10:36:54,276 INFO     [WS] Dashboard conectado (17 clientes)
+2026-04-11 10:36:54,289 INFO     [WS] Dashboard conectado (18 clientes)
+2026-04-11 10:36:55,506 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_49 will vitória sc win on 2026-04-11?
+2026-04-11 10:36:55,933 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_50 will vitória sc win on 2026-04-11?
+2026-04-11 10:36:55,933 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_50 will vitória sc win on 2026-04-11?
+2026-04-11 10:36:58,338 INFO     [WS] Dashboard desconectado (17 clientes)
+2026-04-11 10:36:58,338 INFO     127.0.0.1 [11/Apr/2026:10:36:54 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:58,339 INFO     [WS] Dashboard desconectado (16 clientes)
+2026-04-11 10:36:58,339 INFO     127.0.0.1 [11/Apr/2026:10:36:54 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:58,339 INFO     [WS] Dashboard desconectado (15 clientes)
+2026-04-11 10:36:58,339 INFO     127.0.0.1 [11/Apr/2026:10:36:54 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:59,978 INFO     [WS] Dashboard desconectado (14 clientes)
+2026-04-11 10:36:59,978 INFO     127.0.0.1 [11/Apr/2026:10:36:51 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:59,978 INFO     [WS] Dashboard desconectado (13 clientes)
+2026-04-11 10:36:59,978 INFO     127.0.0.1 [11/Apr/2026:10:36:51 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:59,979 INFO     [WS] Dashboard desconectado (12 clientes)
+2026-04-11 10:36:59,979 INFO     127.0.0.1 [11/Apr/2026:10:36:51 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:36:59,979 INFO     [WS] Dashboard desconectado (11 clientes)
+2026-04-11 10:36:59,979 INFO     127.0.0.1 [11/Apr/2026:10:36:51 -0500] "GET /ws/stream HTTP/1.1" 101 0 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 OPR/129.0.0.0"
+2026-04-11 10:37:00,656 INFO     [WS] Dashboard conectado (12 clientes)
+2026-04-11 10:37:00,671 INFO     [WS] Dashboard conectado (13 clientes)
+2026-04-11 10:37:00,688 INFO     [WS] Dashboard conectado (14 clientes)
+2026-04-11 10:37:00,874 INFO     [WS] Dashboard conectado (15 clientes)
+2026-04-11 10:37:03,677 INFO     [WS] Dashboard conectado (16 clientes)
+2026-04-11 10:37:03,693 INFO     [WS] Dashboard conectado (17 clientes)
+2026-04-11 10:37:03,708 INFO     [WS] Dashboard conectado (18 clientes)
+2026-04-11 10:37:07,013 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony spread: pyramids fc (-1.5)
+2026-04-11 10:37:07,013 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.880 age=8.013632774353027s
+2026-04-11 10:37:07,014 INFO     [GENGAR] SKIP stale_cache (expira en 2951s) Will Sheffield United FC win on 202
+2026-04-11 10:37:07,014 INFO     [GENGAR] SKIP precio líder 0.430 fuera de [0.55,0.92] swisstony como 1907 vs. fc internazionale mil
+2026-04-11 10:37:07,014 INFO     [GENGAR] swisstony señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.670 age=14.013632774353027s
+2026-04-11 10:37:07,246 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=81398187460060040603803907031574810736307457172778806922655774779419695969402 "HTTP/2 200 OK"
+2026-04-11 10:37:07,247 INFO     [GENGAR] swisstony señal: Will Motherwell FC win on 2026-04-11? @ $0.830 age=16.013632774353027s
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP stale_cache (expira en 3275s) Will Motherwell FC win on 2026-04-1
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will vitória sc win on 2026-04-11?
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP precio líder 0.460 fuera de [0.55,0.92] swisstony tromsø il vs. kristiansund bk: o/u 
+2026-04-11 10:37:07,247 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.880 age=20.013632774353027s
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP stale_cache (expira en 2950s) Will Sheffield United FC win on 202
+2026-04-11 10:37:07,247 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony burnley fc vs. brighton & hove albi
+2026-04-11 10:37:07,248 INFO     [GENGAR] SKIP swisstony — precio 0.56 fuera de rango global
+2026-04-11 10:37:07,248 INFO     [GENGAR] swisstony señal: Spread: Preston North End FC (-1.5) @ $0.830 age=22.013632774353027s
+2026-04-11 10:37:07,445 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=66684396923486257165687951817842214455694023410538527721551802741443237200656 "HTTP/2 200 OK"
+2026-04-11 10:37:07,446 INFO     [GENGAR] BOOK precio extremo ask=0.999 (resuelto?) 666843969234
+2026-04-11 10:37:07,446 INFO     [GENGAR] SKIP book=None Spread: Preston North End FC (-1.5)
+2026-04-11 10:37:07,446 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.880 age=22.013632774353027s
+2026-04-11 10:37:07,446 INFO     [GENGAR] SKIP stale_cache (expira en 2950s) Will Sheffield United FC win on 202
+2026-04-11 10:37:07,446 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will vitória sc win on 2026-04-11?
+2026-04-11 10:37:09,130 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_70 solana up or down - april 11, 11:35
+2026-04-11 10:37:09,130 INFO     [GENGAR_ELITE] SKIP precio líder 0.393 fuera de [0.55,0.92] elite_70 will the highest temperature in sin
+2026-04-11 10:37:09,445 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:37:09,551 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:37:12,589 INFO     [GENGAR_ELITE] SKIP precio líder 0.210 fuera de [0.55,0.92] elite_33 will charlton athletic fc vs. prest
+2026-04-11 10:37:12,589 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_33 will st mirren fc win on 2026-04-11
+2026-04-11 10:37:12,589 INFO     [GENGAR_ELITE] SKIP precio líder 0.988 fuera de [0.55,0.92] elite_33 will derby county fc win on 2026-04
+2026-04-11 10:37:12,589 INFO     [GENGAR_ELITE] SKIP precio líder 0.990 fuera de [0.55,0.92] elite_33 will derby county fc win on 2026-04
+2026-04-11 10:37:13,713 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_49 will vitória sc win on 2026-04-11?
+2026-04-11 10:37:13,714 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_49 will vitória sc win on 2026-04-11?
+2026-04-11 10:37:13,714 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_49 will vitória sc win on 2026-04-11?
+2026-04-11 10:37:13,810 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:37:22,682 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:37:24,642 INFO     [GENGAR_ELITE] SKIP precio líder 0.120 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
+2026-04-11 10:37:24,642 INFO     [GENGAR_ELITE] SKIP precio líder 0.450 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:37:29,374 INFO     [GENGAR_ELITE] SKIP precio líder 0.410 fuera de [0.55,0.92] elite_33 will alanyaspor vs. trabzonspor end
+2026-04-11 10:37:29,375 INFO     [GENGAR_ELITE] SKIP precio líder 0.250 fuera de [0.55,0.92] elite_33 will brentford fc win on 2026-04-11
+2026-04-11 10:37:29,539 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:37:30,848 INFO     [GENGAR_ELITE] SKIP precio líder 0.500 fuera de [0.55,0.92] elite_50 southampton fc vs. derby county fc:
+2026-04-11 10:37:30,848 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_50 will vitória sc win on 2026-04-11?
+2026-04-11 10:37:30,848 INFO     [GENGAR_ELITE] elite_50 señal: Will Motherwell FC win on 2026-04-11? @ $0.850 age=34s
+2026-04-11 10:37:30,848 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3247s) Will Motherwell FC win on 2026-04-1
+2026-04-11 10:37:30,848 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_50 will vitória sc win on 2026-04-11?
+2026-04-11 10:37:35,731 INFO     [GENGAR] swisstony señal: Charlton Athletic FC vs. Preston North E @ $0.890 age=20.731261253356934s
+2026-04-11 10:37:35,731 INFO     [GENGAR] SKIP stale_cache (expira en 3462s) Charlton Athletic FC vs. Preston No
+2026-04-11 10:37:35,731 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.880 age=22.731261253356934s
+2026-04-11 10:37:35,731 INFO     [GENGAR] SKIP stale_cache (expira en 2922s) Will Sheffield United FC win on 202
+2026-04-11 10:37:35,731 INFO     [GENGAR] swisstony señal: Will Southampton FC win on 2026-04-11? @ $0.870 age=22.731261253356934s
+2026-04-11 10:37:35,731 INFO     [GENGAR] SKIP stale_cache (expira en 3309s) Will Southampton FC win on 2026-04-
+2026-04-11 10:37:35,732 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: fc uta arad (-2.5)
+2026-04-11 10:37:35,732 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony spread: fc uta arad (-2.5)
+2026-04-11 10:37:35,732 INFO     [GENGAR] SKIP precio líder 0.990 fuera de [0.55,0.92] swisstony will tromsø il vs. kristiansund bk 
+2026-04-11 10:37:35,732 INFO     [GENGAR] SKIP precio líder 0.490 fuera de [0.55,0.92] swisstony southampton fc vs. derby county fc:
+2026-04-11 10:37:35,732 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will vitória sc win on 2026-04-11?
+2026-04-11 10:37:38,279 INFO     [GENGAR_ELITE] SKIP precio líder 0.432 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:37:40,368 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:37:44,180 INFO     [CAPITAL] Balance=$179.64 | Reserva=$17.96 (10%) | Desplegable=$161.68 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:37:48,410 INFO     [LAT_ARB] sigma_btcusdt=0.00000/tick (n=60, fallback=0.003)
+2026-04-11 10:37:49,565 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:37:50,972 INFO     [WEEKLY_CRYPTO] scan | BTC=$72,771 ETH=$2,248 | deployed=$0.00/$15.0 | pos=0/4
+2026-04-11 10:37:51,411 INFO     [WEEKLY_CRYPTO] _find_markets: 0 candidatos de 500 mercados
+2026-04-11 10:37:51,414 INFO     [WEEKLY_CRYPTO] No hay mercados candidatos
+2026-04-11 10:37:52,075 INFO     HTTP Request: POST https://clob.polymarket.com/auth/api-key "HTTP/2 400 Bad Request"
+2026-04-11 10:37:52,401 INFO     HTTP Request: GET https://clob.polymarket.com/auth/derive-api-key "HTTP/2 200 OK"
+2026-04-11 10:37:52,720 INFO     HTTP Request: GET https://clob.polymarket.com/balance-allowance?asset_type=COLLATERAL&signature_type=0 "HTTP/2 200 OK"
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP precio líder 0.930 fuera de [0.55,0.92] swisstony wigan athletic fc vs. mansfield tow
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP precio líder 0.930 fuera de [0.55,0.92] swisstony wigan athletic fc vs. mansfield tow
+2026-04-11 10:37:52,812 INFO     [GENGAR] swisstony señal: Will Trabzonspor win on 2026-04-11? @ $0.760 age=17.81205129623413s
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP stale_cache (expira en 3385s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP swisstony — draw market precio 0.85 > 0.68 (late-goal flip risk)
+2026-04-11 10:37:52,812 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony celtic fc vs. st mirren fc: o/u 3.5
+2026-04-11 10:37:52,813 INFO     [GENGAR] swisstony señal: Charlton Athletic FC vs. Preston North E @ $0.890 age=33.81205129623413s
+2026-04-11 10:37:52,813 INFO     [GENGAR] SKIP stale_cache (expira en 3445s) Charlton Athletic FC vs. Preston No
+2026-04-11 10:37:53,553 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:37:53,802 INFO     [LIVE_BANKROLL] refreshed → $179.56 (cash=78.59+0.95 pos=100.02 src=live)
+2026-04-11 10:37:53,802 INFO     [LIVE_BANKROLL] TG_STATE balance → $179.56
+2026-04-11 10:37:59,018 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:37:59,018 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality (b
+2026-04-11 10:38:03,404 INFO     [GENGAR_ELITE] elite_33 señal: Will Brighton & Hove Albion FC win on 20 @ $0.840 age=10s
+2026-04-11 10:38:03,404 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2826s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:38:04,560 INFO     [GENGAR_ELITE] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_49 will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:04,560 INFO     [GENGAR_ELITE] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_49 will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:04,560 INFO     [GENGAR_ELITE] SKIP elite_49 — draw market precio 0.86 > 0.68
+2026-04-11 10:38:04,560 INFO     [GENGAR_ELITE] elite_49 señal: Will Trabzonspor win on 2026-04-11? @ $0.770 age=22s
+2026-04-11 10:38:04,560 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3003s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:38:04,939 INFO     [GENGAR_ELITE] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_50 will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:04,939 INFO     [GENGAR_ELITE] SKIP elite_50 — draw market precio 0.86 > 0.68
+2026-04-11 10:38:04,939 INFO     [GENGAR_ELITE] elite_50 señal: Will Trabzonspor win on 2026-04-11? @ $0.770 age=22s
+2026-04-11 10:38:04,939 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3003s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:38:09,557 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:38:11,236 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:38:12,045 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [ethereum up or down - april 11, 11:35am-]
+2026-04-11 10:38:12,045 INFO     [GENGAR_ELITE] SKIP elite_70 — precio 0.56 fuera de rango
+2026-04-11 10:38:14,560 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:38:21,269 INFO     [GENGAR_ELITE] elite_50 señal: Will Brighton & Hove Albion FC win on 20 @ $0.866 age=8s
+2026-04-11 10:38:21,269 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2808s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:38:21,269 INFO     [GENGAR_ELITE] elite_50 señal: Will Brighton & Hove Albion FC win on 20 @ $0.860 age=12s
+2026-04-11 10:38:21,269 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2808s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:38:21,269 INFO     [GENGAR_ELITE] SKIP precio líder 0.260 fuera de [0.55,0.92] elite_50 will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:21,555 INFO     [GENGAR] swisstony señal: Will Brighton & Hove Albion FC win on 20 @ $0.850 age=16.555257081985474s
+2026-04-11 10:38:21,555 INFO     [GENGAR] SKIP stale_cache (expira en 3355s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:38:21,555 INFO     [GENGAR] swisstony señal: Spread: Liverpool FC (-1.5) @ $0.660 age=16.555257081985474s
+2026-04-11 10:38:22,119 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=59022324829295368803648754201254012986791741157528297310941532570549470930847 "HTTP/2 200 OK"
+2026-04-11 10:38:22,120 INFO     [GENGAR] swisstony señal: Will Brighton & Hove Albion FC win on 20 @ $0.850 age=18.555257081985474s
+2026-04-11 10:38:22,120 INFO     [GENGAR] SKIP stale_cache (expira en 3355s) Will Brighton & Hove Albion FC win 
+2026-04-11 10:38:22,120 INFO     [GENGAR] swisstony señal: Will Heart of Midlothian FC win on 2026- @ $0.750 age=22.555257081985474s
+2026-04-11 10:38:22,120 INFO     [GENGAR] SKIP stale_cache (expira en 2938s) Will Heart of Midlothian FC win on 
+2026-04-11 10:38:22,120 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony will burgos cf vs. real sporting de
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony will charlton athletic fc win on 20
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony will burgos cf win on 2026-04-11?
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:38:22,121 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.890 age=32.555257081985474s
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP stale_cache (expira en 2876s) Will Sheffield United FC win on 202
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony will charlton athletic fc win on 20
+2026-04-11 10:38:22,121 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.890 age=34.555257081985474s
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP stale_cache (expira en 2876s) Will Sheffield United FC win on 202
+2026-04-11 10:38:22,121 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:24,415 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:38:29,581 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:38:37,856 INFO     [GENGAR] swisstony señal: Will Hull City AFC win on 2026-04-11? @ $0.600 age=8.856797695159912s
+2026-04-11 10:38:38,093 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=55060990652172847782485237310040913379432667082398966946199712513048178322579 "HTTP/2 200 OK"
+2026-04-11 10:38:38,094 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.900 age=10.856797695159912s
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP stale_cache (expira en 2860s) Will Sheffield United FC win on 202
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP precio líder 0.180 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:38,094 INFO     [GENGAR] swisstony señal: Will Sheffield United FC win on 2026-04- @ $0.900 age=12.856797695159912s
+2026-04-11 10:38:38,094 INFO     [GENGAR] SKIP stale_cache (expira en 2860s) Will Sheffield United FC win on 202
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.540 fuera de [0.55,0.92] swisstony spread: fc bayern münchen (-1.5)
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will cd leganés vs. albacete balomp
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony will wycombe wanderers fc win on 20
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.995 fuera de [0.55,0.92] swisstony will tromsø il win on 2026-04-11?
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.220 fuera de [0.55,0.92] swisstony spread: pyramids fc (-1.5)
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will cd leganés vs. albacete balomp
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will cd leganés vs. albacete balomp
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony will charlton athletic fc win on 20
+2026-04-11 10:38:38,095 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony will albacete balompié win on 2026-
+2026-04-11 10:38:38,095 INFO     [GENGAR] swisstony señal: Will Celtic FC win on 2026-04-11? @ $0.890 age=24.856797695159912s
+2026-04-11 10:38:38,294 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=78183391806234686609795135549249746447264219743985144469919788022692114884069 "HTTP/2 200 OK"
+2026-04-11 10:38:38,295 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony tromsø il vs. kristiansund bk: o/u 
+2026-04-11 10:38:38,296 INFO     [GENGAR] SKIP precio líder 0.405 fuera de [0.55,0.92] swisstony tromsø il vs. kristiansund bk: o/u 
+2026-04-11 10:38:38,708 INFO     [GENGAR_ELITE] SKIP precio líder 0.150 fuera de [0.55,0.92] elite_33 will oxford united fc win on 2026-0
+2026-04-11 10:38:38,708 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_33 will everton fc win on 2026-04-11?
+2026-04-11 10:38:38,708 INFO     [GENGAR_ELITE] SKIP precio líder 0.930 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
+2026-04-11 10:38:38,708 INFO     [GENGAR_ELITE] SKIP precio líder 0.930 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
+2026-04-11 10:38:39,717 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_49 will cd leganés vs. albacete balomp
+2026-04-11 10:38:39,717 INFO     [GENGAR_ELITE] SKIP precio líder 0.400 fuera de [0.55,0.92] elite_49 tromsø il vs. kristiansund bk: o/u 
+2026-04-11 10:38:39,718 INFO     [GENGAR_ELITE] elite_49 señal: Spread: Liverpool FC (-1.5) @ $0.670 age=29s
+2026-04-11 10:38:39,921 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=59022324829295368803648754201254012986791741157528297310941532570549470930847 "HTTP/2 200 OK"
+2026-04-11 10:38:42,439 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:38:45,275 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:38:47,820 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 11:35am-1]
+2026-04-11 10:38:47,820 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [bitcoin up or down - april 11, 11:35am-1]
+2026-04-11 10:38:49,566 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:38:55,256 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:38:56,950 INFO     [GENGAR_ELITE] elite_49 señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.810 age=10s
+2026-04-11 10:38:56,950 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3211s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:38:57,321 INFO     [GENGAR_ELITE] elite_50 señal: Will Kilmarnock FC win on 2026-04-11? @ $0.850 age=18s
+2026-04-11 10:38:57,559 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=76189065678118910152775316380532552618936626394252917663640899768032364859575 "HTTP/2 200 OK"
+2026-04-11 10:38:57,560 INFO     [GENGAR_ELITE] SKIP precio líder 0.270 fuera de [0.55,0.92] elite_50 will fc utrecht win on 2026-04-11?
+2026-04-11 10:38:57,560 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_50 will cd leganés vs. albacete balomp
+2026-04-11 10:38:57,560 INFO     [GENGAR_ELITE] SKIP precio líder 0.400 fuera de [0.55,0.92] elite_50 tromsø il vs. kristiansund bk: o/u 
+2026-04-11 10:39:00,215 INFO     [GENGAR_ELITE] SKIP elite_77 — precio 0.60 fuera de rango
+2026-04-11 10:39:06,703 INFO     [ANALYZER] Resultado: 548 elite de 1734 escaneados
+2026-04-11 10:39:09,555 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will cd leganés vs. albacete balomp
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.930 fuera de [0.55,0.92] swisstony will portsmouth fc win on 2026-04-1
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will fc utrecht vs. telstar 1963 en
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.140 fuera de [0.55,0.92] swisstony ac milan vs. udinese calcio: o/u 4.
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: o/u 1.5
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP precio líder 0.970 fuera de [0.55,0.92] swisstony sheffield united fc vs. hull city a
+2026-04-11 10:39:09,556 INFO     [GENGAR] swisstony señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.740 age=28.55593252182007s
+2026-04-11 10:39:09,556 INFO     [GENGAR] SKIP stale_cache (expira en 3477s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:39:09,557 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.800 age=30.55593252182007s
+2026-04-11 10:39:09,557 INFO     [GENGAR] SKIP stale_cache (expira en 3200s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:39:09,557 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony will fc utrecht win on 2026-04-11?
+2026-04-11 10:39:09,557 INFO     [GENGAR] swisstony señal: Will Kilmarnock FC win on 2026-04-11? @ $0.830 age=36.55593252182007s
+2026-04-11 10:39:09,602 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:39:10,123 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=76189065678118910152775316380532552618936626394252917663640899768032364859575 "HTTP/2 200 OK"
+2026-04-11 10:39:13,287 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:39:15,752 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:39:16,392 INFO     [GENGAR_ELITE] SKIP precio líder 0.180 fuera de [0.55,0.92] elite_33 will charlton athletic fc vs. prest
+2026-04-11 10:39:16,392 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_33 will brentford fc vs. everton fc en
+2026-04-11 10:39:16,392 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_33 will everton fc win on 2026-04-11?
+2026-04-11 10:39:16,392 INFO     [GENGAR_ELITE] elite_33 señal: Will CF América win on 2026-04-11? @ $0.630 age=13s
+2026-04-11 10:39:16,955 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=27948612503295899478399501214999683197413685496578120884342535433241575896829 "HTTP/2 200 OK"
+2026-04-11 10:39:16,955 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_33 will brentford fc vs. everton fc en
+2026-04-11 10:39:16,956 INFO     [GENGAR_ELITE] SKIP precio líder 0.150 fuera de [0.55,0.92] elite_33 will kilmarnock fc win on 2026-04-1
+2026-04-11 10:39:16,956 INFO     [GENGAR_ELITE] SKIP precio líder 0.930 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
+2026-04-11 10:39:16,956 INFO     [GENGAR_ELITE] SKIP precio líder 0.930 fuera de [0.55,0.92] elite_33 barcelona open, qualification: arth
+2026-04-11 10:39:16,956 INFO     [GENGAR_ELITE] SKIP precio líder 0.205 fuera de [0.55,0.92] elite_33 barcelona open, qualification: hama
+2026-04-11 10:39:16,956 INFO     [GENGAR_ELITE] SKIP precio líder 0.150 fuera de [0.55,0.92] elite_33 will kilmarnock fc win on 2026-04-1
+2026-04-11 10:39:19,657 INFO     [GENGAR_ELITE] SKIP elite_70 — precio 0.56 fuera de rango
+2026-04-11 10:39:19,658 INFO     [GENGAR_ELITE] SKIP elite_70 — precio 0.58 fuera de rango
+2026-04-11 10:39:19,658 INFO     [GENGAR_ELITE] SKIP elite_70 — precio 0.59 fuera de rango
+2026-04-11 10:39:22,871 INFO     [GENGAR] SKIP precio líder 0.210 fuera de [0.55,0.92] swisstony spread: pyramids fc (-1.5)
+2026-04-11 10:39:22,871 INFO     [GENGAR] SKIP precio líder 0.180 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:39:22,871 INFO     [GENGAR] SKIP precio líder 0.180 fuera de [0.55,0.92] swisstony will real sporting de gijón win on 
+2026-04-11 10:39:22,871 INFO     [GENGAR] SKIP precio líder 0.400 fuera de [0.55,0.92] swisstony will burgos cf vs. real sporting de
+2026-04-11 10:39:22,872 INFO     [GENGAR] SKIP precio líder 0.420 fuera de [0.55,0.92] swisstony brentford fc vs. everton fc: o/u 3.
+2026-04-11 10:39:22,872 INFO     [GENGAR] swisstony señal: Will Brentford FC win on 2026-04-11? @ $0.820 age=15.87150263786316s
+2026-04-11 10:39:23,102 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=108506308344668460048051852564276611339891822979009130757700183454335086767191 "HTTP/2 200 OK"
+2026-04-11 10:39:23,103 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
+2026-04-11 10:39:23,103 INFO     [GENGAR] swisstony señal: Will FC Utrecht win on 2026-04-11? @ $0.710 age=21.87150263786316s
+2026-04-11 10:39:23,295 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=35080835411406760887955601091901627688024660304720260770779330086192313929297 "HTTP/2 200 OK"
+2026-04-11 10:39:23,296 INFO     [GENGAR] swisstony señal: Will FC Utrecht win on 2026-04-11? @ $0.710 age=21.87150263786316s
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will FC Utrecht win on 2026-04-11?
+2026-04-11 10:39:23,296 INFO     [GENGAR] swisstony señal: Will FC Utrecht win on 2026-04-11? @ $0.710 age=21.87150263786316s
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will FC Utrecht win on 2026-04-11?
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: o/u 1.5
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony doncaster rovers fc vs. reading fc:
+2026-04-11 10:39:23,296 INFO     [GENGAR] swisstony señal: Will FC Utrecht win on 2026-04-11? @ $0.710 age=27.87150263786316s
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP stale_cache (expira en 3599s) Will FC Utrecht win on 2026-04-11?
+2026-04-11 10:39:23,296 INFO     [GENGAR] swisstony señal: Will US Avellino 1912 vs. US Catanzaro 1 @ $0.650 age=29.87150263786316s
+2026-04-11 10:39:23,296 INFO     [GENGAR] SKIP stale_cache (expira en 2968s) Will US Avellino 1912 vs. US Catanz
+2026-04-11 10:39:23,297 INFO     [GENGAR] SKIP precio líder 0.940 fuera de [0.55,0.92] swisstony doncaster rovers fc vs. reading fc:
+2026-04-11 10:39:26,121 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:39:29,334 INFO     [GENGAR_ELITE] elite_49 señal: Will Hull City AFC win on 2026-04-11? @ $0.620 age=6s
+2026-04-11 10:39:29,334 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2952s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:39:29,334 INFO     [GENGAR_ELITE] SKIP precio líder 0.230 fuera de [0.55,0.92] elite_49 will elche cf win on 2026-04-11?
+2026-04-11 10:39:29,334 INFO     [GENGAR_ELITE] elite_49 señal: Will Valencia CF win on 2026-04-11? @ $0.760 age=6s
+2026-04-11 10:39:29,334 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2880s) Will Valencia CF win on 2026-04-11?
+2026-04-11 10:39:29,611 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:39:38,914 INFO     [GENGAR] swisstony señal: AC Milan vs. Udinese Calcio: Draw at hal @ $0.600 age=5.914617538452148s
+2026-04-11 10:39:39,156 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=66827962644720521905227495668745639705218494917261814434229661587848981233700 "HTTP/2 200 OK"
+2026-04-11 10:39:39,156 INFO     [GENGAR] SKIP precio líder 0.410 fuera de [0.55,0.92] swisstony brentford fc vs. everton fc: o/u 3.
+2026-04-11 10:39:39,156 INFO     [GENGAR] swisstony señal: Will Elche CF win on 2026-04-11? @ $0.770 age=7.914617538452148s
+2026-04-11 10:39:39,156 INFO     [GENGAR] SKIP stale_cache (expira en 3122s) Will Elche CF win on 2026-04-11?
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will cd leganés vs. albacete balomp
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP precio líder 0.350 fuera de [0.55,0.92] swisstony will cf cruz azul win on 2026-04-11
+2026-04-11 10:39:39,157 INFO     [GENGAR] swisstony señal: Will Elche CF win on 2026-04-11? @ $0.770 age=15.914617538452148s
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP stale_cache (expira en 3122s) Will Elche CF win on 2026-04-11?
+2026-04-11 10:39:39,157 INFO     [GENGAR] swisstony señal: Will Elche CF win on 2026-04-11? @ $0.770 age=15.914617538452148s
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP stale_cache (expira en 3122s) Will Elche CF win on 2026-04-11?
+2026-04-11 10:39:39,157 INFO     [GENGAR] swisstony señal: Will Elche CF win on 2026-04-11? @ $0.770 age=15.914617538452148s
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP stale_cache (expira en 3122s) Will Elche CF win on 2026-04-11?
+2026-04-11 10:39:39,157 INFO     [GENGAR] swisstony señal: Will Brentford FC win on 2026-04-11? @ $0.820 age=21.91461753845215s
+2026-04-11 10:39:39,157 INFO     [GENGAR] SKIP stale_cache (expira en 3583s) Will Brentford FC win on 2026-04-11
+2026-04-11 10:39:39,158 INFO     [GENGAR] swisstony señal: Will Hull City AFC win on 2026-04-11? @ $0.610 age=21.91461753845215s
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP stale_cache (expira en 3538s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:39:39,158 INFO     [GENGAR] swisstony señal: Will Valencia CF win on 2026-04-11? @ $0.750 age=23.91461753845215s
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP stale_cache (expira en 2877s) Will Valencia CF win on 2026-04-11?
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP precio líder 0.230 fuera de [0.55,0.92] swisstony will elche cf win on 2026-04-11?
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP precio líder 0.480 fuera de [0.55,0.92] swisstony spread: fc barcelona (-1.5)
+2026-04-11 10:39:39,158 INFO     [GENGAR] swisstony señal: Will Brentford FC win on 2026-04-11? @ $0.820 age=25.91461753845215s
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP stale_cache (expira en 3583s) Will Brentford FC win on 2026-04-11
+2026-04-11 10:39:39,158 INFO     [GENGAR] SKIP precio líder 0.420 fuera de [0.55,0.92] swisstony brentford fc vs. everton fc: o/u 3.
+2026-04-11 10:39:44,332 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:39:46,202 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:39:46,432 INFO     [GENGAR_ELITE] SKIP elite_44 — precio 0.58 fuera de rango
+2026-04-11 10:39:46,432 INFO     [GENGAR_ELITE] SKIP elite_44 — precio 0.58 fuera de rango
+2026-04-11 10:39:47,414 INFO     [GENGAR_ELITE] elite_50 señal: Will Hull City AFC win on 2026-04-11? @ $0.620 age=24s
+2026-04-11 10:39:47,414 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2934s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:39:47,414 INFO     [GENGAR_ELITE] elite_50 señal: Will Valencia CF win on 2026-04-11? @ $0.760 age=24s
+2026-04-11 10:39:47,414 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2862s) Will Valencia CF win on 2026-04-11?
+2026-04-11 10:39:49,648 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:39:52,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.160 fuera de [0.55,0.92] elite_33 will oxford united fc win on 2026-0
+2026-04-11 10:39:52,004 INFO     [GENGAR_ELITE] SKIP precio líder 0.470 fuera de [0.55,0.92] elite_33 will vitória sc win on 2026-04-11?
+2026-04-11 10:39:52,005 INFO     [GENGAR_ELITE] SKIP precio líder 0.380 fuera de [0.55,0.92] elite_33 will alanyaspor vs. trabzonspor end
+2026-04-11 10:39:55,349 INFO     [GENGAR_ELITE] SKIP precio líder 0.520 fuera de [0.55,0.92] elite_70 bitcoin up or down - april 11, 11:3
+2026-04-11 10:39:55,349 INFO     [GENGAR_ELITE] SKIP precio líder 0.980 fuera de [0.55,0.92] elite_70 will the price of bitcoin be above 
+2026-04-11 10:39:55,349 INFO     [GENGAR_ELITE] SKIP elite_70 — tipo 'crypto_5m' excluido [ethereum up or down - april 11, 11:35am-]
+2026-04-11 10:39:56,982 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:40:00,043 INFO     [GENGAR] Nuevo periodo 1775922000
+2026-04-11 10:40:04,947 INFO     [GENGAR_ELITE] Nuevo periodo 1775922000
+2026-04-11 10:40:06,462 INFO     [GENGAR_ELITE] elite_49 señal: US Avellino 1912 vs. US Catanzaro 1929:  @ $0.700 age=17s
+2026-04-11 10:40:06,716 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=88922090665450327628179561708739054454309340511203270756754954923648744223644 "HTTP/2 200 OK"
+2026-04-11 10:40:06,717 INFO     [GENGAR_ELITE] elite_49 señal: Will Oxford United FC win on 2026-04-11? @ $0.850 age=17s
+2026-04-11 10:40:06,717 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3249s) Will Oxford United FC win on 2026-0
+2026-04-11 10:40:06,717 INFO     [GENGAR_ELITE] elite_49 señal: Will Hull City AFC win on 2026-04-11? @ $0.630 age=21s
+2026-04-11 10:40:06,717 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2915s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:40:08,977 INFO     [GENGAR] SKIP precio líder 0.220 fuera de [0.55,0.92] swisstony will burgos cf win on 2026-04-11?
+2026-04-11 10:40:08,977 INFO     [GENGAR] swisstony señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.710 age=13.977677345275879s
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP stale_cache (expira en 3418s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP precio líder 0.999 fuera de [0.55,0.92] swisstony will kristiansund bk win on 2026-04
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
+2026-04-11 10:40:08,978 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: Both Teams to  @ $0.880 age=21.97767734527588s
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP stale_cache (expira en 2785s) Elche CF vs. Valencia CF: Both Team
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP precio líder 0.190 fuera de [0.55,0.92] swisstony will cd leganés win on 2026-04-11?
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP precio líder 0.999 fuera de [0.55,0.92] swisstony will kristiansund bk win on 2026-04
+2026-04-11 10:40:08,978 INFO     [GENGAR] swisstony señal: Will Oxford United FC win on 2026-04-11? @ $0.837 age=25.97767734527588s
+2026-04-11 10:40:08,978 INFO     [GENGAR] SKIP stale_cache (expira en 2677s) Will Oxford United FC win on 2026-0
+2026-04-11 10:40:08,978 INFO     [GENGAR] swisstony señal: US Avellino 1912 vs. US Catanzaro 1929:  @ $0.690 age=25.97767734527588s
+2026-04-11 10:40:09,177 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=88922090665450327628179561708739054454309340511203270756754954923648744223644 "HTTP/2 200 OK"
+2026-04-11 10:40:09,178 INFO     [GENGAR] swisstony señal: Will Hull City AFC win on 2026-04-11? @ $0.620 age=29.97767734527588s
+2026-04-11 10:40:09,178 INFO     [GENGAR] SKIP stale_cache (expira en 3508s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:40:09,178 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony rnk veres rivne vs. fk obolon kyiv:
+2026-04-11 10:40:09,178 INFO     [GENGAR] SKIP precio líder 0.985 fuera de [0.55,0.92] swisstony will aberdeen fc vs. hibernian fc e
+2026-04-11 10:40:09,178 INFO     [GENGAR] SKIP precio líder 0.520 fuera de [0.55,0.92] swisstony will elche cf vs. valencia cf end i
+2026-04-11 10:40:09,178 INFO     [GENGAR] swisstony señal: Spread: Brighton & Hove Albion FC (-1.5) @ $0.740 age=31.97767734527588s
+2026-04-11 10:40:09,179 INFO     [GENGAR] SKIP stale_cache (expira en 2938s) Spread: Brighton & Hove Albion FC (
+2026-04-11 10:40:09,179 INFO     [GENGAR] swisstony señal: Middlesbrough FC vs. Portsmouth FC: O/U  @ $0.910 age=33.97767734527588s
+2026-04-11 10:40:09,179 INFO     [GENGAR] SKIP stale_cache (expira en 2570s) Middlesbrough FC vs. Portsmouth FC:
+2026-04-11 10:40:09,616 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:40:15,203 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:40:15,841 INFO     [GENGAR] rank435 señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.680 age=14.841755390167236s
+2026-04-11 10:40:15,842 INFO     [GENGAR] SKIP stale_cache (expira en 3411s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:40:16,698 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:40:23,957 INFO     [GENGAR_ELITE] SKIP precio líder 0.040 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
+2026-04-11 10:40:23,957 INFO     [GENGAR_ELITE] SKIP precio líder 0.070 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
+2026-04-11 10:40:23,957 INFO     [GENGAR_ELITE] SKIP precio líder 0.070 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
+2026-04-11 10:40:23,957 INFO     [GENGAR_ELITE] SKIP precio líder 0.070 fuera de [0.55,0.92] elite_44 lol: g2 esports vs team vitality - 
+2026-04-11 10:40:24,443 INFO     [GENGAR_ELITE] elite_49 señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.820 age=15s
+2026-04-11 10:40:24,443 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3124s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:40:24,443 INFO     [GENGAR_ELITE] elite_49 señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.680 age=23s
+2026-04-11 10:40:24,444 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2632s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:40:24,763 INFO     [GENGAR_ELITE] elite_50 señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.690 age=24s
+2026-04-11 10:40:24,763 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2632s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:40:24,763 INFO     [GENGAR_ELITE] elite_50 señal: US Avellino 1912 vs. US Catanzaro 1929:  @ $0.700 age=36s
+2026-04-11 10:40:24,763 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3581s) US Avellino 1912 vs. US Catanzaro 1
+2026-04-11 10:40:24,764 INFO     [GENGAR_ELITE] elite_50 señal: Will Hull City AFC win on 2026-04-11? @ $0.630 age=40s
+2026-04-11 10:40:24,764 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2897s) Will Hull City AFC win on 2026-04-1
+2026-04-11 10:40:25,251 INFO     [GENGAR] SKIP precio líder 0.260 fuera de [0.55,0.92] swisstony rnk veres rivne vs. fk obolon kyiv:
+2026-04-11 10:40:25,251 INFO     [GENGAR] SKIP precio líder 0.500 fuera de [0.55,0.92] swisstony sheffield united fc vs. hull city a
+2026-04-11 10:40:25,252 INFO     [GENGAR] swisstony señal: Tromsø IL vs. Kristiansund BK: O/U 2.5 @ $0.610 age=12.251601934432983s
+2026-04-11 10:40:25,252 INFO     [GENGAR] SKIP stale_cache (expira en 2630s) Tromsø IL vs. Kristiansund BK: O/U 
+2026-04-11 10:40:25,252 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will brentford fc vs. everton fc en
+2026-04-11 10:40:25,252 INFO     [GENGAR] SKIP precio líder 0.160 fuera de [0.55,0.92] swisstony will brentford fc vs. everton fc en
+2026-04-11 10:40:25,252 INFO     [GENGAR] SKIP precio líder 0.380 fuera de [0.55,0.92] swisstony will hull city afc win on 2026-04-1
+2026-04-11 10:40:25,252 INFO     [GENGAR] swisstony señal: Oxford United FC vs. Watford FC: O/U 1.5 @ $0.640 age=18.251601934432983s
+2026-04-11 10:40:25,827 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=78942329396160266463167221487385088290491705207265864687859320497092534762981 "HTTP/2 200 OK"
+2026-04-11 10:40:25,828 INFO     [GENGAR] SKIP precio líder 0.380 fuera de [0.55,0.92] swisstony will hull city afc win on 2026-04-1
+2026-04-11 10:40:25,828 INFO     [GENGAR] SKIP precio líder 0.100 fuera de [0.55,0.92] swisstony elche cf vs. valencia cf: both team
+2026-04-11 10:40:25,828 INFO     [GENGAR] SKIP precio líder 0.992 fuera de [0.55,0.92] swisstony will st mirren fc win on 2026-04-11
+2026-04-11 10:40:25,828 INFO     [GENGAR] swisstony señal: RNK Veres Rivne vs. FK Obolon Kyiv: Both @ $0.690 age=22.251601934432983s
+2026-04-11 10:40:26,154 INFO     HTTP Request: GET https://clob.polymarket.com/book?token_id=23374836713816674253039008994370786438745622394221629891857511154191265077219 "HTTP/2 200 OK"
+2026-04-11 10:40:26,154 INFO     [GENGAR] swisstony señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.810 age=24.251601934432983s
+2026-04-11 10:40:26,154 INFO     [GENGAR] SKIP stale_cache (expira en 3123s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:40:27,843 WARNING  [CHAIN] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:40:28,160 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
+2026-04-11 10:40:28,160 INFO     [GENGAR_ELITE] SKIP precio líder 0.440 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.310 fuera de [0.55,0.92] elite_33 madrid: nicolas jarry vs jurij rodi
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_33 bmw open, qualification: roberto ca
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.020 fuera de [0.55,0.92] elite_33 will albacete balompié win on 2026-
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.310 fuera de [0.55,0.92] elite_33 madrid: nicolas jarry vs jurij rodi
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.310 fuera de [0.55,0.92] elite_33 madrid: nicolas jarry vs jurij rodi
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.310 fuera de [0.55,0.92] elite_33 madrid: nicolas jarry vs jurij rodi
+2026-04-11 10:40:28,161 INFO     [GENGAR_ELITE] SKIP precio líder 0.310 fuera de [0.55,0.92] elite_33 madrid: nicolas jarry vs jurij rodi
+2026-04-11 10:40:29,625 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:40:41,770 INFO     [GENGAR_ELITE] elite_50 señal: Will Trabzonspor win on 2026-04-11? @ $0.780 age=9s
+2026-04-11 10:40:41,770 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2846s) Will Trabzonspor win on 2026-04-11?
+2026-04-11 10:40:41,770 INFO     [GENGAR_ELITE] elite_50 señal: Madrid: Nicolas Jarry vs Jurij Rodionov @ $0.710 age=11s
+2026-04-11 10:40:41,770 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 2615s) Madrid: Nicolas Jarry vs Jurij Rodi
+2026-04-11 10:40:41,770 INFO     [GENGAR_ELITE] SKIP precio líder 0.510 fuera de [0.55,0.92] elite_50 sheffield united fc vs. hull city a
+2026-04-11 10:40:41,771 INFO     [GENGAR_ELITE] SKIP precio líder 0.390 fuera de [0.55,0.92] elite_50 will hull city afc win on 2026-04-1
+2026-04-11 10:40:41,771 INFO     [GENGAR_ELITE] elite_50 señal: Elche CF vs. Valencia CF: O/U 1.5 @ $0.820 age=33s
+2026-04-11 10:40:41,771 INFO     [GENGAR_ELITE] SKIP stale_cache (expira en 3107s) Elche CF vs. Valencia CF: O/U 1.5
+2026-04-11 10:40:42,315 INFO     [GENGAR_ELITE] SKIP precio líder 0.430 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:40:42,316 INFO     [GENGAR_ELITE] SKIP precio líder 0.433 fuera de [0.55,0.92] elite_70 ethereum up or down - april 11, 11:
+2026-04-11 10:40:46,007 INFO     [GENGAR_ELITE] SKIP precio líder 0.320 fuera de [0.55,0.92] elite_51 bmw open, qualification: roberto ca
+2026-04-11 10:40:46,007 INFO     [GENGAR_ELITE] SKIP precio líder 0.540 fuera de [0.55,0.92] elite_51 arizona diamondbacks vs. philadelph
+2026-04-11 10:40:46,088 WARNING  [BLOCK MONITOR] Reconectando en 30s [Premium] — server rejected WebSocket connection: HTTP 401
+2026-04-11 10:40:47,167 INFO     [CAPITAL] Balance=$179.56 | Reserva=$17.96 (10%) | Desplegable=$161.60 | P&L +$0.00 | Hitos=0 | Siguiente=$200 | rank146=$3.50 | rank89=$3.50 | rank97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:40:49,661 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:40:51,967 INFO     [GENGAR_ELITE] SKIP precio líder 0.320 fuera de [0.55,0.92] elite_47 bmw open, qualification: roberto ca
+nk97=$3.50 | swisstony=$3.50 | rank450=$3.50 | rank435=$3.50
+2026-04-11 10:40:49,661 INFO     [ARB_SCAN] REST scan: 11 pares en 0.7s
+2026-04-11 10:40:51,967 INFO     [GENGAR_ELITE] SKIP precio líder 0.320 fuera de [0.55,0.92] elite_47 bmw open, qualification: roberto ca

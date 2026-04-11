@@ -116,7 +116,8 @@ FEE_RATE        = 0.020
 MIN_EV_USDC     = 0.03
 
 # ── Journal ───────────────────────────────────────────────────────────────────
-JOURNAL_FILE = "logs/auto_btc_journal.jsonl"
+JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
+POSITIONS_FILE   = "logs/auto_btc_positions.json"  # persisted open positions
 
 
 class AutoBTC:
@@ -140,6 +141,10 @@ class AutoBTC:
         self._deployed_usdc:  float = 0.0
         self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
         self._recent_signals: set[str] = set()      # token_ids operados recientemente
+
+        # Restore persisted open positions from disk (survive restarts)
+        self._open_positions = self._load_positions()
+        self._deployed_usdc  = sum(p.get("stake", 0) for p in self._open_positions.values())
 
         self._total_trades: int   = 0
         self._wins:         int   = 0
@@ -757,6 +762,7 @@ class AutoBTC:
             "dual_tf":      dual_tf,
         }
         self._open_positions[token_id] = pos_dict
+        self._save_positions()  # persist after opening
         # v9: sync to TG_STATE so dashboard sees auto positions + capital util
         try:
             from engine.modules.tg_commands import TG_STATE
@@ -1049,12 +1055,37 @@ class AutoBTC:
 
         for token_id in closed_tokens:
             pos = self._open_positions.pop(token_id, None)
+            self._save_positions()  # persist after closing
             # v9: sync close to TG_STATE (match auto_sol/auto_xrp pattern)
             try:
                 from engine.modules.tg_commands import TG_STATE
                 TG_STATE["open_positions"].pop(token_id, None)
             except Exception:
                 pass
+
+    # ── Posición persistence (survive restarts) ───────────────────────────────
+
+    def _load_positions(self) -> dict:
+        """Load open positions from disk on startup."""
+        try:
+            path = Path(POSITIONS_FILE)
+            if path.exists():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and data:
+                    logging.info(f"[AUTO_BTC] Restauradas {len(data)} posiciones abiertas desde disco")
+                return data
+        except Exception as e:
+            logging.warning(f"[AUTO_BTC] _load_positions error: {e}")
+        return {}
+
+    def _save_positions(self) -> None:
+        """Persist open positions to disk after every change."""
+        try:
+            path = Path(POSITIONS_FILE)
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(self._open_positions, default=str), encoding="utf-8")
+        except Exception as e:
+            logging.warning(f"[AUTO_BTC] _save_positions error: {e}")
 
     # ── Journal ───────────────────────────────────────────────────────────────
 
