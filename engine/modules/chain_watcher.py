@@ -31,8 +31,8 @@ _ORDER_FILLED  = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfe
 _USDC_ASSET_ID = 0
 
 
-# Jerarquía WSS: Alchemy (si key) > dRPC (gratis, 65ms) > PublicNode (fallback)
-_PREMIUM_WSS    = ""          # se rellena en tiempo de ejecución desde .env
+# Jerarquía WSS: Alchemy (~50ms) > dRPC (~65ms, gratis) > PublicNode (~870ms, gratis)
+_PREMIUM_WSS    = ""          # se rellena desde .env via _derive_wss()
 _DRPC_WSS       = "wss://polygon.drpc.org"
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 

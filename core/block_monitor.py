@@ -26,11 +26,11 @@ load_dotenv()
 
 from core.config import CONFIG, derive_polygon_wss
 
-# HTTP RPC: usa Ankr si disponible (funciona bien para REST)
-# WSS primary:  dRPC — gratis, sin cuenta, ~65ms por bloque
-# WSS fallback: PublicNode — gratis, sin cuenta, ~870ms por bloque
-_PREMIUM_WSS  = derive_polygon_wss()   # vacío para Ankr, válido para Alchemy
-_PREMIUM_REST = CONFIG.polygon_rpc_url  # Ankr HTTP funciona perfectamente
+# Jerarquía WSS: Alchemy (~50ms) > dRPC (~65ms, gratis) > PublicNode (~870ms, gratis)
+# HTTP checkpoint: Alchemy > Ankr fallback > PublicNode
+_PREMIUM_WSS  = derive_polygon_wss()   # Alchemy WSS si URL es alchemy.com, vacío si no
+_PREMIUM_REST = CONFIG.polygon_rpc_url  # Alchemy HTTP o Ankr según .env
+_ANKR_REST    = os.environ.get("POLYGON_RPC_FALLBACK", "")  # Ankr como backup HTTP
 
 DRPC_WSS        = "wss://polygon.drpc.org"
 PUBLICNODE_WSS  = "wss://polygon-bor-rpc.publicnode.com"
@@ -60,39 +60,27 @@ class PolygonBlockMonitor:
 
     # ── Bloque de inicio (checkpoint) ─────────────────────────
     async def _fetch_start_block(self) -> int:
-        """REST: intenta premium (Ankr/Alchemy) primero, fallback PublicNode."""
-        rest_url = _PREMIUM_REST if _PREMIUM_REST else PUBLICNODE_REST
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    rest_url,
-                    json={"jsonrpc": "2.0", "method": "eth_blockNumber",
-                          "params": [], "id": 1},
-                    timeout=aiohttp.ClientTimeout(total=5)
-                ) as r:
-                    if r.status == 429:
-                        raise Exception("429")
-                    data = await r.json()
-                    block = int(data["result"], 16)
-            logging.info(
-                f"[BLOCK MONITOR] Checkpoint via premium RPC: bloque #{block:,}"
-            )
-            return block   # ← fix: Alchemy success path must return
-        except Exception:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    PUBLICNODE_REST,
-                    json={"jsonrpc": "2.0", "method": "eth_blockNumber",
-                          "params": [], "id": 1},
-                    timeout=aiohttp.ClientTimeout(total=5)
-                ) as r:
-                    data = await r.json()
-                    block = int(data["result"], 16)
-                logging.info(
-                    f"[BLOCK MONITOR] Checkpoint: bloque #{block:,} "
-                    f"(solo procesaremos bloques >= #{block:,})"
-                )
+        """REST checkpoint: Alchemy → Ankr fallback → PublicNode."""
+        candidates = [u for u in [_PREMIUM_REST, _ANKR_REST, PUBLICNODE_REST] if u]
+        for i, url in enumerate(candidates):
+            name = ["Alchemy", "Ankr", "PublicNode"][min(i, 2)]
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.post(
+                        url,
+                        json={"jsonrpc": "2.0", "method": "eth_blockNumber",
+                              "params": [], "id": 1},
+                        timeout=aiohttp.ClientTimeout(total=5)
+                    ) as r:
+                        if r.status in (429, 401, 403):
+                            raise Exception(f"HTTP {r.status}")
+                        data = await r.json()
+                        block = int(data["result"], 16)
+                logging.info(f"[BLOCK MONITOR] Checkpoint via {name}: bloque #{block:,}")
                 return block
+            except Exception as e:
+                logging.warning(f"[BLOCK MONITOR] {name} HTTP falló ({e}), probando siguiente...")
+        raise Exception("Todos los HTTP RPC fallaron para checkpoint")
 
     # ── Suscripción WebSocket a newHeads ──────────────────────
     async def run(self):
