@@ -93,6 +93,17 @@ export interface Projections {
   monthly_breakdown: MonthlyBreakdownRow[];
 }
 
+export interface StrategyRow {
+  name: string;
+  wins: number;
+  losses: number;
+  pending: number;
+  pnl: number;
+  win_rate: number;
+  avg_stake: number;
+  active: boolean;
+}
+
 export interface JournalStatsResponse {
   trades: JournalEntry[];
   stats: JournalStats;
@@ -100,6 +111,7 @@ export interface JournalStatsResponse {
   balance_history_validated: BalancePoint[];
   capital_allocated_per_position: Record<string, number>;
   projections: Projections;
+  strategy_breakdown: StrategyRow[];
 }
 
 // Try local engine path first (dev), fall back to bundled snapshot (Vercel)
@@ -107,6 +119,18 @@ const JOURNAL_PATH_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'journal
 const JOURNAL_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'journal.jsonl');
 // Additional journals read in local dev mode
 const AUTO_BTC_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_btc_journal.jsonl');
+const AUTO_BTC_JOURNAL_BUNDLED = path.join(process.cwd(), 'public', 'data', 'auto_btc_journal.jsonl');
+
+export interface AutoBtcEntry {
+  ts: number;
+  signal: string;
+  direction: string;
+  title: string;
+  entry_price: number;
+  stake: number;
+  outcome: 'WIN' | 'LOSS' | null;
+  pnl: number | null;
+}
 
 async function readJournalFile(filePath: string): Promise<JournalEntry[]> {
   if (!fs.existsSync(filePath)) return [];
@@ -122,6 +146,28 @@ async function readJournalFile(filePath: string): Promise<JournalEntry[]> {
       const obj = JSON.parse(trimmed) as JournalEntry;
       obj.capital_allocated = obj.capital_allocated ?? obj.size_usdc;
       entries.push(obj);
+    } catch {
+      // skip malformed lines
+    }
+  }
+  return entries;
+}
+
+async function readAutoBtcJournal(): Promise<AutoBtcEntry[]> {
+  const localExists = fs.existsSync(AUTO_BTC_JOURNAL);
+  const filePath = localExists ? AUTO_BTC_JOURNAL : AUTO_BTC_JOURNAL_BUNDLED;
+  if (!fs.existsSync(filePath)) return [];
+
+  const entries: AutoBtcEntry[] = [];
+  const rl = readline.createInterface({
+    input: fs.createReadStream(filePath, { encoding: 'utf8' }),
+    crlfDelay: Infinity,
+  });
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      entries.push(JSON.parse(trimmed) as AutoBtcEntry);
     } catch {
       // skip malformed lines
     }
@@ -150,6 +196,71 @@ async function readJournal(): Promise<JournalEntry[]> {
 
   entries.sort((a, b) => a.ts - b.ts);
   return entries;
+}
+
+const ALL_STRATEGIES = ['AUTO_BTC', 'AUTO_SOL', 'AUTO_XRP', 'GENGAR', 'GENGAR_ELITE', 'LAT_ARB', 'WEEKLY_CRYPTO'] as const;
+
+function leaderToStrategy(leader: string): string | null {
+  if (!leader || leader === '?') return null; // pending auto_btc — handled separately
+  const l = leader.toLowerCase();
+  if (l === 'unknown' || l === 'swisstony') return 'GENGAR';
+  if (l.startsWith('elite_')) return 'GENGAR_ELITE';
+  return null; // unrecognized — skip from journal strategy breakdown
+}
+
+function computeStrategyBreakdown(trades: JournalEntry[], autoBtcRaw: AutoBtcEntry[]): StrategyRow[] {
+  const map = new Map<string, { wins: number; losses: number; pending: number; pnl: number; stakes: number[] }>();
+
+  for (const s of ALL_STRATEGIES) {
+    map.set(s, { wins: 0, losses: 0, pending: 0, pnl: 0, stakes: [] });
+  }
+
+  // Map journal.jsonl trades
+  for (const t of trades) {
+    const strategy = leaderToStrategy(t.leader ?? '');
+    if (!strategy) continue;
+    const row = map.get(strategy)!;
+    if (t.won) row.wins++;
+    else row.losses++;
+    row.pnl += t.pnl;
+    row.stakes.push(t.size_usdc ?? 0);
+  }
+
+  // Map auto_btc_journal.jsonl entries
+  const autoBtcRow = map.get('AUTO_BTC')!;
+  for (const e of autoBtcRaw) {
+    if (e.outcome === 'WIN') {
+      autoBtcRow.wins++;
+      autoBtcRow.pnl += e.pnl ?? 0;
+    } else if (e.outcome === 'LOSS') {
+      autoBtcRow.losses++;
+      autoBtcRow.pnl += e.pnl ?? 0;
+    } else {
+      autoBtcRow.pending++;
+    }
+    autoBtcRow.stakes.push(e.stake ?? 0);
+  }
+
+  const result: StrategyRow[] = [];
+  for (const name of ALL_STRATEGIES) {
+    const r = map.get(name)!;
+    const closed = r.wins + r.losses;
+    const win_rate = closed > 0 ? r.wins / closed : 0;
+    const avg_stake = r.stakes.length > 0
+      ? r.stakes.reduce((a, b) => a + b, 0) / r.stakes.length
+      : 0;
+    result.push({
+      name,
+      wins: r.wins,
+      losses: r.losses,
+      pending: r.pending,
+      pnl: r.pnl,
+      win_rate,
+      avg_stake,
+      active: true,
+    });
+  }
+  return result;
 }
 
 function computeStats(trades: JournalEntry[]): JournalStats {
@@ -426,8 +537,10 @@ export async function GET() {
       const balance_history_validated = validateBalanceHistory(stats.balance_history);
       const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
       const projections = computeProjections(trades);
+      const autoBtcRaw = await readAutoBtcJournal();
+      const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw);
       return NextResponse.json(
-        { trades, stats, xp_data, balance_history_validated, capital_allocated_per_position, projections },
+        { trades, stats, xp_data, balance_history_validated, capital_allocated_per_position, projections, strategy_breakdown },
         { headers: { 'Cache-Control': 'no-store' } },
       );
     } catch {
@@ -436,12 +549,13 @@ export async function GET() {
   }
 
   try {
-    const trades = await readJournal();
+    const [trades, autoBtcRaw] = await Promise.all([readJournal(), readAutoBtcJournal()]);
     const stats  = computeStats(trades);
     const xp_data = computeXPData(trades);
     const balance_history_validated = validateBalanceHistory(stats.balance_history);
     const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
     const projections = computeProjections(trades);
+    const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw);
 
     const response: JournalStatsResponse = {
       trades,
@@ -450,6 +564,7 @@ export async function GET() {
       balance_history_validated,
       capital_allocated_per_position,
       projections,
+      strategy_breakdown,
     };
 
     return NextResponse.json(response, {
@@ -472,6 +587,7 @@ export async function GET() {
           weekly_breakdown: [],
           monthly_breakdown: [],
         },
+        strategy_breakdown: [],
       },
       { status: 500 }
     );

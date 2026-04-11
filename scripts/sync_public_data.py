@@ -42,6 +42,13 @@ def sync():
             f.write(json.dumps(e) + "\n")
     copied.append("journal.jsonl")
 
+    # Sync auto_btc_journal (copied verbatim — separate from main journal)
+    auto_btc_src = os.path.join(LOG_DIR, "auto_btc_journal.jsonl")
+    auto_btc_dst = os.path.join(PUBLIC_DATA, "auto_btc_journal.jsonl")
+    if os.path.exists(auto_btc_src):
+        shutil.copy2(auto_btc_src, auto_btc_dst)
+        copied.append("auto_btc_journal.jsonl")
+
     # Sync XP state
     xp_src = os.path.join(LOG_DIR, "xp_state.json")
     xp_dst = os.path.join(PUBLIC_DATA, "xp_state.json")

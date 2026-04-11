@@ -379,62 +379,60 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
   );
 }
 
-// ── Strategy Cards (Analytics tab) ───────────────────────────────────────────
+// ── Strategy Breakdown (Analytics tab) ───────────────────────────────────────
 
-const STRATEGY_NAMES = [
-  'MOMENTUM SCALPER',
-  'KELLY OPTIMIZER',
-  'BAYES SIGNAL',
-  'LEADER COPIER',
-  'VOLATILITY ARB',
-  'TREND FOLLOWER',
-];
+import type { StrategyRow } from '@/app/api/journal-stats/route';
 
-function StrategyCards() {
-  const [deployed, setDeployed] = useState<Set<number>>(new Set());
+function StrategyBreakdown({ rows }: { rows: StrategyRow[] }) {
+  const BAR_CHARS = 10;
+
+  function winBar(wr: number): string {
+    const filled = Math.round(wr * BAR_CHARS);
+    return '█'.repeat(filled) + '─'.repeat(BAR_CHARS - filled);
+  }
+
+  function statusBadge(row: StrategyRow): { label: string; className: string } {
+    const closed = row.wins + row.losses;
+    if (row.pending > 0 && closed === 0) {
+      return { label: `${row.pending} PENDING`, className: 'text-yellow-400' };
+    }
+    if (row.pending > 0) {
+      return { label: `+${row.pending} OPEN`, className: 'text-yellow-400' };
+    }
+    if (closed > 0) {
+      return { label: 'ACTIVE', className: 'text-matrix' };
+    }
+    return { label: 'STANDBY', className: 'text-terminal-muted' };
+  }
 
   return (
-    <div className="grid grid-cols-3 gap-px bg-terminal-border">
-      {STRATEGY_NAMES.map((name, i) => (
-        <div key={i} className="strategy-card bg-terminal-bg p-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-3xs font-mono text-terminal-muted tracking-widest uppercase">
-              STRATEGY {i + 1}
+    <div className="px-4 py-3 flex flex-col gap-1.5">
+      {rows.map(row => {
+        const closed = row.wins + row.losses;
+        const wrPct = closed > 0 ? Math.round(row.win_rate * 100) : null;
+        const pnlStr = row.pnl >= 0
+          ? `+$${row.pnl.toFixed(2)}`
+          : `-$${Math.abs(row.pnl).toFixed(2)}`;
+        const pnlColor = row.pnl > 0 ? 'text-matrix' : row.pnl < 0 ? 'text-red-accent' : 'text-terminal-muted';
+        const badge = statusBadge(row);
+
+        return (
+          <div key={row.name} className="grid font-mono text-3xs" style={{ gridTemplateColumns: '10rem 12ch 14ch 8ch 10ch 10ch' }}>
+            <span className="text-matrix font-bold tracking-widest">{row.name}</span>
+            <span className="text-matrix-mid">{winBar(row.win_rate)}</span>
+            <span className="text-terminal-muted">
+              <span className="text-matrix">{row.wins}W</span>
+              {' / '}
+              <span className="text-red-accent">{row.losses}L</span>
             </span>
-            <span className={`text-3xs font-mono ${deployed.has(i) ? 'text-matrix' : 'text-terminal-muted'}`}>
-              {deployed.has(i) ? '[ACTIVE]' : '[STANDBY]'}
+            <span className={wrPct !== null ? 'text-matrix-mid' : 'text-terminal-muted'}>
+              WR {wrPct !== null ? `${wrPct}%` : '–%'}
             </span>
+            <span className={pnlColor}>PnL {pnlStr}</span>
+            <span className={`${badge.className} text-right`}>[{badge.label}]</span>
           </div>
-          <span className="text-2xs font-mono text-matrix font-bold tracking-wide">{name}</span>
-          <div className="flex items-center gap-2 mt-auto">
-            <div className="flex-1 h-0.5 bg-terminal-border">
-              <div
-                className="h-full bg-matrix"
-                style={{ width: `${20 + i * 12}%`, opacity: deployed.has(i) ? 1 : 0.4 }}
-              />
-            </div>
-            <span className="text-3xs font-mono text-terminal-muted">{20 + i * 12}%</span>
-          </div>
-          <button
-            onClick={() => {
-              console.log(`[GENGAR] DEPLOY STRATEGY: ${name}`);
-              setDeployed(prev => {
-                const next = new Set(prev);
-                if (next.has(i)) next.delete(i);
-                else next.add(i);
-                return next;
-              });
-            }}
-            className={`text-3xs font-mono py-1 px-2 border transition-all ${
-              deployed.has(i)
-                ? 'border-red-accent text-red-accent hover:bg-red-accent/10'
-                : 'border-matrix-mid text-matrix-mid hover:border-matrix hover:text-matrix hover:bg-matrix/10'
-            }`}
-          >
-            {deployed.has(i) ? '[HALT]' : '[CLICK TO DEPLOY]'}
-          </button>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -710,7 +708,7 @@ function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null
 
 export default function Dashboard() {
   const { wsStatus, heartbeat, execLogs, positions, btcHistory } = useGengarWS();
-  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance } = useJournalStats();
+  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown } = useJournalStats();
   const engineLogs = useEngineLogs(3000);
   const { xpState, addXP } = useXPState();
 
@@ -1061,6 +1059,14 @@ export default function Dashboard() {
                   <MasterControlPeriod />
                 </div>
 
+
+                {/* Strategy Performance */}
+                <div className="bg-terminal-bg border-b border-terminal-border">
+                  <div className="px-4 py-2 border-b border-terminal-border">
+                    <span className="text-3xs font-mono text-terminal-muted tracking-widest">[STRATEGY PERFORMANCE]</span>
+                  </div>
+                  <StrategyBreakdown rows={strategyBreakdown} />
+                </div>
 
                 {/* Projections */}
                 <div className="bg-terminal-bg" style={{ minHeight: '380px' }}>

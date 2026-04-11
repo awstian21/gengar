@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import type { JournalEntry, JournalStats, BalancePoint } from '@/app/api/journal-stats/route';
+import type { JournalEntry, JournalStats, BalancePoint, StrategyRow } from '@/app/api/journal-stats/route';
 
-export type { JournalEntry, JournalStats, BalancePoint };
+export type { JournalEntry, JournalStats, BalancePoint, StrategyRow };
 
 export interface UseJournalStatsResult {
   trades: JournalEntry[];
@@ -13,6 +13,7 @@ export interface UseJournalStatsResult {
   maxDrawdown: number;
   loading: boolean;
   error: string | null;
+  strategyBreakdown: StrategyRow[];
   /** Call with live balance to correct the history curve */
   adjustWithLiveBalance: (liveBalance: number) => void;
 }
@@ -26,14 +27,16 @@ export function useJournalStats(): UseJournalStatsResult {
   const [liveBalanceOverride, setLiveBalanceOverride] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [strategyBreakdown, setStrategyBreakdown] = useState<StrategyRow[]>([]);
 
   const fetchStats = useCallback(async () => {
     try {
       const res = await fetch('/api/journal-stats', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats };
+      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats; strategy_breakdown?: StrategyRow[] };
       setTrades(data.trades);
       setStats(data.stats);
+      setStrategyBreakdown(data.strategy_breakdown ?? []);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fetch failed');
@@ -96,6 +99,7 @@ export function useJournalStats(): UseJournalStatsResult {
     maxDrawdown: effectiveStats.max_drawdown,
     loading,
     error,
+    strategyBreakdown,
     adjustWithLiveBalance,
   };
 }
