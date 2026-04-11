@@ -1021,7 +1021,7 @@ export default function Dashboard() {
                 <CompactLeagueBar xpState={xpState} wins={totalWins} losses={totalLosses} />
               </div>
               <div className="bg-terminal-bg overflow-hidden shrink-0">
-                <SessionStats heartbeat={heartbeat} logs={allLogs} trades={trades} />
+                <SessionStats heartbeat={heartbeat} logs={allLogs} trades={trades} strategyBreakdown={strategyBreakdown} />
               </div>
               <div className="grid grid-cols-2 gap-px bg-terminal-border shrink-0" style={{ height: '160px' }}>
                 <div className="bg-terminal-bg overflow-hidden relative">
@@ -1059,14 +1059,6 @@ export default function Dashboard() {
                   <MasterControlPeriod />
                 </div>
 
-
-                {/* Strategy Performance */}
-                <div className="bg-terminal-bg border-b border-terminal-border">
-                  <div className="px-4 py-2 border-b border-terminal-border">
-                    <span className="text-3xs font-mono text-terminal-muted tracking-widest">[STRATEGY PERFORMANCE]</span>
-                  </div>
-                  <StrategyBreakdown rows={strategyBreakdown} />
-                </div>
 
                 {/* Projections */}
                 <div className="bg-terminal-bg" style={{ minHeight: '380px' }}>

@@ -1,7 +1,8 @@
 'use client';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import type { Heartbeat, ExecutionLog } from '@/hooks/useGengarWS';
-import type { JournalEntry } from '@/hooks/useJournalStats';
+import type { JournalEntry, StrategyRow } from '@/hooks/useJournalStats';
 
 // ── Market type classification ────────────────────────────────────────────────
 // Must stay in sync with engine/modules/trade_journal.py → classify_market()
@@ -130,10 +131,12 @@ interface Props {
   heartbeat: Heartbeat | null;
   logs: ExecutionLog[];
   trades?: JournalEntry[];
+  strategyBreakdown?: StrategyRow[];
 }
 
-export function SessionStats({ heartbeat, logs, trades = [] }: Props) {
+export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown = [] }: Props) {
   const hb = heartbeat;
+  const [view, setView] = useState<'type' | 'strategy'>('type');
 
   // Use journal trades for market breakdown if available, fallback to logs
   const marketStats = trades.length > 0
@@ -214,21 +217,77 @@ export function SessionStats({ heartbeat, logs, trades = [] }: Props) {
           />
         </motion.div>
 
-        {/* Market breakdown */}
+        {/* Market / Strategy breakdown */}
         <div className="terminal-border p-2 overflow-hidden">
-          {/* column headers */}
+          {/* view toggle + column headers */}
           <div className="grid items-center mb-0.5 overflow-hidden"
                style={{ gridTemplateColumns: '34px 1fr 26px 22px 44px 50px', gap: '4px' }}>
-            <span className="text-3xs font-mono text-terminal-muted uppercase">TYPE</span>
-            <span></span>
+            <span className="col-span-2 flex items-center gap-1">
+              <button
+                onClick={() => setView('type')}
+                className={`text-3xs font-mono tracking-widest px-1 ${view === 'type' ? 'text-matrix border-b border-matrix' : 'text-terminal-muted'}`}
+              >
+                [TYPE]
+              </button>
+              <button
+                onClick={() => setView('strategy')}
+                className={`text-3xs font-mono tracking-widest px-1 ${view === 'strategy' ? 'text-matrix border-b border-matrix' : 'text-terminal-muted'}`}
+              >
+                [STRATEGY]
+              </button>
+            </span>
             <span className="text-3xs font-mono text-terminal-muted text-right">W</span>
             <span className="text-3xs font-mono text-terminal-muted text-right">L</span>
             <span className="text-3xs font-mono text-terminal-muted text-right">WR%</span>
             <span className="text-3xs font-mono text-terminal-muted text-right">PNL</span>
           </div>
-          {MARKET_ORDER.map((type) => (
+
+          {view === 'type' && MARKET_ORDER.map((type) => (
             <MarketRow key={type} type={type} stats={marketStats[type]} />
           ))}
+
+          {view === 'strategy' && strategyBreakdown.map((row) => {
+            const total = row.wins + row.losses;
+            const hasTrades = total > 0;
+            const wr = hasTrades ? ((row.wins / total) * 100).toFixed(0) : '--';
+            const winBarFill = hasTrades ? Math.round((row.wins / total) * 8) : 0;
+            const winBar = '█'.repeat(winBarFill) + '─'.repeat(8 - winBarFill);
+            const pnlColor = row.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
+            const dimmed = !hasTrades && row.pending === 0;
+
+            return (
+              <div
+                key={row.name}
+                className="grid items-center py-0.5 border-b border-terminal-border last:border-0 overflow-hidden"
+                style={{ gridTemplateColumns: '7rem 10ch 28px 24px 40px 52px', gap: '4px' }}
+              >
+                <span className={`text-2xs font-mono truncate ${dimmed ? 'text-terminal-muted' : 'text-matrix'}`}>
+                  {row.name}
+                </span>
+                <span className={`text-2xs font-mono tracking-tighter ${dimmed ? 'text-terminal-muted' : 'text-matrix-mid'}`}>
+                  {hasTrades ? winBar : '────────'}
+                </span>
+                <span className={`text-2xs font-mono text-right ${dimmed ? 'text-terminal-muted' : 'text-matrix'}`}>
+                  {row.wins}W
+                </span>
+                <span className={`text-2xs font-mono text-right ${dimmed ? 'text-terminal-muted' : 'text-red-accent'}`}>
+                  {row.losses}L
+                </span>
+                <span className={`text-2xs font-mono text-right ${dimmed ? 'text-terminal-muted' : 'text-terminal-muted'}`}>
+                  {!hasTrades && row.pending > 0 ? `${row.pending}p` : `${wr}%`}
+                </span>
+                <span className={`text-2xs font-mono text-right ${dimmed ? 'text-terminal-muted' : pnlColor}`}>
+                  {hasTrades || row.pending > 0
+                    ? `${row.pnl >= 0 ? '+' : ''}${row.pnl.toFixed(2)}`
+                    : '--'}
+                </span>
+              </div>
+            );
+          })}
+
+          {view === 'strategy' && strategyBreakdown.length === 0 && (
+            <div className="text-3xs font-mono text-terminal-muted text-center py-2">no strategy data</div>
+          )}
         </div>
       </div>
     </div>
