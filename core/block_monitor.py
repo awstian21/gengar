@@ -27,11 +27,12 @@ load_dotenv()
 from core.config import CONFIG, derive_polygon_wss
 
 # HTTP RPC: usa Ankr si disponible (funciona bien para REST)
-# WSS:      usa PublicNode como primary — Ankr requiere plan premium para WS
-#           Si tienes key de Alchemy sí soporta WS gratis, se usa automáticamente.
+# WSS primary:  dRPC — gratis, sin cuenta, ~65ms por bloque
+# WSS fallback: PublicNode — gratis, sin cuenta, ~870ms por bloque
 _PREMIUM_WSS  = derive_polygon_wss()   # vacío para Ankr, válido para Alchemy
 _PREMIUM_REST = CONFIG.polygon_rpc_url  # Ankr HTTP funciona perfectamente
 
+DRPC_WSS        = "wss://polygon.drpc.org"
 PUBLICNODE_WSS  = "wss://polygon-bor-rpc.publicnode.com"
 PUBLICNODE_REST = "https://polygon-bor-rpc.publicnode.com"
 
@@ -108,12 +109,23 @@ class PolygonBlockMonitor:
             self.start_block = 0
 
         backoff = 1.0
+        # Jerarquía WSS: Alchemy (si key) > dRPC (gratis, 65ms) > PublicNode (fallback)
+        self._drpc_disabled_until: float = 0.0
         while True:
             if not self._use_premium and _PREMIUM_WSS and time.time() >= self._alchemy_retry_at:
                 logging.info("[BLOCK MONITOR] Reintentando premium WSS...")
                 self._use_premium = True
 
-            wss_url = _PREMIUM_WSS if self._use_premium else PUBLICNODE_WSS
+            if self._use_premium:
+                wss_url = _PREMIUM_WSS
+                rpc_name = "Alchemy"
+            elif time.time() < self._drpc_disabled_until:
+                wss_url  = PUBLICNODE_WSS
+                rpc_name = "PublicNode"
+            else:
+                wss_url  = DRPC_WSS
+                rpc_name = "dRPC"
+
             try:
                 await self._subscribe(wss_url)
                 backoff = 1.0
@@ -121,14 +133,17 @@ class PolygonBlockMonitor:
                 err_str = str(e)
                 if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
                     reason = "429 rate-limit" if "429" in err_str else "401/403 auth"
-                    logging.warning(f"[BLOCK MONITOR] Premium {reason} → PublicNode fallback (5 min)")
-                    self._use_premium   = False
+                    logging.warning(f"[BLOCK MONITOR] Premium {reason} → dRPC fallback (5 min)")
+                    self._use_premium      = False
                     self._alchemy_retry_at = time.time() + 300
                     backoff = 1.0
+                elif rpc_name == "dRPC":
+                    logging.warning(f"[BLOCK MONITOR] dRPC error → PublicNode fallback (5 min) — {e}")
+                    self._drpc_disabled_until = time.time() + 300
+                    backoff = 1.0
                 else:
-                    rpc = "Premium" if self._use_premium else "PublicNode"
                     wait = min(backoff, 30)
-                    logging.warning(f"[BLOCK MONITOR] Reconectando en {wait:.0f}s [{rpc}] — {e}")
+                    logging.warning(f"[BLOCK MONITOR] Reconectando en {wait:.0f}s [{rpc_name}] — {e}")
                     await asyncio.sleep(wait)
                     backoff = min(backoff * 2, 30)
 

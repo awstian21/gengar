@@ -31,9 +31,9 @@ _ORDER_FILLED  = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfe
 _USDC_ASSET_ID = 0
 
 
-# Alchemy WSS = máxima velocidad (~1s). PublicNode = fallback gratuito (~2s).
-# chain_watcher siempre intenta Alchemy primero; si devuelve 429 usa PublicNode.
-_PREMIUM_WSS   = ""          # se rellena en tiempo de ejecución desde .env
+# Jerarquía WSS: Alchemy (si key) > dRPC (gratis, 65ms) > PublicNode (fallback)
+_PREMIUM_WSS    = ""          # se rellena en tiempo de ejecución desde .env
+_DRPC_WSS       = "wss://polygon.drpc.org"
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
 def _derive_wss() -> str:
@@ -62,39 +62,52 @@ class ChainWatcher:
         self._on_signal     = on_signal
         self._leader_map    = {L["wallet"].lower(): L for L in leaders}
         self._seen_hashes: set[str] = set()
-        self._premium_wss   = _derive_wss()
-        self._use_premium   = bool(self._premium_wss)   # intentar premium (Ankr/Alchemy) si disponible
-        self._alchemy_retry_at: float = 0.0             # cuándo reintentar Alchemy
+        self._premium_wss          = _derive_wss()
+        self._use_premium          = bool(self._premium_wss)
+        self._alchemy_retry_at:  float = 0.0
+        self._drpc_disabled_until: float = 0.0
 
     async def run(self):
         logging.info(
             f"[CHAIN] Iniciado | Exchange={_CTF_EXCHANGE[:10]}... | "
             f"Monitoreando {len(self._leaders)} wallets via WSS"
         )
+        import time
         backoff = 1.0
         while True:
-            # Cada 5 min re-intentar Alchemy si estamos en fallback
-            import time
             if not self._use_premium and self._premium_wss and time.time() >= self._alchemy_retry_at:
                 logging.info("[CHAIN] Reintentando premium WSS...")
                 self._use_premium = True
 
-            wss_url = self._premium_wss if self._use_premium else _PUBLICNODE_WSS
+            if self._use_premium:
+                wss_url  = self._premium_wss
+                rpc_name = "Alchemy"
+            elif time.time() < self._drpc_disabled_until:
+                wss_url  = _PUBLICNODE_WSS
+                rpc_name = "PublicNode"
+            else:
+                wss_url  = _DRPC_WSS
+                rpc_name = "dRPC"
+
             try:
                 await self._subscribe(wss_url)
                 backoff = 1.0
             except Exception as e:
                 err_str = str(e)
-                if "429" in err_str and self._use_premium:
-                    logging.warning("[CHAIN] Premium 429 → PublicNode fallback (reintento en 5 min)")
-                    self._use_premium   = False
+                if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
+                    logging.warning("[CHAIN] Premium auth error → dRPC fallback (5 min)")
+                    self._use_premium      = False
                     self._alchemy_retry_at = time.time() + 300
-                    backoff = 1.0   # PublicNode conecta de inmediato
+                    backoff = 1.0
+                elif rpc_name == "dRPC":
+                    logging.warning(f"[CHAIN] dRPC error → PublicNode fallback (5 min) — {e}")
+                    self._drpc_disabled_until = time.time() + 300
+                    backoff = 1.0
                 else:
-                    rpc_name = "Premium" if self._use_premium else "PublicNode"
-                    logging.warning(f"[CHAIN] Reconectando en {min(backoff,30):.0f}s [{rpc_name}] — {e}")
-                await asyncio.sleep(min(backoff, 30))
-                backoff = min(backoff * 2, 30)
+                    wait = min(backoff, 30)
+                    logging.warning(f"[CHAIN] Reconectando en {wait:.0f}s [{rpc_name}] — {e}")
+                    await asyncio.sleep(wait)
+                    backoff = min(backoff * 2, 30)
 
     async def _subscribe(self, wss_url: str):
         async with websockets.connect(
