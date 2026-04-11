@@ -188,21 +188,39 @@ def get_snapshot() -> BankrollSnapshot:
     return cached
 
 
+def _sync_to_tg_state(snap: BankrollSnapshot) -> None:
+    """Escribe el balance live en TG_STATE para que el heartbeat WS lo difunda.
+
+    Bug fix: TG_STATE["balance"] solo se actualizaba cuando copy_trader ejecutaba
+    un trade. Si no había trades, el dashboard mostraba un balance estancado.
+    Ahora el refresh loop lo actualiza cada 5 min garantizando balance real siempre.
+    """
+    try:
+        from engine.modules.tg_commands import TG_STATE
+        TG_STATE["balance"] = snap.total
+    except Exception:
+        pass  # módulo aún no cargado — ignorar silenciosamente
+
+
 async def start_refresh_loop(interval_seconds: int = _REFRESH_SECONDS) -> None:
     """
     Background task: refresh bankroll every `interval_seconds`.
-    Call this once from engine/main.py via `asyncio.create_task(start_refresh_loop())`.
+    Fix: también sincroniza TG_STATE["balance"] tras cada refresh para que
+    el dashboard muestre balance live sin depender de que haya trades activos.
     """
     _log.info(f"[LIVE_BANKROLL] refresh loop started (interval={interval_seconds}s)")
-    # Initial refresh is synchronous so CopyTrader etc. get a fresh value immediately
-    await asyncio.get_event_loop().run_in_executor(None, refresh)
+    # Initial refresh + sync to TG_STATE
+    snap = await asyncio.get_event_loop().run_in_executor(None, refresh)
+    _sync_to_tg_state(snap)
     while True:
         try:
             await asyncio.sleep(interval_seconds)
-            await asyncio.get_event_loop().run_in_executor(None, refresh)
+            snap = await asyncio.get_event_loop().run_in_executor(None, refresh)
+            _sync_to_tg_state(snap)
+            _log.info(f"[LIVE_BANKROLL] TG_STATE balance → ${snap.total:.2f}")
         except asyncio.CancelledError:
             _log.info("[LIVE_BANKROLL] refresh loop cancelled")
             raise
         except Exception as e:
             _log.error(f"[LIVE_BANKROLL] refresh loop error: {e}", exc_info=True)
-            await asyncio.sleep(60)  # back off 1 min on unexpected error
+            await asyncio.sleep(60)
