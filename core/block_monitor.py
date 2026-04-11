@@ -26,9 +26,11 @@ load_dotenv()
 
 from core.config import CONFIG, derive_polygon_wss
 
-# Derive WSS/REST from RPC URL — supports Alchemy + Ankr Premium.
-_PREMIUM_WSS = derive_polygon_wss()
-_PREMIUM_REST = CONFIG.polygon_rpc_url  # HTTP endpoint for REST calls
+# HTTP RPC: usa Ankr si disponible (funciona bien para REST)
+# WSS:      usa PublicNode como primary — Ankr requiere plan premium para WS
+#           Si tienes key de Alchemy sí soporta WS gratis, se usa automáticamente.
+_PREMIUM_WSS  = derive_polygon_wss()   # vacío para Ankr, válido para Alchemy
+_PREMIUM_REST = CONFIG.polygon_rpc_url  # Ankr HTTP funciona perfectamente
 
 PUBLICNODE_WSS  = "wss://polygon-bor-rpc.publicnode.com"
 PUBLICNODE_REST = "https://polygon-bor-rpc.publicnode.com"

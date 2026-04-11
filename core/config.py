@@ -50,13 +50,14 @@ CONFIG = load_config()
 def derive_polygon_wss(rpc_url: str = "") -> str:
     """
     Derive WebSocket URL from HTTP RPC URL.
-    Supports Alchemy, Ankr Premium, and PublicNode.
+    - Alchemy: soporta WSS gratis → retorna URL con key
+    - Ankr:    HTTP OK pero WSS requiere plan premium → retorna "" (usa PublicNode)
+    - Otros:   retorna "" (usa PublicNode)
     """
     url = rpc_url or CONFIG.polygon_rpc_url
     if "alchemy.com" in url:
         api_key = url.rstrip("/").split("/")[-1]
         return f"wss://polygon-mainnet.g.alchemy.com/v2/{api_key}"
-    if "ankr.com" in url:
-        api_key = url.rstrip("/").split("/")[-1]
-        return f"wss://rpc.ankr.com/polygon/ws/{api_key}"
-    return ""  # no WSS derivable — modules fall back to PublicNode
+    # Ankr requiere upgrade para WebSocket — se usa PublicNode como WSS primary
+    # El HTTP de Ankr se sigue usando para REST (rápido y gratis)
+    return ""
