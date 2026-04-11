@@ -24,13 +24,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-import os as _os
-_POLYGON_RPC_URL = _os.environ.get("POLYGON_RPC_URL", "")
-_ALCHEMY_API_KEY = _POLYGON_RPC_URL.rstrip("/").split("/")[-1] if "alchemy.com" in _POLYGON_RPC_URL else ""
+from core.config import CONFIG, derive_polygon_wss
 
-# Alchemy = prioridad máxima. PublicNode = fallback gratuito si Alchemy 429.
-ALCHEMY_WSS     = f"wss://polygon-mainnet.g.alchemy.com/v2/{_ALCHEMY_API_KEY}" if _ALCHEMY_API_KEY else ""
-ALCHEMY_REST    = f"https://polygon-mainnet.g.alchemy.com/v2/{_ALCHEMY_API_KEY}" if _ALCHEMY_API_KEY else ""
+# Derive WSS/REST from RPC URL — supports Alchemy + Ankr Premium.
+_PREMIUM_WSS = derive_polygon_wss()
+_PREMIUM_REST = CONFIG.polygon_rpc_url  # HTTP endpoint for REST calls
+
 PUBLICNODE_WSS  = "wss://polygon-bor-rpc.publicnode.com"
 PUBLICNODE_REST = "https://polygon-bor-rpc.publicnode.com"
 
@@ -53,13 +52,13 @@ class PolygonBlockMonitor:
         self.last_block_ts: float = 0.0
         self._sub_id:       Optional[str] = None
         self._ready:        asyncio.Event = asyncio.Event()
-        self._use_alchemy   = bool(ALCHEMY_WSS)
+        self._use_premium   = bool(_PREMIUM_WSS)
         self._alchemy_retry_at: float = 0.0
 
     # ── Bloque de inicio (checkpoint) ─────────────────────────
     async def _fetch_start_block(self) -> int:
-        """REST: intenta Alchemy primero, fallback PublicNode."""
-        rest_url = ALCHEMY_REST if ALCHEMY_REST else PUBLICNODE_REST
+        """REST: intenta premium (Ankr/Alchemy) primero, fallback PublicNode."""
+        rest_url = _PREMIUM_REST if _PREMIUM_REST else PUBLICNODE_REST
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post(
@@ -73,7 +72,7 @@ class PolygonBlockMonitor:
                     data = await r.json()
                     block = int(data["result"], 16)
             logging.info(
-                f"[BLOCK MONITOR] Checkpoint via Alchemy: bloque #{block:,}"
+                f"[BLOCK MONITOR] Checkpoint via premium RPC: bloque #{block:,}"
             )
             return block   # ← fix: Alchemy success path must return
         except Exception:
@@ -108,23 +107,24 @@ class PolygonBlockMonitor:
 
         backoff = 1.0
         while True:
-            if not self._use_alchemy and ALCHEMY_WSS and time.time() >= self._alchemy_retry_at:
-                logging.info("[BLOCK MONITOR] Reintentando Alchemy WSS...")
-                self._use_alchemy = True
+            if not self._use_premium and _PREMIUM_WSS and time.time() >= self._alchemy_retry_at:
+                logging.info("[BLOCK MONITOR] Reintentando premium WSS...")
+                self._use_premium = True
 
-            wss_url = ALCHEMY_WSS if self._use_alchemy else PUBLICNODE_WSS
+            wss_url = _PREMIUM_WSS if self._use_premium else PUBLICNODE_WSS
             try:
                 await self._subscribe(wss_url)
                 backoff = 1.0
             except Exception as e:
                 err_str = str(e)
-                if "429" in err_str and self._use_alchemy:
-                    logging.warning("[BLOCK MONITOR] Alchemy 429 → PublicNode fallback (5 min)")
-                    self._use_alchemy   = False
+                if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
+                    reason = "429 rate-limit" if "429" in err_str else "401/403 auth"
+                    logging.warning(f"[BLOCK MONITOR] Premium {reason} → PublicNode fallback (5 min)")
+                    self._use_premium   = False
                     self._alchemy_retry_at = time.time() + 300
                     backoff = 1.0
                 else:
-                    rpc = "Alchemy" if self._use_alchemy else "PublicNode"
+                    rpc = "Premium" if self._use_premium else "PublicNode"
                     wait = min(backoff, 30)
                     logging.warning(f"[BLOCK MONITOR] Reconectando en {wait:.0f}s [{rpc}] — {e}")
                     await asyncio.sleep(wait)
