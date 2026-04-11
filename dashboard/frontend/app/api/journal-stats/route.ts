@@ -4,6 +4,20 @@ import path from 'path';
 import readline from 'readline';
 import { xpForTrade } from '@/lib/xpSystem';
 
+// If bot tunnel is configured, proxy to it
+async function fetchFromBot(url: string): Promise<Response | null> {
+  const botUrl = process.env.GENGAR_BOT_URL;
+  if (!botUrl) return null;
+  try {
+    return await fetch(`${botUrl}${url}`, {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': 'vercel-proxy/1.0' },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export interface JournalEntry {
   ts: number;
   leader: string;
@@ -91,17 +105,16 @@ export interface JournalStatsResponse {
 // Try local engine path first (dev), fall back to bundled snapshot (Vercel)
 const JOURNAL_PATH_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'journal.jsonl');
 const JOURNAL_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'journal.jsonl');
+// Additional journals read in local dev mode
+const AUTO_BTC_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_btc_journal.jsonl');
 
-async function readJournal(): Promise<JournalEntry[]> {
-  const journalPath = fs.existsSync(JOURNAL_PATH_LOCAL) ? JOURNAL_PATH_LOCAL : JOURNAL_PATH_BUNDLED;
-  if (!fs.existsSync(journalPath)) return [];
-
+async function readJournalFile(filePath: string): Promise<JournalEntry[]> {
+  if (!fs.existsSync(filePath)) return [];
   const entries: JournalEntry[] = [];
   const rl = readline.createInterface({
-    input: fs.createReadStream(journalPath, { encoding: 'utf8' }),
+    input: fs.createReadStream(filePath, { encoding: 'utf8' }),
     crlfDelay: Infinity,
   });
-
   for await (const line of rl) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -111,6 +124,27 @@ async function readJournal(): Promise<JournalEntry[]> {
       entries.push(obj);
     } catch {
       // skip malformed lines
+    }
+  }
+  return entries;
+}
+
+async function readJournal(): Promise<JournalEntry[]> {
+  const isLocal = fs.existsSync(JOURNAL_PATH_LOCAL);
+  const journalPath = isLocal ? JOURNAL_PATH_LOCAL : JOURNAL_PATH_BUNDLED;
+
+  const entries = await readJournalFile(journalPath);
+
+  // In local dev, also read auto_btc_journal and deduplicate by token_id+ts
+  if (isLocal && fs.existsSync(AUTO_BTC_JOURNAL)) {
+    const extra = await readJournalFile(AUTO_BTC_JOURNAL);
+    const seen = new Set(entries.map(e => `${e.token_id}:${e.ts}`));
+    for (const e of extra) {
+      const key = `${e.token_id}:${e.ts}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        entries.push(e);
+      }
     }
   }
 
@@ -377,6 +411,30 @@ function computeProjections(trades: JournalEntry[]): Projections {
 }
 
 export async function GET() {
+  // Try bot tunnel proxy first — returns raw journal array, run stats locally
+  const botRes = await fetchFromBot('/api/journal');
+  if (botRes?.ok) {
+    try {
+      const rawTrades = (await botRes.json()) as JournalEntry[];
+      const trades = rawTrades.map(obj => ({
+        ...obj,
+        capital_allocated: obj.capital_allocated ?? obj.size_usdc,
+      }));
+      trades.sort((a, b) => a.ts - b.ts);
+      const stats = computeStats(trades);
+      const xp_data = computeXPData(trades);
+      const balance_history_validated = validateBalanceHistory(stats.balance_history);
+      const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
+      const projections = computeProjections(trades);
+      return NextResponse.json(
+        { trades, stats, xp_data, balance_history_validated, capital_allocated_per_position, projections },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    } catch {
+      // fall through to local read
+    }
+  }
+
   try {
     const trades = await readJournal();
     const stats  = computeStats(trades);

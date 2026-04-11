@@ -396,6 +396,111 @@ class WSBroadcastHandler(logging.Handler):
 
 # ── Server entrypoint ─────────────────────────────────────────────────────────
 
+async def _state_handler(request: web.Request) -> web.Response:
+    """GET /api/state — full TG_STATE snapshot as JSON."""
+    try:
+        from engine.modules.tg_commands import TG_STATE
+        from core.config import CONFIG
+        state = dict(TG_STATE)
+        # Convert open_positions to serializable format
+        state["open_positions"] = {
+            k: {kk: vv for kk, vv in v.items() if not callable(vv)}
+            for k, v in TG_STATE.get("open_positions", {}).items()
+        }
+        state["mode"] = "SIMULACION" if CONFIG.dry_run else "LIVE"
+        state["ts"] = time.time()
+        return web.json_response(state, headers={"Access-Control-Allow-Origin": "*"})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500, headers={"Access-Control-Allow-Origin": "*"})
+
+async def _journal_handler(request: web.Request) -> web.Response:
+    """GET /api/journal — combined journal entries as JSON array."""
+    import os, json as _json
+    journal_paths = [
+        "D:/claude/polybot/logs/journal.jsonl",
+        "D:/claude/polybot/logs/auto_btc_journal.jsonl",
+    ]
+    entries = []
+    for path in journal_paths:
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            try:
+                                entries.append(_json.loads(line))
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+    entries.sort(key=lambda e: e.get("ts", 0))
+    return web.json_response(entries, headers={"Access-Control-Allow-Origin": "*"})
+
+async def _logs_handler(request: web.Request) -> web.Response:
+    """GET /api/logs — last N filtered engine.log lines."""
+    import os, re as _re
+    LOG_PATH = "D:/claude/polybot/logs/engine.log"
+    n = min(200, int(request.rel_url.query.get("n", "100")))
+    since = request.rel_url.query.get("since", "")
+    SKIP = [re.compile(r'\[BLOCK\]'), re.compile(r'sigma_\w+=0\.00000')]
+    INCLUDE = [
+        re.compile(r'\[AUTO_BTC\]'), re.compile(r'\[AUTO_SOL\]'), re.compile(r'\[AUTO_XRP\]'),
+        re.compile(r'\[GENGAR\]'), re.compile(r'\[GENGAR_ELITE\]'), re.compile(r'\[COPY\]'),
+        re.compile(r'ORDER FILLED'), re.compile(r'WIN|LOSS|SKIP'), re.compile(r'edge=|gap='),
+        re.compile(r'BTC state:|streak'), re.compile(r'\[CAPITAL\]'), re.compile(r'\[WEEKLY_CRYPTO\]'),
+    ]
+    LINE_RE = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ (\w+)\s+(\[\w+\])\s*(.*)$')
+    lines = []
+    if os.path.exists(LOG_PATH):
+        try:
+            with open(LOG_PATH, encoding="utf-8", errors="replace") as f:
+                raw_lines = f.readlines()[-5000:]  # last 5000 lines only
+            for raw in raw_lines:
+                raw = raw.strip()
+                if not raw: continue
+                if any(p.search(raw) for p in SKIP): continue
+                if not any(p.search(raw) for p in INCLUDE): continue
+                m = LINE_RE.match(raw)
+                if not m: continue
+                date_str, level, tag, message = m.groups()
+                ts = date_str.replace(" ", "T") + "Z"
+                if since and ts <= since: continue
+                lines.append({"ts": ts, "level": level, "tag": tag, "message": message.strip(), "raw": raw})
+        except Exception:
+            pass
+    return web.json_response({"lines": lines[-n:]}, headers={"Access-Control-Allow-Origin": "*"})
+
+async def _xp_handler(request: web.Request) -> web.Response:
+    """GET /api/xp — XP state from file."""
+    import os, json as _json
+    XP_PATH = "D:/claude/polybot/logs/xp_state.json"
+    if os.path.exists(XP_PATH):
+        try:
+            with open(XP_PATH, encoding="utf-8") as f:
+                data = _json.load(f)
+            return web.json_response(data, headers={"Access-Control-Allow-Origin": "*"})
+        except Exception:
+            pass
+    return web.json_response({"xp": 0, "level": 0, "wins": 0, "losses": 0, "streak": 0, "achievements": []},
+                             headers={"Access-Control-Allow-Origin": "*"})
+
+async def _sync_handler(request: web.Request) -> web.Response:
+    """GET /api/sync — sync logs to public/data for Vercel static fallback."""
+    import os, shutil
+    PUBLIC_DATA = "D:/claude/polybot/dashboard/frontend/public/data"
+    LOG_DIR = "D:/claude/polybot/logs"
+    os.makedirs(PUBLIC_DATA, exist_ok=True)
+    copied = []
+    for fname in ["journal.jsonl", "xp_state.json", "engine.log"]:
+        src = os.path.join(LOG_DIR, fname)
+        dst = os.path.join(PUBLIC_DATA, fname)
+        if os.path.exists(src):
+            shutil.copy2(src, dst)
+            copied.append(fname)
+    return web.json_response({"ok": True, "copied": copied}, headers={"Access-Control-Allow-Origin": "*"})
+
+
 async def run(host: str = "0.0.0.0", port: int = 8000) -> None:
     """
     Start the WebSocket server and heartbeat loop.
@@ -435,6 +540,16 @@ async def run(host: str = "0.0.0.0", port: int = 8000) -> None:
 
     app.router.add_post("/api/redeem", _redeem_handler)
     app.router.add_route("OPTIONS", "/api/redeem", _options_handler)
+
+    app.router.add_get("/api/state", _state_handler)
+    app.router.add_get("/api/journal", _journal_handler)
+    app.router.add_get("/api/logs", _logs_handler)
+    app.router.add_get("/api/xp", _xp_handler)
+    app.router.add_get("/api/sync", _sync_handler)
+    app.router.add_route("OPTIONS", "/api/state", _options_handler)
+    app.router.add_route("OPTIONS", "/api/journal", _options_handler)
+    app.router.add_route("OPTIONS", "/api/logs", _options_handler)
+    app.router.add_route("OPTIONS", "/api/xp", _options_handler)
 
     runner = web.AppRunner(app)
     await runner.setup()

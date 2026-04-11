@@ -5,6 +5,20 @@ import { NextResponse } from 'next/server';
 import { promises as fs, existsSync } from 'fs';
 import path from 'path';
 
+// If bot tunnel is configured, proxy to it
+async function fetchFromBot(url: string): Promise<Response | null> {
+  const botUrl = process.env.GENGAR_BOT_URL;
+  if (!botUrl) return null;
+  try {
+    return await fetch(`${botUrl}${url}`, {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': 'vercel-proxy/1.0' },
+    });
+  } catch {
+    return null;
+  }
+}
+
 // Local engine path (dev) or bundled snapshot (Vercel)
 const XP_FILE_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'xp_state.json');
 const XP_FILE_BUNDLED = path.join(process.cwd(), 'public', 'data', 'xp_state.json');
@@ -50,6 +64,12 @@ async function writeState(state: XPPersistState): Promise<void> {
 }
 
 export async function GET(): Promise<NextResponse> {
+  // Try bot tunnel proxy first
+  const botRes = await fetchFromBot('/api/xp');
+  if (botRes?.ok) {
+    const data = await botRes.json();
+    return NextResponse.json(data);
+  }
   const state = await readState();
   return NextResponse.json(state);
 }

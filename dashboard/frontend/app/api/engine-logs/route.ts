@@ -3,6 +3,20 @@ import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
 
+// If bot tunnel is configured, proxy to it
+async function fetchFromBot(url: string): Promise<Response | null> {
+  const botUrl = process.env.GENGAR_BOT_URL;
+  if (!botUrl) return null;
+  try {
+    return await fetch(`${botUrl}${url}`, {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': 'vercel-proxy/1.0' },
+    });
+  } catch {
+    return null;
+  }
+}
+
 // Local dev path first; fall back to a bundled snapshot for Vercel.
 const LOG_PATH_LOCAL = path.join('D:', 'claude', 'polybot', 'logs', 'engine.log');
 const LOG_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'engine.log');
@@ -67,6 +81,13 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const n = Math.min(200, parseInt(searchParams.get('n') ?? '50'));
   const since = searchParams.get('since'); // ISO timestamp — return only newer
+
+  // Try bot tunnel proxy first
+  const botRes = await fetchFromBot(`/api/logs?n=${n}${since ? `&since=${encodeURIComponent(since)}` : ''}`);
+  if (botRes?.ok) {
+    const data = await botRes.json();
+    return NextResponse.json(data);
+  }
 
   try {
     const logPath = fs.existsSync(LOG_PATH_LOCAL) ? LOG_PATH_LOCAL : LOG_PATH_BUNDLED;
