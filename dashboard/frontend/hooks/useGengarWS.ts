@@ -87,7 +87,6 @@ export function useGengarWS(): GengarState {
 
   const connect = useCallback(() => {
     // Engine WS broadcaster runs on port 8000/ws/stream
-    // Fallback to dashboard server on 8080/ws
     const url =
       process.env.NEXT_PUBLIC_GENGAR_WS_URL || 'ws://localhost:8000/ws/stream';
 

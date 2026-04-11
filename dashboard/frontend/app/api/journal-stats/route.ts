@@ -181,18 +181,9 @@ async function readJournal(): Promise<JournalEntry[]> {
 
   const entries = await readJournalFile(journalPath);
 
-  // In local dev, also read auto_btc_journal and deduplicate by token_id+ts
-  if (isLocal && fs.existsSync(AUTO_BTC_JOURNAL)) {
-    const extra = await readJournalFile(AUTO_BTC_JOURNAL);
-    const seen = new Set(entries.map(e => `${e.token_id}:${e.ts}`));
-    for (const e of extra) {
-      const key = `${e.token_id}:${e.ts}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        entries.push(e);
-      }
-    }
-  }
+  // NOTE: auto_btc_journal uses a different schema (outcome/stake instead of won/size_usdc).
+  // Do NOT merge it here — mixing schemas corrupts computeStats() (won=undefined → loss).
+  // AUTO_BTC stats are computed correctly and separately in computeStrategyBreakdown().
 
   entries.sort((a, b) => a.ts - b.ts);
   return entries;
