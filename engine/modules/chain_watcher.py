@@ -166,7 +166,10 @@ class ChainWatcher:
 
         data = log.get("data", "0x")
         try:
-            raw = bytes.fromhex(data.lstrip("0x"))
+            hex_str = data.lstrip("0x")
+            if len(hex_str) % 2:
+                hex_str = "0" + hex_str
+            raw = bytes.fromhex(hex_str)
             if len(raw) < 160:
                 return
 
@@ -175,17 +178,30 @@ class ChainWatcher:
             maker_amount   = int.from_bytes(raw[64:96],  "big")
             taker_amount   = int.from_bytes(raw[96:128], "big")
 
-            # BUY: maker paga USDC (assetId=0) y recibe CTF shares
-            if maker_asset_id == _USDC_ASSET_ID and taker_asset_id != _USDC_ASSET_ID:
-                token_id = str(taker_asset_id)
+            # En Polymarket el comprador es SIEMPRE el taker (ordenes FOK).
+            # Caso A: taker paga USDC → taker es el COMPRADOR de tokens
+            if taker_asset_id == _USDC_ASSET_ID and maker_asset_id != _USDC_ASSET_ID:
+                token_id  = str(maker_asset_id)
+                buyer_addr = taker_addr
+                if maker_amount == 0:
+                    return
+                price = taker_amount / maker_amount   # USDC pagado / shares recibidas
+            # Caso B: maker paga USDC → maker es el COMPRADOR (límite, menos común)
+            elif maker_asset_id == _USDC_ASSET_ID and taker_asset_id != _USDC_ASSET_ID:
+                token_id  = str(taker_asset_id)
+                buyer_addr = maker_addr
                 if taker_amount == 0:
                     return
-                price = maker_amount / taker_amount   # USDC per share (ambos 1e6)
-            elif taker_asset_id == _USDC_ASSET_ID and maker_asset_id != _USDC_ASSET_ID:
-                logging.debug(f"[CHAIN] {leader['name']} SELL — ignorado")
-                return
+                price = maker_amount / taker_amount
             else:
                 return
+
+            # Solo señal si el COMPRADOR es un líder trackeado
+            buyer_leader = self._leader_map.get(buyer_addr.lower())
+            if not buyer_leader:
+                logging.debug(f"[CHAIN] {leader['name']} en evento pero no como comprador — ignorado")
+                return
+            leader = buyer_leader
 
             if not (0.01 <= price <= 0.99):
                 return
