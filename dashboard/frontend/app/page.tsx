@@ -381,7 +381,7 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
 
 // ── Strategy Breakdown (Analytics tab) ───────────────────────────────────────
 
-import type { StrategyRow } from '@/hooks/useJournalStats';
+import type { StrategyRow, JournalEntry as JEntry } from '@/hooks/useJournalStats';
 
 function StrategyBreakdown({ rows }: { rows: StrategyRow[] }) {
   const BAR_CHARS = 10;
@@ -433,6 +433,192 @@ function StrategyBreakdown({ rows }: { rows: StrategyRow[] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ── Global Trade Breakdown (Analytics tab) ───────────────────────────────────
+
+function GlobalTradeBreakdown({
+  trades,
+  strategyBreakdown,
+  liveBalance = 0,
+}: {
+  trades: JEntry[];
+  strategyBreakdown: StrategyRow[];
+  liveBalance?: number;
+}) {
+  const [showTrades, setShowTrades] = useState(false);
+
+  const totalWins      = strategyBreakdown.reduce((s, r) => s + r.wins, 0);
+  const totalLosses    = strategyBreakdown.reduce((s, r) => s + r.losses, 0);
+  const totalPnl       = strategyBreakdown.reduce((s, r) => s + r.pnl, 0);
+  const totalPending   = strategyBreakdown.reduce((s, r) => s + r.pending, 0);
+  const totalClosed    = totalWins + totalLosses;
+  const totalWR        = totalClosed > 0 ? ((totalWins / totalClosed) * 100).toFixed(1) : '--';
+  const totalDeployed  = strategyBreakdown.reduce((s, r) => s + (r.deployed_est ?? 0), 0);
+  const totalBudgetCap = strategyBreakdown.reduce((s, r) => s + (r.budget ?? 0), 0);
+
+  // Real liquidity from CLOB live balance
+  const liquidCash  = Math.max(0, liveBalance - totalDeployed);
+  const deployedPct = liveBalance > 0 ? Math.round((totalDeployed / liveBalance) * 100) : 0;
+
+  const sorted = [...trades].sort((a, b) => b.ts - a.ts);
+
+  return (
+    <div className="flex flex-col">
+      {/* ── BUDGET OVERVIEW ─────────────────────────────────── */}
+      <div className="px-4 py-3 border-b border-terminal-border">
+        <div className="flex items-center gap-2 mb-3">
+          <span className="text-xs font-mono text-matrix tracking-widest">BUDGET OVERVIEW</span>
+        </div>
+
+        {/* ── Fila top: balance real CLOB ───────────── */}
+        <div className="grid font-mono text-2xs mb-1 gap-px" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-3xs text-terminal-muted tracking-widest">BALANCE CLOB</span>
+            <span className="text-matrix font-bold text-sm">${liveBalance > 0 ? liveBalance.toFixed(2) : '--'}</span>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-3xs text-terminal-muted tracking-widest">EN POSICIONES</span>
+            <span className="text-yellow-400 font-bold text-sm">~${totalDeployed.toFixed(2)}</span>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-3xs text-terminal-muted tracking-widest">CASH LIBRE</span>
+            <span className={`font-bold text-sm ${liquidCash > 20 ? 'text-matrix' : 'text-red-accent'}`}>
+              ~${liquidCash.toFixed(2)}
+            </span>
+          </div>
+        </div>
+
+        {/* utilization bar live balance */}
+        <div className="w-full h-1.5 bg-terminal-border rounded mb-3 overflow-hidden">
+          <div
+            className={`h-1.5 rounded transition-all ${deployedPct > 80 ? 'bg-red-accent' : deployedPct > 50 ? 'bg-yellow-400' : 'bg-matrix'}`}
+            style={{ width: `${Math.min(deployedPct, 100)}%` }}
+          />
+        </div>
+
+        {/* ── Módulos: cap asignado ─────────────────── */}
+        <div className="grid font-mono text-3xs mb-1 opacity-70" style={{ gridTemplateColumns: '7rem 1fr 6rem 6rem 6rem' }}>
+          <span className="text-terminal-muted">MÓDULO</span>
+          <span className="text-terminal-muted">CAP USO</span>
+          <span className="text-terminal-muted text-right">CAP $</span>
+          <span className="text-terminal-muted text-right">DEPLOYED</span>
+          <span className="text-terminal-muted text-right">LIBRE CAP</span>
+        </div>
+        {strategyBreakdown.filter(r => (r.budget ?? 0) > 0).map(r => {
+          const dep   = r.deployed_est ?? 0;
+          const bud   = r.budget ?? 0;
+          const avail = bud - dep;
+          const pct   = bud > 0 ? Math.round((dep / bud) * 100) : 0;
+          return (
+            <div key={r.name} className="grid font-mono text-3xs items-center mb-0.5"
+                 style={{ gridTemplateColumns: '7rem 1fr 6rem 6rem 6rem' }}>
+              <span className="text-matrix font-bold">{r.name}</span>
+              <div className="flex items-center gap-1 pr-2">
+                <div className="flex-1 h-0.5 bg-terminal-border">
+                  <div className={`h-0.5 ${pct > 100 ? 'bg-red-accent' : 'bg-matrix-mid'}`}
+                       style={{ width: `${Math.min(pct, 100)}%` }} />
+                </div>
+                <span className={`w-7 text-right ${pct > 100 ? 'text-red-accent' : 'text-terminal-muted'}`}>{pct}%</span>
+              </div>
+              <span className="text-terminal-muted text-right">${bud.toFixed(2)}</span>
+              <span className={`text-right ${dep > 0 ? 'text-yellow-400' : 'text-terminal-muted'}`}>${dep.toFixed(2)}</span>
+              <span className={`text-right text-3xs ${avail < 0 ? 'text-red-accent' : 'text-terminal-muted'}`}>${avail.toFixed(2)}</span>
+            </div>
+          );
+        })}
+        <div className="grid font-mono text-3xs mt-1 pt-1 border-t border-terminal-border"
+             style={{ gridTemplateColumns: '7rem 1fr 6rem 6rem 6rem' }}>
+          <span className="text-terminal-muted">CAP TOTAL</span>
+          <span />
+          <span className="text-terminal-muted text-right">${totalBudgetCap.toFixed(2)}</span>
+          <span className="text-yellow-400 text-right">${totalDeployed.toFixed(2)}</span>
+          <span className="text-terminal-muted text-right">${(totalBudgetCap - totalDeployed).toFixed(2)}</span>
+        </div>
+      </div>
+
+      {/* ── PERFORMANCE BREAKDOWN ───────────────────────────── */}
+      <div className="px-4 py-2 border-b border-terminal-border">
+        <span className="text-xs font-mono text-matrix tracking-widest">PERFORMANCE</span>
+      </div>
+
+      {/* Per-strategy rows */}
+      <StrategyBreakdown rows={strategyBreakdown} />
+
+      {/* Totals row */}
+      {strategyBreakdown.length > 0 && (
+        <div
+          className="grid font-mono text-3xs px-4 pt-1.5 pb-2 border-t border-terminal-border"
+          style={{ gridTemplateColumns: '10rem 12ch 14ch 8ch 10ch 10ch' }}
+        >
+          <span className="text-gold-accent font-bold tracking-widest">TOTAL</span>
+          <span className="text-terminal-muted">──────────</span>
+          <span className="text-terminal-muted">
+            <span className="text-matrix">{totalWins}W</span>
+            {' / '}
+            <span className="text-red-accent">{totalLosses}L</span>
+          </span>
+          <span className="text-matrix-mid">WR {totalWR}%</span>
+          <span className={totalPnl >= 0 ? 'text-matrix' : 'text-red-accent'}>
+            PnL {totalPnl >= 0 ? '+' : ''}${totalPnl.toFixed(2)}
+          </span>
+          <span className="text-yellow-400 text-right">[{totalPending} OPEN]</span>
+        </div>
+      )}
+
+      {/* Trade log toggle */}
+      <div className="border-t border-terminal-border px-4 py-1.5">
+        <button
+          onClick={() => setShowTrades(v => !v)}
+          className="text-3xs font-mono text-terminal-muted hover:text-matrix tracking-widest transition-colors"
+        >
+          {showTrades ? '▼' : '▶'} TRADE LOG ({sorted.length} entries)
+        </button>
+      </div>
+
+      {showTrades && (
+        <div className="overflow-y-auto" style={{ maxHeight: '400px' }}>
+          {/* Column headers */}
+          <div
+            className="grid font-mono text-3xs px-4 py-0.5 border-b border-terminal-border sticky top-0 bg-terminal-bg z-10"
+            style={{ gridTemplateColumns: '80px 7rem 1fr 42px 44px 52px' }}
+          >
+            <span className="text-terminal-muted">DATE</span>
+            <span className="text-terminal-muted">STRATEGY</span>
+            <span className="text-terminal-muted">MARKET</span>
+            <span className="text-terminal-muted text-right">SIZE</span>
+            <span className="text-terminal-muted text-right">RESULT</span>
+            <span className="text-terminal-muted text-right">PNL</span>
+          </div>
+
+          {sorted.map((t, i) => {
+            const d = new Date(t.ts * 1000);
+            const dateStr = `${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getDate().toString().padStart(2,'0')} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+            const pnlColor = t.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
+            const strategy = (t.leader ?? '?').toUpperCase().slice(0, 12);
+            return (
+              <div
+                key={`${t.token_id}-${i}`}
+                className="grid font-mono text-3xs px-4 py-0.5 border-b border-terminal-border last:border-0"
+                style={{ gridTemplateColumns: '80px 7rem 1fr 42px 44px 52px' }}
+              >
+                <span className="text-terminal-muted">{dateStr}</span>
+                <span className={t.won ? 'text-matrix' : 'text-red-accent'}>{strategy}</span>
+                <span className="text-terminal-muted truncate">{(t.title ?? '–').slice(0, 32)}</span>
+                <span className="text-terminal-muted text-right">${(t.size_usdc ?? 0).toFixed(1)}</span>
+                <span className={`${t.won ? 'text-matrix' : 'text-red-accent'} text-right`}>
+                  {t.won ? 'WIN' : 'LOSS'}
+                </span>
+                <span className={`${pnlColor} text-right`}>
+                  {t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -1059,6 +1245,15 @@ export default function Dashboard() {
                   <MasterControlPeriod />
                 </div>
 
+                {/* Strategy panel: AgentCards + BayesGauge side by side */}
+                <div className="grid grid-cols-2 gap-px bg-terminal-border" style={{ height: '320px' }}>
+                  <div className="bg-terminal-bg overflow-hidden">
+                    <AgentCards logs={allLogs} />
+                  </div>
+                  <div className="bg-terminal-bg overflow-hidden">
+                    <BayesGauge trades={trades} heartbeat={heartbeat} />
+                  </div>
+                </div>
 
                 {/* Projections */}
                 <div className="bg-terminal-bg" style={{ minHeight: '380px' }}>
@@ -1072,6 +1267,11 @@ export default function Dashboard() {
                 {/* Volatility Surface */}
                 <div className="bg-terminal-bg overflow-hidden" style={{ height: '320px' }}>
                   <VolatilitySurface trades={trades} />
+                </div>
+
+                {/* Global Trade Breakdown — all strategies, all numbers */}
+                <div className="bg-terminal-bg">
+                  <GlobalTradeBreakdown trades={trades} strategyBreakdown={strategyBreakdown} liveBalance={heartbeat?.balance ?? 0} />
                 </div>
               </div>
             )}

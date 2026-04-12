@@ -93,6 +93,17 @@ export interface Projections {
   monthly_breakdown: MonthlyBreakdownRow[];
 }
 
+// Module budgets (USDC) — kept in sync with engine constants
+const MODULE_BUDGETS: Record<string, number> = {
+  AUTO_BTC:      154.75,
+  AUTO_ETH:       25.00,
+  AUTO_SOL:       20.00,
+  AUTO_XRP:       30.00,
+  GENGAR:          0,    // uses shared CLOB balance
+  GENGAR_ELITE:    0,
+  LAT_ARB:         0,
+};
+
 export interface StrategyRow {
   name: string;
   wins: number;
@@ -102,6 +113,8 @@ export interface StrategyRow {
   win_rate: number;
   avg_stake: number;
   active: boolean;
+  budget: number;       // USDC allocated to this module
+  deployed_est: number; // estimated deployed = pending × avg_stake
 }
 
 export interface JournalStatsResponse {
@@ -120,6 +133,9 @@ const JOURNAL_PATH_BUNDLED = path.join(process.cwd(), 'public', 'data', 'journal
 // Additional journals read in local dev mode
 const AUTO_BTC_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_btc_journal.jsonl');
 const AUTO_BTC_JOURNAL_BUNDLED = path.join(process.cwd(), 'public', 'data', 'auto_btc_journal.jsonl');
+const AUTO_SOL_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_sol_journal.jsonl');
+const AUTO_XRP_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_xrp_journal.jsonl');
+const AUTO_ETH_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_eth_journal.jsonl');
 
 export interface AutoBtcEntry {
   ts: number;
@@ -153,12 +169,11 @@ async function readJournalFile(filePath: string): Promise<JournalEntry[]> {
   return entries;
 }
 
-async function readAutoBtcJournal(): Promise<AutoBtcEntry[]> {
-  const localExists = fs.existsSync(AUTO_BTC_JOURNAL);
-  const filePath = localExists ? AUTO_BTC_JOURNAL : AUTO_BTC_JOURNAL_BUNDLED;
-  if (!fs.existsSync(filePath)) return [];
+async function readAutoJournal(localPath: string, bundledPath?: string): Promise<AutoBtcEntry[]> {
+  const filePath = fs.existsSync(localPath) ? localPath : (bundledPath && fs.existsSync(bundledPath) ? bundledPath : null);
+  if (!filePath) return [];
 
-  const entries: AutoBtcEntry[] = [];
+  const raw: AutoBtcEntry[] = [];
   const rl = readline.createInterface({
     input: fs.createReadStream(filePath, { encoding: 'utf8' }),
     crlfDelay: Infinity,
@@ -167,12 +182,44 @@ async function readAutoBtcJournal(): Promise<AutoBtcEntry[]> {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      entries.push(JSON.parse(trimmed) as AutoBtcEntry);
+      raw.push(JSON.parse(trimmed) as AutoBtcEntry);
     } catch {
       // skip malformed lines
     }
   }
-  return entries;
+  // Dedup: keep first resolved entry per (title, outcome)
+  const seen = new Set<string>();
+  return raw.filter(e => {
+    if (!e.outcome) return true; // keep pending
+    const key = `${e.title?.slice(0, 55)}|${e.outcome}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Keep backward compat alias
+async function readAutoBtcJournal(): Promise<AutoBtcEntry[]> {
+  return readAutoJournal(AUTO_BTC_JOURNAL, AUTO_BTC_JOURNAL_BUNDLED);
+}
+
+/** Convert resolved auto-strategy entries to JournalEntry format for unified trade log */
+function autoEntriesToJournalEntries(entries: AutoBtcEntry[], leader: string): JournalEntry[] {
+  return entries
+    .filter(e => e.outcome === 'WIN' || e.outcome === 'LOSS')
+    .map(e => ({
+      ts: e.ts,
+      leader,
+      market_type: 'crypto',
+      token_id: `${leader}-${e.ts}`,
+      title: e.title ?? '',
+      entry_price: e.entry_price ?? 0,
+      exit_price: e.outcome === 'WIN' ? 1.0 : 0.0,
+      size_usdc: e.stake ?? 0,
+      pnl: e.pnl ?? 0,
+      won: e.outcome === 'WIN',
+      capital_allocated: e.stake ?? 0,
+    }));
 }
 
 async function readJournal(): Promise<JournalEntry[]> {
@@ -185,11 +232,21 @@ async function readJournal(): Promise<JournalEntry[]> {
   // Do NOT merge it here — mixing schemas corrupts computeStats() (won=undefined → loss).
   // AUTO_BTC stats are computed correctly and separately in computeStrategyBreakdown().
 
-  entries.sort((a, b) => a.ts - b.ts);
-  return entries;
+  // Dedup: skip duplicate entries for the same (title, won) to fix double-log bug
+  const seen = new Set<string>();
+  const deduped = entries.filter(e => {
+    if (e.won == null) return true; // keep pending entries
+    const key = `${e.title?.slice(0, 55)}|${e.won}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  deduped.sort((a, b) => a.ts - b.ts);
+  return deduped;
 }
 
-const ALL_STRATEGIES = ['AUTO_BTC', 'AUTO_SOL', 'AUTO_XRP', 'GENGAR', 'GENGAR_ELITE', 'LAT_ARB', 'WEEKLY_CRYPTO'] as const;
+const ALL_STRATEGIES = ['AUTO_BTC', 'AUTO_ETH', 'AUTO_SOL', 'AUTO_XRP', 'GENGAR', 'GENGAR_ELITE', 'LAT_ARB'] as const;
 
 function leaderToStrategy(leader: string): string | null {
   if (!leader || leader === '?') return null; // pending auto_btc — handled separately
@@ -199,7 +256,13 @@ function leaderToStrategy(leader: string): string | null {
   return null; // unrecognized — skip from journal strategy breakdown
 }
 
-function computeStrategyBreakdown(trades: JournalEntry[], autoBtcRaw: AutoBtcEntry[]): StrategyRow[] {
+function computeStrategyBreakdown(
+  trades: JournalEntry[],
+  autoBtcRaw: AutoBtcEntry[],
+  autoEthRaw: AutoBtcEntry[] = [],
+  autoSolRaw: AutoBtcEntry[] = [],
+  autoXrpRaw: AutoBtcEntry[] = [],
+): StrategyRow[] {
   const map = new Map<string, { wins: number; losses: number; pending: number; pnl: number; stakes: number[] }>();
 
   for (const s of ALL_STRATEGIES) {
@@ -217,20 +280,27 @@ function computeStrategyBreakdown(trades: JournalEntry[], autoBtcRaw: AutoBtcEnt
     row.stakes.push(t.size_usdc ?? 0);
   }
 
-  // Map auto_btc_journal.jsonl entries
-  const autoBtcRow = map.get('AUTO_BTC')!;
-  for (const e of autoBtcRaw) {
-    if (e.outcome === 'WIN') {
-      autoBtcRow.wins++;
-      autoBtcRow.pnl += e.pnl ?? 0;
-    } else if (e.outcome === 'LOSS') {
-      autoBtcRow.losses++;
-      autoBtcRow.pnl += e.pnl ?? 0;
-    } else {
-      autoBtcRow.pending++;
+  // Helper to map auto_*_journal.jsonl entries into a strategy row
+  function mapAutoEntries(entries: AutoBtcEntry[], strategyName: string) {
+    const row = map.get(strategyName)!;
+    for (const e of entries) {
+      if (e.outcome === 'WIN') {
+        row.wins++;
+        row.pnl += e.pnl ?? 0;
+      } else if (e.outcome === 'LOSS') {
+        row.losses++;
+        row.pnl += e.pnl ?? 0;
+      } else {
+        row.pending++;
+      }
+      row.stakes.push(e.stake ?? 0);
     }
-    autoBtcRow.stakes.push(e.stake ?? 0);
   }
+
+  mapAutoEntries(autoBtcRaw, 'AUTO_BTC');
+  mapAutoEntries(autoEthRaw, 'AUTO_ETH');
+  mapAutoEntries(autoSolRaw, 'AUTO_SOL');
+  mapAutoEntries(autoXrpRaw, 'AUTO_XRP');
 
   const result: StrategyRow[] = [];
   for (const name of ALL_STRATEGIES) {
@@ -240,6 +310,8 @@ function computeStrategyBreakdown(trades: JournalEntry[], autoBtcRaw: AutoBtcEnt
     const avg_stake = r.stakes.length > 0
       ? r.stakes.reduce((a, b) => a + b, 0) / r.stakes.length
       : 0;
+    const budget       = MODULE_BUDGETS[name] ?? 0;
+    const deployed_est = r.pending * avg_stake;
     result.push({
       name,
       wins: r.wins,
@@ -249,6 +321,8 @@ function computeStrategyBreakdown(trades: JournalEntry[], autoBtcRaw: AutoBtcEnt
       win_rate,
       avg_stake,
       active: true,
+      budget,
+      deployed_est,
     });
   }
   return result;
@@ -528,10 +602,28 @@ export async function GET() {
       const balance_history_validated = validateBalanceHistory(stats.balance_history);
       const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
       const projections = computeProjections(trades);
-      const autoBtcRaw = await readAutoBtcJournal();
-      const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw);
+      const [autoBtcRaw, autoEthRaw, autoSolRaw, autoXrpRaw] = await Promise.all([
+        readAutoBtcJournal(),
+        readAutoJournal(AUTO_ETH_JOURNAL),
+        readAutoJournal(AUTO_SOL_JOURNAL),
+        readAutoJournal(AUTO_XRP_JOURNAL),
+      ]);
+      const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw, autoEthRaw, autoSolRaw, autoXrpRaw);
+      const allTrades = [
+        ...trades,
+        ...autoEntriesToJournalEntries(autoBtcRaw, 'AUTO_BTC'),
+        ...autoEntriesToJournalEntries(autoEthRaw, 'AUTO_ETH'),
+        ...autoEntriesToJournalEntries(autoSolRaw, 'AUTO_SOL'),
+        ...autoEntriesToJournalEntries(autoXrpRaw, 'AUTO_XRP'),
+      ].sort((a, b) => a.ts - b.ts);
+      // Recalculate stats/projections from full trade set so curve & PnL include all strategies
+      const allStats = computeStats(allTrades);
+      const allXp    = computeXPData(allTrades);
+      const allBhv   = validateBalanceHistory(allStats.balance_history);
+      const allCap   = buildCapitalAllocatedMap(allTrades);
+      const allProj  = computeProjections(allTrades);
       return NextResponse.json(
-        { trades, stats, xp_data, balance_history_validated, capital_allocated_per_position, projections, strategy_breakdown },
+        { trades: allTrades, stats: allStats, xp_data: allXp, balance_history_validated: allBhv, capital_allocated_per_position: allCap, projections: allProj, strategy_breakdown },
         { headers: { 'Cache-Control': 'no-store' } },
       );
     } catch {
@@ -540,21 +632,42 @@ export async function GET() {
   }
 
   try {
-    const [trades, autoBtcRaw] = await Promise.all([readJournal(), readAutoBtcJournal()]);
+    const [trades, autoBtcRaw, autoEthRaw, autoSolRaw, autoXrpRaw] = await Promise.all([
+      readJournal(), readAutoBtcJournal(),
+      readAutoJournal(AUTO_ETH_JOURNAL),
+      readAutoJournal(AUTO_SOL_JOURNAL),
+      readAutoJournal(AUTO_XRP_JOURNAL),
+    ]);
     const stats  = computeStats(trades);
     const xp_data = computeXPData(trades);
     const balance_history_validated = validateBalanceHistory(stats.balance_history);
     const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
     const projections = computeProjections(trades);
-    const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw);
+    const strategy_breakdown = computeStrategyBreakdown(trades, autoBtcRaw, autoEthRaw, autoSolRaw, autoXrpRaw);
+
+    // Merge all strategies into one trade list, recalculate stats from it
+    const allTrades = [
+      ...trades,
+      ...autoEntriesToJournalEntries(autoBtcRaw, 'AUTO_BTC'),
+      ...autoEntriesToJournalEntries(autoEthRaw, 'AUTO_ETH'),
+      ...autoEntriesToJournalEntries(autoSolRaw, 'AUTO_SOL'),
+      ...autoEntriesToJournalEntries(autoXrpRaw, 'AUTO_XRP'),
+    ].sort((a, b) => a.ts - b.ts);
+
+    // stats/projections computed from ALL strategies so curve & PnL are accurate
+    const allStats = computeStats(allTrades);
+    const allXp    = computeXPData(allTrades);
+    const allBhv   = validateBalanceHistory(allStats.balance_history);
+    const allCap   = buildCapitalAllocatedMap(allTrades);
+    const allProj  = computeProjections(allTrades);
 
     const response: JournalStatsResponse = {
-      trades,
-      stats,
-      xp_data,
-      balance_history_validated,
-      capital_allocated_per_position,
-      projections,
+      trades: allTrades,
+      stats: allStats,
+      xp_data: allXp,
+      balance_history_validated: allBhv,
+      capital_allocated_per_position: allCap,
+      projections: allProj,
       strategy_breakdown,
     };
 

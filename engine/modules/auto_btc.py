@@ -1,20 +1,25 @@
 """
-AutoBTC — BB+StochRSI multi-asset para mercados Up/Down Polymarket.
+AutoBTC — BB+StochRSI para mercados BTC Up/Down Polymarket. BTC-only.
 
 Estrategia: mean reversion tecnica propia (sin copy trading).
   Modo 1  — BB+StochRSI (15m): WR=71.2% (datos reales Polymarket)
   Modo 2  — SMA5 (15m):        WR=76.2% (datos reales Polymarket)
   Upgrade — Dual-TF:           WR=88.9% cuando 15m y 5m confirman mismo lado
 
-Assets: BTC, ETH, SOL (multi-asset v9)
-Fuente de datos: Binance REST API (klines BTCUSDT + ETHUSDT + SOLUSDT 15m/5m)
+Asset: BTC-only (v10)
+Fuente de datos: Binance REST API (klines BTCUSDT 15m/5m)
 Resolucion: Chainlink oracle (mismo que Polymarket usa para settlement)
 
-Version: v9 (2026-04-09)
+Version: v10 (2026-04-12) — BTC-only (ETH → auto_eth.py)
+Cambios v10:
+  - BTC-only: ETH → engine/modules/auto_eth.py (BB_STD=1.8, WR=53.5% backtest)
+  - SUPPORTED_ASSETS reducido a {BTC} únicamente
+  - TOTAL_BUDGET: $84 → $100 (budget ETH liberado, asignado a BTC)
+  - MAX_OPEN_POS: 5 → 6 (más posiciones BTC con budget mayor)
+  - MAX_LOSS_PER_ASSET: $25 → $30 (BTC only, puede arriesgar más)
 Cambios v9:
-  - Multi-asset: BTC + ETH + SOL (3x mercados — 15 mercados SOL activos en Polymarket)
+  - Multi-asset: BTC + ETH + SOL (3x mercados)
   - SOL config: bb_std=2.30, atr_min_pct=0.0015 (validado MC Aronson p=0.005, Z=+5.4)
-  - XRP/DOGE descartados: no hay mercados Up-or-Down en Polymarket para esos assets
 Cambios v8:
   - Multi-asset: BTC + ETH (2x mercados)
   - Volume filter: vol > 1.3x vol_ma20 (validado Bitstamp 3m out-of-sample)
@@ -38,7 +43,7 @@ from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOp
 from core.config import CONFIG
 from engine.modules.risk_manager import KillSwitch
 
-BUY = "BUY"
+BUY  = "BUY"
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
@@ -46,23 +51,16 @@ INTERVAL_15M = "15m"
 INTERVAL_5M  = "5m"
 CANDLES_NEEDED = 30
 
-# ── Assets soportados (v10 — BTC+ETH only) ───────────────────────────────────
-# v10: SOL movido a auto_sol.py standalone (calibración independiente).
-#      XRP en auto_xrp.py standalone (con sesgo asimétrico).
-#      Este módulo maneja BTC + ETH con parámetros genéricos.
+# ── Assets soportados (v10 — BTC only) ───────────────────────────────────────
+# v10: ETH → engine/modules/auto_eth.py (BB_STD=1.8, WR=53.5% backtest)
+#      SOL → engine/modules/auto_sol.py (bb_std=2.30, sros=28, srob=72, atr=0.15%)
+#      XRP → engine/modules/auto_xrp.py (asym DOWN filter K>85, atr=0.12%)
 SUPPORTED_ASSETS = {
     "BTC": {
         "symbol":        "BTCUSDT",
         "market_kw":     ["btc", "bitcoin"],
-        "budget":        1.50,   # calibrado para balance real $3.40
+        "budget":        100.00,  # v10: ETH budget freed → full $100 to BTC
     },
-    "ETH": {
-        "symbol":        "ETHUSDT",
-        "market_kw":     ["eth", "ethereum", "ether"],
-        "budget":        1.00,   # calibrado para balance real $3.40
-    },
-    # SOL → engine/modules/auto_sol.py (bb_std=2.30, sros=28, srob=72, atr=0.15%)
-    # XRP → engine/modules/auto_xrp.py (asym DOWN filter K>85, atr=0.12%)
 }
 
 # ── Parametros de indicadores ─────────────────────────────────────────────────
@@ -100,7 +98,10 @@ GAMMA_API = "https://gamma-api.polymarket.com"
 CLOB_API  = "https://clob.polymarket.com"
 
 # ── Trading ───────────────────────────────────────────────────────────────────
-ENTRY_DELAY_S       = 120    # 2min minimum before expiry (secs_remaining >= ENTRY_DELAY_S+30=150s)
+ENTRY_DELAY_S           = 120     # 2min minimum before expiry (secs_remaining >= ENTRY_DELAY_S+30=150s)
+MAX_MARKET_REMAINING_S  = 7200    # máximo 2h hasta expiración — bloquea mercados "diarios" (April 17, etc.)
+                                  # Los mercados 5m/15m intraday expiran en <20min; cualquier cosa >2h
+                                  # es un mercado de precio diario/semanal (calibración no aplica).
 MAX_ENTRY_PRICE     = 0.62   # backtest parquet+API: EV negativo >0.63 en 15m
 MAX_ENTRY_PRICE_5M  = 0.55   # 5m más estricto — edge se estrecha antes
 MIN_ENTRY_PRICE     = 0.35
@@ -109,9 +110,9 @@ STAKE_HIGH_CONV     = 15.00  # 15m dual-TF confirmado — high conviction
 STAKE_5M            = 5.00   # 5m: WR 57% — above $5 min order size
 STAKE_SMA5          = 5.00   # SMA5: above min order size
 STAKE_RSI           = 5.00   # RSI standalone — above min order size
-MAX_LOSS_PER_ASSET  = 25.00  # max daily loss per asset (scaled for $149 bankroll)
-TOTAL_BUDGET    = 84.00  # $100 - $16 reasignados a elite_copy ($1.30/wallet × 20)
-MAX_OPEN_POS    = 5       # v9: 4→5 — budget $84 supports 5×$15=$75; 15m markets resolve fast
+MAX_LOSS_PER_ASSET  = 30.00  # v10: 25→30 — BTC only, can risk more per asset
+TOTAL_BUDGET    = 154.75  # v11: $100 + $54.75 depósito dedicado exclusivamente a AUTO_BTC
+MAX_OPEN_POS    = 9       # v11: 6→9 — budget $154.75 soporta 9×$15=$135; +3 posiciones simultáneas
 FEE_RATE        = 0.020
 MIN_EV_USDC     = 0.03
 
@@ -141,6 +142,7 @@ class AutoBTC:
         self._deployed_usdc:  float = 0.0
         self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
         self._recent_signals: set[str] = set()      # token_ids operados recientemente
+        self._journaled_resolved: set[str] = set()  # token_ids ya journaled como WIN/LOSS
 
         # Restore persisted open positions from disk (survive restarts)
         self._open_positions = self._load_positions()
@@ -162,7 +164,7 @@ class AutoBTC:
 
         assets_str = "+".join(SUPPORTED_ASSETS.keys())
         logging.info(
-            f"[AUTO_BTC] Iniciado v8 | Budget=${TOTAL_BUDGET} "
+            f"[AUTO_BTC] Iniciado v10 BTC-only | Budget=${TOTAL_BUDGET} "
             f"| Assets: {assets_str} | BB+StochRSI+VOL + SMA5 | Dual-TF: ON"
         )
 
@@ -547,6 +549,8 @@ class AutoBTC:
                 secs_remaining = end_ts - now_ts
                 if secs_remaining < ENTRY_DELAY_S + 30:
                     continue  # too close to expiry
+                if secs_remaining > MAX_MARKET_REMAINING_S:
+                    continue  # mercado diario/semanal — estrategia calibrada para 5m/15m solamente
 
                 candidates.append({
                     "token_id_yes": tokens[0],
@@ -800,8 +804,8 @@ class AutoBTC:
         self, asset_name: str, asset_cfg: dict
     ) -> None:
         """
-        v8: evalua señales para un asset específico (BTC o ETH).
-        Reutiliza la misma lógica BB+StochRSI/SMA5 con el símbolo correcto.
+        v10: evalua señales para BTC (único asset en este módulo).
+        ETH → auto_eth.py (BB_STD=1.8, WR=53.5% backtest).
         """
         symbol       = asset_cfg["symbol"]
         asset_kw     = asset_cfg["market_kw"]
@@ -820,17 +824,12 @@ class AutoBTC:
         if len(candles_15m) < CANDLES_NEEDED or len(candles_5m) < CANDLES_NEEDED:
             return
 
-        # Publish latest price to TG_STATE for dashboard charts
+        # Publish latest BTC price to TG_STATE for dashboard charts
         try:
             from engine.modules.tg_commands import TG_STATE
             latest_close = candles_15m[-1].get("close") if candles_15m else None
-            if latest_close is not None:
-                if asset_name == "BTC":
-                    TG_STATE["btc_price"] = float(latest_close)
-                elif asset_name == "ETH":
-                    TG_STATE["eth_price"] = float(latest_close)
-                elif asset_name == "SOL":
-                    TG_STATE["sol_price"] = float(latest_close)
+            if latest_close is not None and asset_name == "BTC":
+                TG_STATE["btc_price"] = float(latest_close)
         except Exception:
             pass
 
@@ -951,7 +950,7 @@ class AutoBTC:
                     executed_directions.add(sig_rsi)
 
     async def _evaluate_signals(self) -> None:
-        """v8: loop multi-asset — evalua BTC y ETH en paralelo."""
+        """v10: evalua señales para BTC (BTC-only desde v10)."""
         now_utc  = datetime.now(timezone.utc)
         hour_utc = now_utc.hour
         if hour_utc in EXCLUDED_HOURS_UTC:
@@ -1017,6 +1016,8 @@ class AutoBTC:
                         f"[AUTO_BTC] [LOSS]  {title[:45]}  "
                         f"-${abs(pnl):.2f}  (WR: {self._wins}/{self._total_trades})"
                     )
+                    # Acumular pérdida en KS por módulo (daily loss guard)
+                    asyncio.create_task(self.ks.record_loss(abs(pnl)))
                     # Acumular pérdida del día por asset para MAX_LOSS_PER_ASSET
                     signal_name_pos = pos.get("signal_name", "")
                     for asset_name in SUPPORTED_ASSETS:
@@ -1036,19 +1037,23 @@ class AutoBTC:
                 self._deployed_usdc = max(0.0, self._deployed_usdc - stake)
                 closed_tokens.append(token_id)
 
-                # Update journal
-                self._journal_write({
-                    "ts":           int(time.time()),
-                    "signal":       pos["signal_name"],
-                    "direction":    direction,
-                    "title":        title,
-                    "entry_price":  entry_px,
-                    "stake":        stake,
-                    "outcome":      "WIN" if won else "LOSS",
-                    "pnl":          round(pnl, 4),
-                    "atr":          round(pos.get("atr", 0.0), 2),
-                    "dual_tf":      pos.get("dual_tf", False),
-                })
+                # Update journal — guard against duplicate writes for the same token
+                if token_id not in self._journaled_resolved:
+                    self._journaled_resolved.add(token_id)
+                    self._journal_write({
+                        "ts":           int(time.time()),
+                        "signal":       pos["signal_name"],
+                        "direction":    direction,
+                        "title":        title,
+                        "entry_price":  entry_px,
+                        "stake":        stake,
+                        "outcome":      "WIN" if won else "LOSS",
+                        "pnl":          round(pnl, 4),
+                        "atr":          round(pos.get("atr", 0.0), 2),
+                        "dual_tf":      pos.get("dual_tf", False),
+                    })
+                else:
+                    logging.debug(f"[AUTO_BTC] journal dedup — token {token_id[:16]} ya registrado")
 
             except Exception as e:
                 logging.warning(f"[AUTO_BTC] _monitor_positions token error: {e}")

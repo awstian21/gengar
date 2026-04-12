@@ -4,6 +4,60 @@ import time
 from core.models import KillSwitchState
 from core.config import CONFIG
 
+
+class ModuleKillSwitch:
+    """
+    Kill switch por módulo: infraestructura compartida (nodo/latencia) +
+    daily-loss independiente por estrategia.
+
+    AUTO_BTC tiene límite alto (módulo probado, genera $20/día).
+    Alts tienen límite bajo (muestras pequeñas, sin edge confirmado).
+    Así un alt sangrando no para a AUTO_BTC.
+    """
+
+    def __init__(self, shared_ks: 'KillSwitch', max_daily_loss: float, module_name: str):
+        self._shared       = shared_ks
+        self.max_daily_loss = max_daily_loss
+        self.module_name   = module_name
+        self._daily_loss   = 0.0
+        self._lock         = asyncio.Lock()
+
+    # ── KillSwitch-compatible interface ───────────────────────────────────────
+
+    @property
+    def state(self):
+        """Proxy al estado de infraestructura compartido."""
+        return self._shared.state
+
+    async def check(self, poly_spread: float, gap_pct: float) -> bool:
+        # 1. Infraestructura compartida (nodo Polygon, latencia) — aplica a todos
+        if await self._shared.check(poly_spread, gap_pct):
+            return True
+        # 2. Daily loss del módulo individual
+        async with self._lock:
+            if self._daily_loss >= self.max_daily_loss:
+                logging.warning(
+                    f"[{self.module_name}] Daily loss ${self._daily_loss:.2f} "
+                    f">= límite ${self.max_daily_loss:.0f} — módulo pausado"
+                )
+                return True
+        return False
+
+    async def record_loss(self, loss_usdc: float):
+        """Acumula pérdida diaria del módulo."""
+        if loss_usdc > 0:
+            async with self._lock:
+                self._daily_loss += loss_usdc
+                logging.info(
+                    f"[{self.module_name}] daily_loss acumulada "
+                    f"${self._daily_loss:.2f} / ${self.max_daily_loss:.0f}"
+                )
+
+    def reset_daily(self):
+        self._daily_loss = 0.0
+        logging.info(f"[{self.module_name}] Daily loss reset.")
+
+
 class KillSwitch:
     def __init__(self):
         self.state       = KillSwitchState()

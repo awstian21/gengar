@@ -76,7 +76,7 @@ from core.block_monitor import block_monitor
 from core import live_bankroll
 from engine.modules.copy_trader import CopyTrader
 from engine.modules.market_maker import MarketMaker
-from engine.modules.risk_manager import KillSwitch
+from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 from engine.modules import tg_commands
 from engine.modules.haunter.haunter import Haunter
 from engine.modules import ws_broadcaster
@@ -163,6 +163,14 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] AutoXRP no disponible: {e}")
 
+_auto_eth_cls = None
+try:
+    from engine.modules.auto_eth import AutoETH
+    _auto_eth_cls = AutoETH
+    logging.info("[ENGINE] AutoETH disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoETH no disponible: {e}")
+
 _weekly_crypto_cls = None
 try:
     from engine.modules.weekly_crypto_trader import WeeklyCryptoTrader
@@ -225,7 +233,17 @@ async def main():
     bankroll_effective = live_snap.total
     logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
 
-    kill_switch  = KillSwitch()
+    # ── Kill switches ─────────────────────────────────────────────────────────
+    # shared_ks: infraestructura (nodo Polygon, latencia) — para todos si la red falla
+    # Cada auto-módulo tiene su propio límite de daily-loss independiente:
+    #   AUTO_BTC  → $25  (módulo probado, 87.5% WR, genera ~$20/día)
+    #   AUTO_ETH/SOL/XRP → $8  (muestras pequeñas, unproven)
+    # Así un alt sangrando no detiene a AUTO_BTC.
+    kill_switch  = KillSwitch()   # alias para copy_trader y módulos legacy
+    ks_btc = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_BTC")
+    ks_sol = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_SOL")
+    ks_xrp = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_XRP")
+    ks_eth = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_ETH")
 
     # SharedLogHub — single eth_subscribe for OrderFilled, shared by 3 consumers
     log_hub = None
@@ -309,18 +327,14 @@ async def main():
     #     pattern_trader = _pattern_trader_cls(client=client, kill_switch=kill_switch)
     #     tasks.append(_safe_run("PatternTrader", pattern_trader.run()))
 
-    # EliteCopyTrader — ACTIVO: replica top-20 wallets elite (WR>60%)
-    if _elite_copy_trader_cls is not None:
-        try:
-            elite_ct = _elite_copy_trader_cls(
-                client=client,
-                bankroll=CONFIG.bankroll_usdc,
-                kill_switch=kill_switch,
-            )
-            tasks.append(_safe_run("EliteCopyTrader", elite_ct.run()))
-            logging.info("[ENGINE] EliteCopyTrader añadido al gather")
-        except Exception as e:
-            logging.warning(f"[ENGINE] EliteCopyTrader no pudo instanciar: {e}")
+    # EliteCopyTrader — DESACTIVADO (2026-04-12)
+    # Razón: 1W/1L en sesión real, $26 capital fragmentado en 20 wallets a $1.30c/u.
+    # Slippage 49-52% constante: cuando detectamos la señal el precio ya se movió.
+    # Capital reasignado a módulos con edge probado (GENGAR crypto_5m 90% WR).
+    # Reactivar cuando tengamos señales on-chain pre-chain (chain_watcher lag <200ms).
+    # if _elite_copy_trader_cls is not None:
+    #     elite_ct = _elite_copy_trader_cls(client=client, bankroll=CONFIG.bankroll_usdc, kill_switch=kill_switch)
+    #     tasks.append(_safe_run("EliteCopyTrader", elite_ct.run()))
 
     # BracketSniper — ACTIVO v5: Fase 1 BACKTEST_MODE=True, solo logging (cero trades reales)
     # Acumula bursts para validar → Fase 2 cuando ≥20 bursts confirmados
@@ -341,32 +355,41 @@ async def main():
     #     btc_copy = _btc_copy_cls(client=client, kill_switch=kill_switch)
     #     tasks.append(_safe_run("BtcCopyTrader", btc_copy.run()))
 
-    # AutoBTC — ACTIVO v10: BTC+ETH mean-reversion (SOL movido a auto_sol.py)
+    # AutoBTC — ACTIVO v11: kill switch propio $25/día (probado, 87.5% WR)
     if _auto_btc_cls is not None:
         try:
-            auto_btc = _auto_btc_cls(client=client, kill_switch=kill_switch)
+            auto_btc = _auto_btc_cls(client=client, kill_switch=ks_btc)
             tasks.append(_safe_run("AutoBTC", auto_btc.run()))
-            logging.info("[ENGINE] AutoBTC añadido al gather")
+            logging.info("[ENGINE] AutoBTC añadido al gather [KS independiente $25/día]")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoBTC no pudo instanciar: {e}")
 
-    # AutoSOL — ACTIVO v1: SOL standalone (bb_std=2.30, sros=28, Aronson p=0.005)
+    # AutoSOL — ACTIVO v1: kill switch propio $8/día (unproven, muestra mínima)
     if _auto_sol_cls is not None:
         try:
-            auto_sol = _auto_sol_cls(client=client, kill_switch=kill_switch)
+            auto_sol = _auto_sol_cls(client=client, kill_switch=ks_sol)
             tasks.append(_safe_run("AutoSOL", auto_sol.run()))
-            logging.info("[ENGINE] AutoSOL añadido al gather")
+            logging.info("[ENGINE] AutoSOL añadido al gather [KS independiente $8/día]")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoSOL no pudo instanciar: {e}")
 
-    # AutoXRP — ACTIVO v1: XRP standalone asimétrico (DOWN filter K>85, Aronson p=0.005)
+    # AutoXRP — ACTIVO v1: kill switch propio $8/día (unproven, 2 trades)
     if _auto_xrp_cls is not None:
         try:
-            auto_xrp = _auto_xrp_cls(client=client, kill_switch=kill_switch)
+            auto_xrp = _auto_xrp_cls(client=client, kill_switch=ks_xrp)
             tasks.append(_safe_run("AutoXRP", auto_xrp.run()))
-            logging.info("[ENGINE] AutoXRP añadido al gather")
+            logging.info("[ENGINE] AutoXRP añadido al gather [KS independiente $8/día]")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoXRP no pudo instanciar: {e}")
+
+    # AutoETH — ACTIVO v1: kill switch propio $8/día (0 trades, sin confirmar edge)
+    if _auto_eth_cls is not None:
+        try:
+            auto_eth = _auto_eth_cls(client=client, kill_switch=ks_eth)
+            tasks.append(_safe_run("AutoETH", auto_eth.run()))
+            logging.info("[ENGINE] AutoETH añadido al gather [KS independiente $8/día]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoETH no pudo instanciar: {e}")
 
     # WeeklyCryptoTrader — ACTIVO v1: edge fundamental en mercados semanales/diarios
     # BTC/ETH price prediction (above/dip/reach). Budget=$15, MaxTrade=$2.50.

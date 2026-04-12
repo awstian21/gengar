@@ -8,18 +8,24 @@ Validación académica:
   Backtest dual_tf:    338 trades, WR=60.1%, EV=+$2.70/trade, +$912 total PnL
   Referencia:          Wu (2025, arXiv 2501.09911) — post-ETF BTC-altcoin decoupling
 
-Parámetros SOL-específicos:
-  BB std dev:     2.30 (vs BTC 2.25 — SOL más volátil, bandas más amplias)
-  StochRSI OS:    28   (vs BTC 30 — entradas más agresivas en oversold)
-  StochRSI OB:    72   (vs BTC 70)
-  ATR min %:      0.15% (vs BTC 0.08% — SOL tiene ATR ~2x mayor)
-  Vol spike mult: 1.05× (v9.1: 1.15→1.05 — vol live 0.26x nunca alcanzaba 1.15x → 0 señales)
-  SMA5 threshold: 0.50% (vs BTC 0.40%)
+Parámetros SOL-específicos (v1.3 — bt_sol_xrp_v1.py, 5000 candles 2026-02-16 → 2026-04-10):
+  BB std dev:     2.00 (v1.2: 2.30 → 2.00 — bandas más ajustadas = señales más fuertes)
+  StochRSI OS:    28   (sin cambio)
+  StochRSI OB:    72   (sin cambio)
+  ATR min %:      0.10% (v1.2: 0.15% → 0.10% — permite más señales en sesiones quietas)
+  Vol spike mult: 1.10× (v1.2: 1.05→1.10 — filtro más estricto, mejor calidad señal)
+  SMA5 threshold: 0.40% (v1.2: 0.50% → 0.40% — más sensible)
+
+Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.45):
+  n=125, WR=46.4%, EV=+$0.005/trade @ ep=0.45
+  Nota: WR 46.4% es insuficiente para ep=0.50 (requiere >51%); señales marginalmente rentables solo a ep<=0.45
+  Acción: parámetros optimizados aumentan trade count (74→125) y mejoran WR (+7.2pp vs baseline)
+  TEMA21 gate, session filter, triple-agree: HURTS en este dataset — NO aplicados
 
 Fuente: Binance REST API (SOLUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket SOL/USD)
 
-Version: v1.2 (2026-04-10) — BTC momentum filter (3-candle streak DOWN → skip, WR 52%)
+Version: v1.6 (2026-04-12) — Session hours calibrados con parquet 400 tokens: excluidos 00,01,09,10,18,22,23 (WR<44%); mejores: 12h(71%),20h(71%),06h(69%)
 """
 
 import asyncio
@@ -42,7 +48,8 @@ from engine.modules.ta_indicators import (
     calc_bb, calc_rsi, calc_stochrsi, calc_sma, calc_vol_ma, calc_atr,
 )
 
-BUY = "BUY"
+BUY  = "BUY"
+SELL = "SELL"
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES = "https://api.binance.com/api/v3/klines"
@@ -55,39 +62,47 @@ MARKET_KW    = ["solana"]      # "sol" es genérico — solo "solana" es seguro
 GAMMA_API    = "https://gamma-api.polymarket.com"
 CLOB_API     = "https://clob.polymarket.com"
 
-# ── Indicadores — calibración SOL (Aronson-validated) ─────────────────────────
+# ── Indicadores — calibración SOL (v1.3 — bt_sol_xrp_v1.py grid backtest) ──────
 BB_PERIOD          = 20
-BB_STD             = 2.30     # SOL: bandas más amplias (vol ~4-6% diario vs BTC ~2-3%)
+BB_STD             = 2.00     # v1.3: 2.30→2.00 — bandas más ajustadas = señales más extremas/confiables
 STOCHRSI_RSI_P     = 14
 STOCHRSI_STOCH_P   = 14
 STOCHRSI_K_P       = 3
-STOCHRSI_OVERSOLD  = 28       # SOL: más agresivo en OS (mean-reversion más fuerte)
-STOCHRSI_OVERBOUGHT = 72      # SOL: simétrico con OS
+STOCHRSI_OVERSOLD  = 28       # sin cambio
+STOCHRSI_OVERBOUGHT = 72      # sin cambio
 SMA5_PERIOD        = 5
-SMA5_THRESHOLD     = 0.005    # 0.50% desviación (vs BTC 0.40%)
+SMA5_THRESHOLD     = 0.004    # v1.3: 0.005→0.004 — 0.40% desviación (más sensible)
 ATR_PERIOD         = 14
-ATR_MIN_PCT        = 0.0015   # 0.15% mínimo (SOL ATR ~2x BTC)
-ATR_HIGH_5M_PCT    = 0.0010   # 0.10% para confirmar 5m
+ATR_MIN_PCT        = 0.0010   # v1.3: 0.0015→0.0010 — 0.10% mínimo (más señales, filtradas por vol)
+ATR_HIGH_5M_PCT    = 0.0008   # v1.3: 0.0010→0.0008 — para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.05     # v9.1: 1.15→1.05 — vol=0.26x jamás alcanzaba 1.15x (0 señales live);
-                               # parquet SOL mid-range WR=51.3% (+4.8pp, mejor asset) sin requerir spikes
-EXCLUDED_HOURS_UTC = [13]     # US market open
+VOL_SPIKE_MULT     = 1.10     # v1.3: 1.05→1.10 — filtro vol más estricto para mejorar calidad señal
+EXCLUDED_HOURS_UTC = [0, 1, 9, 10, 18, 22, 23]  # v1.6: calibrado parquet 400 tokens — WR<44% excluidos
 
 # ── Trading ───────────────────────────────────────────────────────────────────
-MAX_ENTRY_PRICE    = 0.62
-MAX_ENTRY_PRICE_5M = 0.55
+MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — SOL más volátil que BTC; EV negativo >0.47 en altcoins
+MAX_ENTRY_PRICE_5M = 0.45     # v2: 0.55→0.45 — 5m altcoin más estricto (mayor spread/vol)
 MIN_ENTRY_PRICE    = 0.35
 STAKE_NORMAL       = 8.00
 STAKE_HIGH_CONV    = 15.00    # dual-TF confirmed
 STAKE_5M           = 5.00
 STAKE_SMA5         = 5.00
 STAKE_RSI          = 5.00
-TOTAL_BUDGET       = 35.00    # v9: $25→$35 — Aronson Z=+3.95 justifica más capital
+TOTAL_BUDGET       = 20.00    # v1.4: 35→20 — WR~50%, reducir hasta validar más trades
 MAX_OPEN_POS       = 4        # v9: 3→4 — 15m markets resolve fast, budget supports 4×$8=$32
 MAX_LOSS_DAY       = 15.00    # max daily loss
 FEE_RATE           = 0.020
 MIN_EV_USDC        = 0.03
-ENTRY_DELAY_S      = 120
+ENTRY_DELAY_S           = 120
+MAX_MARKET_REMAINING_S  = 7200   # bloquear mercados diarios (>2h) — calibración solo 5m/15m
+
+# ── Risk management — stop-loss ───────────────────────────────────────────────
+# Si el precio cae a ≤ STOP_LOSS_PRICE, vender en CLOB y recuperar ~47% del stake
+# en lugar de perder 100% al resolver. SOL es mucho más volátil que BTC.
+# Ejemplo: entrada 0.45 → stop 0.22 → recupera $0.22/$0.45 = 49% del capital.
+STOP_LOSS_PRICE    = 0.22     # exit si precio ≤ 0.22 (perdido >51% del valor de entrada)
+PROFIT_LOCK_PRICE  = 0.82     # si precio llega a ≥ 0.82, activar trailing stop
+PROFIT_TRAIL_STOP  = 0.68     # trailing stop level cuando profit lock activo
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE = "logs/auto_sol_journal.jsonl"
@@ -107,6 +122,7 @@ class AutoSOL:
         self._deployed:    float = 0.0
         self._positions:   dict[str, dict] = {}
         self._recent:      set[str] = set()
+        self._journaled_resolved: set[str] = set()
         self._total:       int   = 0
         self._wins:        int   = 0
         self._losses:      int   = 0
@@ -117,7 +133,7 @@ class AutoSOL:
         self._journal      = TradeJournal()
 
         logging.info(
-            f"{TAG} Iniciado v1 | Budget=${TOTAL_BUDGET} | {SYMBOL} | "
+            f"{TAG} Iniciado v1.4 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
             f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
             f"+VOL({VOL_SPIKE_MULT}x) | Dual-TF: ON"
         )
@@ -281,9 +297,22 @@ class AutoSOL:
                     elif price5 >= upper5 and k5 > STOCHRSI_OVERBOUGHT:
                         r["bb_5m"] = "DOWN"
 
-        # ── Dual-TF ──────────────────────────────────────────────────────
-        if r["bb_15m"] and r["bb_5m"] and r["bb_15m"] == r["bb_5m"]:
-            r["dual_tf"] = True
+        # ── Dual-TF v2: 15m BB extremo + confirmación momentum 5m ───────
+        # Anterior: requería BB en AMBOS TFs → nunca disparaba (0/32 trades).
+        # Nueva definición: señal 15m (BB extremo) + 5m momentum confirma dirección.
+        # UP: 5m RSI < 40 o StochRSI_K < 38 → precio también bajó en 5m (rebote probable)
+        # DOWN: 5m RSI > 60 o StochRSI_K > 62 → precio también subió en 5m (caída probable)
+        if r["bb_15m"] and len(c5) >= CANDLES_NEEDED:
+            sc5     = c5[:-1]
+            closes5 = [c["close"] for c in sc5]
+            rsi5    = calc_rsi(closes5, 14)
+            k5_dual = calc_stochrsi(closes5, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+            if r["bb_15m"] == "UP":
+                if (rsi5 is not None and rsi5 < 40) or (k5_dual is not None and k5_dual < 38):
+                    r["dual_tf"] = True
+            elif r["bb_15m"] == "DOWN":
+                if (rsi5 is not None and rsi5 > 60) or (k5_dual is not None and k5_dual > 62):
+                    r["dual_tf"] = True
 
         return r
 
@@ -344,6 +373,8 @@ class AutoSOL:
                 remaining = end_ts - now
                 if remaining < ENTRY_DELAY_S + 30:
                     continue
+                if remaining > MAX_MARKET_REMAINING_S:
+                    continue  # mercado diario/semanal — estrategia calibrada solo 5m/15m
 
                 candidates.append({
                     "token_yes": tokens[0], "token_no": tokens[1],
@@ -595,6 +626,8 @@ class AutoSOL:
                         done.add(s1)
 
         # Signal 2: SMA5 15m
+        # NOTA: backtest v1.4 revela counter-trend WR=51.9% > aligned WR=49.9%
+        # → SOL desacopla de BTC (Wu 2025). NO aplicar filtro BTC a SMA5/RSI/BB5m en SOL.
         s2 = sigs["sma5_15m"]
         if s2 and s2 not in done:
             mkt = await self._find_market(s2, "15m")
@@ -628,6 +661,55 @@ class AutoSOL:
                     await self._place(s4, tid, px, STAKE_RSI, mkt["title"],
                                       "RSI_15M_SOL", atr, False)
 
+    # ── Early exit (stop-loss / trailing stop) ────────────────────────────────
+
+    async def _sell_position(self, tid: str, pos: dict, reason: str) -> Optional[float]:
+        """Vende posición en CLOB para salida anticipada (stop-loss o trailing stop).
+        Retorna el precio de salida si la orden se ejecutó, None si falló.
+        Recupera capital parcial en lugar de esperar resolución a 0¢.
+        """
+        size  = pos.get("size", 0.0)
+        epx   = pos.get("entry_price", 0.0)
+        title = pos.get("title", tid[:20])
+
+        # Precio actual (ask proxy para fair value mid-market)
+        px = await self._get_price(tid)
+        if not px or px < 0.02:
+            return None
+
+        # Vender ligeramente por debajo del ask para garantizar fill
+        sell_px = max(0.02, round(px - 0.01, 2))
+        logging.info(
+            f"{TAG} [{reason}] SALIDA ANTICIPADA {title[:40]} "
+            f"entry={epx:.2f} cur={px:.2f} sell@{sell_px:.2f} "
+            f"(recuperando {sell_px/epx*100:.0f}% del stake)"
+        )
+
+        if CONFIG.dry_run:
+            return sell_px
+
+        try:
+            loop  = asyncio.get_event_loop()
+            order = await loop.run_in_executor(
+                None,
+                lambda: self.client.create_order(
+                    OrderArgs(token_id=tid, price=sell_px, size=size, side=SELL),
+                    options=PartialCreateOrderOptions(tick_size="0.01"),
+                ),
+            )
+            resp = await loop.run_in_executor(
+                None,
+                lambda: self.client.post_order(order, OrderType.FOK),
+            )
+            if resp.get("success"):
+                logging.info(f"{TAG} [{reason}] Venta ejecutada @ {sell_px:.2f}")
+                return sell_px
+            logging.warning(f"{TAG} [{reason}] Venta rechazada: {resp.get('errorMsg')}")
+            return None
+        except Exception as e:
+            logging.warning(f"{TAG} _sell_position error: {e}")
+            return None
+
     # ── Position monitor ──────────────────────────────────────────────────────
 
     async def _monitor(self) -> None:
@@ -639,23 +721,61 @@ class AutoSOL:
                 px = await self._get_price(tid)
                 if px is None:
                     continue
-                if px >= 0.95:
-                    won = True
-                elif px <= 0.05:
-                    won = False
-                else:
-                    continue
 
+                epx   = pos["entry_price"]
                 stake = pos["stake"]
                 size  = pos["size"]
-                epx   = pos["entry_price"]
                 title = pos["title"]
 
-                pnl = (size * (1.0 - epx) - stake * FEE_RATE) if won else -stake
+                # Update peak price seen (for trailing stop)
+                max_px = pos.get("max_price", epx)
+                if px > max_px:
+                    pos["max_price"] = px
+                    max_px = px
+
+                # ── Determine exit condition ──────────────────────────────
+                exit_px  = None
+                early    = False   # True = early CLOB exit (not full resolution)
+
+                if px >= 0.95:
+                    won     = True
+                    exit_px = 1.0
+                elif px <= 0.05:
+                    won     = False
+                    exit_px = 0.0
+                elif px <= STOP_LOSS_PRICE:
+                    # Stop-loss: precio cayó >51% desde la entrada típica
+                    sell_px = await self._sell_position(tid, pos, "STOP_LOSS")
+                    if sell_px is None:
+                        continue   # orden rechazada, reintentar próximo ciclo
+                    won     = False
+                    exit_px = sell_px
+                    early   = True
+                elif max_px >= PROFIT_LOCK_PRICE and px <= PROFIT_TRAIL_STOP:
+                    # Trailing stop: llegamos a ≥0.82 y luego cayó a ≤0.68 — asegurar ganancias
+                    sell_px = await self._sell_position(tid, pos, "TRAIL_STOP")
+                    if sell_px is None:
+                        continue
+                    won     = True
+                    exit_px = sell_px
+                    early   = True
+                else:
+                    continue  # todavía en juego
+
+                # ── Calcular P&L ──────────────────────────────────────────
+                if early:
+                    # Salida parcial: recuperamos exit_px * size
+                    recovered = exit_px * size
+                    pnl = recovered - stake  # (fees ya descontadas en el spread)
+                elif won:
+                    pnl = size * (1.0 - epx) - stake * FEE_RATE
+                else:
+                    pnl = -stake
+
                 self._total += 1
                 self._pnl_total += pnl
 
-                if won:
+                if pnl >= 0:
                     self._wins += 1
                     logging.info(
                         f"{TAG} [WIN]  {title[:45]}  +${pnl:.2f}  "
@@ -664,8 +784,9 @@ class AutoSOL:
                 else:
                     self._losses += 1
                     self._loss_today += abs(pnl)
+                    asyncio.create_task(self.ks.record_loss(abs(pnl)))
                     logging.info(
-                        f"{TAG} [LOSS]  {title[:45]}  -${abs(pnl):.2f}  "
+                        f"{TAG} [LOSS]  {title[:45]}  ${pnl:.2f}  "
                         f"(WR: {self._wins}/{self._total})"
                     )
 
@@ -676,7 +797,7 @@ class AutoSOL:
                 try:
                     from engine.modules.tg_commands import TG_STATE
                     TG_STATE["open_positions"].pop(tid, None)
-                    if won:
+                    if pnl >= 0:
                         TG_STATE["wins"] = TG_STATE.get("wins", 0) + 1
                     else:
                         TG_STATE["losses"] = TG_STATE.get("losses", 0) + 1
@@ -684,21 +805,25 @@ class AutoSOL:
                 except Exception:
                     pass
 
-                # Journal entry
-                self._journal.record(JournalEntry(
-                    ts=time.time(), leader="AUTO_SOL", market_type="crypto_updown",
-                    token_id=tid, title=title, entry_price=epx,
-                    exit_price=1.0 if won else 0.0, size_usdc=stake,
-                    pnl=round(pnl, 4), won=won,
-                    p_win_estimated=0.601 if pos.get("dual_tf") else 0.60,
-                    strategy="AUTO_SOL",
-                ))
+                # Journal entry — guard against duplicate writes for the same token
+                if tid not in self._journaled_resolved:
+                    self._journaled_resolved.add(tid)
+                    self._journal.record(JournalEntry(
+                        ts=time.time(), leader="AUTO_SOL", market_type="crypto_updown",
+                        token_id=tid, title=title, entry_price=epx,
+                        exit_price=exit_px, size_usdc=stake,
+                        pnl=round(pnl, 4), won=(pnl >= 0),
+                        p_win_estimated=0.601 if pos.get("dual_tf") else 0.60,
+                        strategy="AUTO_SOL",
+                    ))
 
-                self._jwrite({"ts": int(time.time()), "signal": pos["signal"],
-                              "direction": pos["direction"], "title": title,
-                              "entry_price": epx, "stake": stake,
-                              "outcome": "WIN" if won else "LOSS",
-                              "pnl": round(pnl, 4), "dual_tf": pos.get("dual_tf")})
+                    outcome = "WIN" if pnl >= 0 else ("STOP_LOSS" if early else "LOSS")
+                    self._jwrite({"ts": int(time.time()), "signal": pos["signal"],
+                                  "direction": pos["direction"], "title": title,
+                                  "entry_price": epx, "stake": stake,
+                                  "outcome": outcome, "exit_price": exit_px,
+                                  "pnl": round(pnl, 4), "dual_tf": pos.get("dual_tf"),
+                                  "early_exit": early})
             except Exception as e:
                 logging.warning(f"{TAG} monitor error: {e}")
 

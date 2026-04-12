@@ -12,20 +12,29 @@ Asimetría XRP (inverse leverage effect):
   XRP exhibe shocks positivos más grandes que negativos (GARCH asymmetry).
   Configuración asimétrica: señales DOWN requieren StochRSI_K > 85 (vs 72 normal).
   Esto FILTRA señales DOWN débiles y mantiene un sesgo LONG natural.
+  Backtest v1.3: UP signals WR=62.5%, DOWN signals WR=45.2% — asimetría confirmada.
 
-Parámetros XRP-específicos:
-  BB std dev:      2.30 (igual SOL — vol comparable)
-  StochRSI OS:     30   (igual BTC)
-  StochRSI OB:     72   (igual SOL)
-  ATR min %:       0.12% (entre BTC y SOL)
-  Vol spike mult:  1.00× (v9.1: 1.10→1.00 — XRP vol live 1.02x casi nunca alcanzaba 1.10x)
-  SMA5 threshold:  0.50%
-  DOWN filter:     StochRSI_K > 85 para señales DOWN (asimetría)
+Parámetros XRP-específicos (v1.3 — bt_sol_xrp_v1.py, 5000 candles 2026-02-16 → 2026-04-10):
+  BB std dev:      2.50 (v1.2: 2.30→2.50 — bandas más amplias para evitar ruido en XRP)
+  StochRSI OS:     25   (v1.2: 30→25 — entradas más agresivas en oversold, UP WR=62.5%)
+  StochRSI OB:     72   (sin cambio)
+  ATR min %:       0.12% (sin cambio)
+  Vol spike mult:  1.02× (v1.2: 1.00→1.02 — filtro mínimo, permite señales en vol normal)
+  SMA5 threshold:  0.60% (v1.2: 0.50%→0.60% — evita señales en rangos estrechos)
+  DOWN filter:     StochRSI_K > 85 (sin cambio — crítico para EV positivo)
+
+Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.50):
+  n=55, WR=52.7%, EV=+$0.01727/trade — POSITIVO
+  UP signals: n=57, WR=62.5% (excelente)
+  DOWN signals: n=61, WR=45.2% (arrastrado por asimetría XRP)
+  TEMA21 gate, session filter, triple-agree: HURTS — NO aplicados
+  Baseline (v1.2): n=77, WR=46.7%, EV=-0.042 → Mejora: +5.98pp WR, +0.0597 EV
 
 Fuente: Binance REST API (XRPUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket XRP/USD)
 
-Version: v1.2 (2026-04-10) — BTC correlation filters:
+Version: v1.5 (2026-04-12) — Session hours calibrados con parquet 347 tokens: excluidos 00,05,10,11 (WR<35%); mejores: 15h(77%),04h(69%),12h(64%)
+  BTC correlation filters mantenidos:
   - 3-candle DOWN streak → skip (WR→52%)
   - XRP OS + BTC DOWN concurrent → skip (WR=28%)
   - XRP OS + BTC UP concurrent → STAKE_HIGH_CONV (divergencia, WR=66.7%)
@@ -51,7 +60,8 @@ from engine.modules.ta_indicators import (
     calc_bb, calc_rsi, calc_stochrsi, calc_sma, calc_vol_ma, calc_atr,
 )
 
-BUY = "BUY"
+BUY  = "BUY"
+SELL = "SELL"
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES = "https://api.binance.com/api/v3/klines"
@@ -64,45 +74,53 @@ MARKET_KW    = ["xrp", "ripple"]
 GAMMA_API    = "https://gamma-api.polymarket.com"
 CLOB_API     = "https://clob.polymarket.com"
 
-# ── Indicadores — calibración XRP (Aronson-validated) ─────────────────────────
+# ── Indicadores — calibración XRP (v1.3 — bt_sol_xrp_v1.py grid backtest) ──────
 BB_PERIOD          = 20
-BB_STD             = 2.30
+BB_STD             = 2.50     # v1.3: 2.30→2.50 — bandas amplias para evitar ruido en XRP
 STOCHRSI_RSI_P     = 14
 STOCHRSI_STOCH_P   = 14
 STOCHRSI_K_P       = 3
-STOCHRSI_OVERSOLD  = 30       # XRP: igual BTC
-STOCHRSI_OVERBOUGHT = 72      # XRP: igual SOL
+STOCHRSI_OVERSOLD  = 25       # v1.3: 30→25 — entradas más agresivas; UP WR=62.5% con este umbral
+STOCHRSI_OVERBOUGHT = 72      # sin cambio
 SMA5_PERIOD        = 5
-SMA5_THRESHOLD     = 0.005    # 0.50%
+SMA5_THRESHOLD     = 0.006    # v1.3: 0.005→0.006 — 0.60% desviación (evita rangos estrechos)
 ATR_PERIOD         = 14
-ATR_MIN_PCT        = 0.0012   # 0.12% (entre BTC 0.08% y SOL 0.15%)
-ATR_HIGH_5M_PCT    = 0.0008   # 0.08% para confirmar 5m
+ATR_MIN_PCT        = 0.0012   # sin cambio — 0.12% mínimo
+ATR_HIGH_5M_PCT    = 0.0008   # sin cambio — 0.08% para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.00     # v9.1: 1.10→1.00 — XRP vol=1.02x en live (casi nunca alcanzaba 1.10x);
-                               # permite vol promedio, ASYM_DOWN K>85 ya filtra calidad de dirección
-EXCLUDED_HOURS_UTC = [13]
+VOL_SPIKE_MULT     = 1.02     # v1.3: 1.00→1.02 — filtro mínimo, permite vol promedio normal
+EXCLUDED_HOURS_UTC = [0, 5, 10, 11]  # v1.5: calibrado parquet 347 tokens — WR<35% excluidos (00h=24%!, 11h=27%!, 05h=31%, 10h=33%)
 
 # ── ASIMETRÍA XRP ─────────────────────────────────────────────────────────────
 # XRP tiene inverse leverage effect: shocks positivos > negativos (GARCH).
 # Señales DOWN solo se ejecutan si StochRSI_K > este umbral.
 # Esto da sesgo LONG natural, alineado con la asimetría estadística del asset.
-ASYM_DOWN_STOCHRSI_MIN = 85   # DOWN requiere K > 85 (muy overbought)
+# v1.3: asym_down_k=85 es el óptimo del grid (vs 72/78/80) — EV=+0.017 vs +0.007 para k=72
+ASYM_DOWN_STOCHRSI_MIN = 85   # DOWN requiere K > 85 (muy overbought) — validado en bt_sol_xrp_v1.py
 
 # ── Trading ───────────────────────────────────────────────────────────────────
-MAX_ENTRY_PRICE    = 0.62
-MAX_ENTRY_PRICE_5M = 0.55
+MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — XRP más volátil que BTC; EV negativo >0.47 en altcoins
+MAX_ENTRY_PRICE_5M = 0.45     # v2: 0.55→0.45 — 5m altcoin más estricto
 MIN_ENTRY_PRICE    = 0.35
 STAKE_NORMAL       = 8.00
 STAKE_HIGH_CONV    = 15.00
 STAKE_5M           = 5.00
 STAKE_SMA5         = 5.00
 STAKE_RSI          = 5.00
-TOTAL_BUDGET       = 35.00    # v9: $25→$35 — Aronson Z=+5.38 (2nd best), merits more capital
+TOTAL_BUDGET       = 30.00    # v1.4: 35→30 — 2W/0L live pero muestra pequeña; BTC filter ayuda
 MAX_OPEN_POS       = 4        # v9: 3→4 — 15m markets resolve fast, budget supports 4×$8=$32
 MAX_LOSS_DAY       = 15.00
 FEE_RATE           = 0.020
 MIN_EV_USDC        = 0.03
-ENTRY_DELAY_S      = 120
+ENTRY_DELAY_S           = 120
+MAX_MARKET_REMAINING_S  = 7200   # bloquear mercados diarios (>2h) — calibración solo 5m/15m
+
+# ── Risk management — stop-loss ───────────────────────────────────────────────
+# XRP tiene mayor volatilidad y asimetría que BTC — stop-loss más agresivo.
+# En operaciones DOWN (donde XRP tiene WR=45.2%), salida anticipada evita el -100%.
+STOP_LOSS_PRICE    = 0.22     # exit si precio ≤ 0.22 (perdido >51% del valor de entrada)
+PROFIT_LOCK_PRICE  = 0.82     # si precio llega a ≥ 0.82, activar trailing stop
+PROFIT_TRAIL_STOP  = 0.68     # trailing stop level cuando profit lock activo
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE = "logs/auto_xrp_journal.jsonl"
@@ -122,6 +140,7 @@ class AutoXRP:
         self._deployed:    float = 0.0
         self._positions:   dict[str, dict] = {}
         self._recent:      set[str] = set()
+        self._journaled_resolved: set[str] = set()
         self._total:       int   = 0
         self._wins:        int   = 0
         self._losses:      int   = 0
@@ -132,7 +151,7 @@ class AutoXRP:
         self._journal      = TradeJournal()
 
         logging.info(
-            f"{TAG} Iniciado v1 | Budget=${TOTAL_BUDGET} | {SYMBOL} | "
+            f"{TAG} Iniciado v1.4 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
             f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
             f"+VOL({VOL_SPIKE_MULT}x) | ASYM_DOWN>={ASYM_DOWN_STOCHRSI_MIN} | Dual-TF: ON"
         )
@@ -317,9 +336,22 @@ class AutoXRP:
                     elif price5 >= upper5 and k5 > ASYM_DOWN_STOCHRSI_MIN:
                         r["bb_5m"] = "DOWN"
 
-        # ── Dual-TF ──────────────────────────────────────────────────────
-        if r["bb_15m"] and r["bb_5m"] and r["bb_15m"] == r["bb_5m"]:
-            r["dual_tf"] = True
+        # ── Dual-TF v2: 15m BB extremo + confirmación momentum 5m ───────
+        # XRP asimétrico: DOWN signals más débiles → confirmación 5m es crítica.
+        # UP: 5m RSI < 42 o StochRSI_K < 40 → momentum oversold en 5m confirma rebote
+        # DOWN: solo si 5m RSI > 58 o StochRSI_K > 60 → más selectivo por asimetría XRP
+        if r["bb_15m"] and len(c5) >= CANDLES_NEEDED:
+            sc5     = c5[:-1]
+            closes5 = [c["close"] for c in sc5]
+            rsi5    = calc_rsi(closes5, 14)
+            k5_dual = calc_stochrsi(closes5, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+            if r["bb_15m"] == "UP":
+                if (rsi5 is not None and rsi5 < 42) or (k5_dual is not None and k5_dual < 40):
+                    r["dual_tf"] = True
+            elif r["bb_15m"] == "DOWN":
+                # XRP asimétrico: DOWN WR=45.2% — exigir confirmación más estricta
+                if (rsi5 is not None and rsi5 > 58) or (k5_dual is not None and k5_dual > 60):
+                    r["dual_tf"] = True
 
         return r
 
@@ -380,6 +412,8 @@ class AutoXRP:
                 remaining = end_ts - now
                 if remaining < ENTRY_DELAY_S + 30:
                     continue
+                if remaining > MAX_MARKET_REMAINING_S:
+                    continue  # mercado diario/semanal — estrategia calibrada solo 5m/15m
 
                 candidates.append({
                     "token_yes": tokens[0], "token_no": tokens[1],
@@ -623,39 +657,98 @@ class AutoXRP:
                                           name, atr, dual)
                         done.add(s1)
 
-        # Signal 2: SMA5 15m
+        # Signal 2: SMA5 15m — filtro BTC: UP+BTC_DOWN=WR28% → skip
         s2 = sigs["sma5_15m"]
         if s2 and s2 not in done:
-            mkt = await self._find_market(s2, "15m")
-            if mkt:
-                tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px:
-                    await self._place(s2, tid, px, STAKE_SMA5, mkt["title"],
-                                      "SMA5_15M_XRP", atr, False)
-                    done.add(s2)
+            counter_s2 = (s2 == "UP" and btc_dir == "DOWN") or (s2 == "DOWN" and btc_dir == "UP")
+            if counter_s2 and btc_dir != "FLAT":
+                logging.info(f"{TAG} SKIP SMA5_XRP {s2} — BTC dir={btc_dir} contra-momentum")
+            else:
+                mkt = await self._find_market(s2, "15m")
+                if mkt:
+                    tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px:
+                        await self._place(s2, tid, px, STAKE_SMA5, mkt["title"],
+                                          "SMA5_15M_XRP", atr, False)
+                        done.add(s2)
 
-        # Signal 3: BB+StochRSI 5m
+        # Signal 3: BB+StochRSI 5m — filtro BTC
         s3 = sigs["bb_5m"]
         if s3 and s3 not in done and sigs["vol_ok_5m"]:
-            mkt = await self._find_market(s3, "5m")
-            if mkt:
-                tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px and px <= MAX_ENTRY_PRICE_5M:
-                    await self._place(s3, tid, px, STAKE_5M, mkt["title"],
-                                      "BB_5M_XRP", atr, False)
+            counter_s3 = (s3 == "UP" and btc_dir == "DOWN") or (s3 == "DOWN" and btc_dir == "UP")
+            if counter_s3 and btc_dir != "FLAT":
+                logging.info(f"{TAG} SKIP BB_5M_XRP {s3} — BTC dir={btc_dir} contra-momentum")
+            else:
+                mkt = await self._find_market(s3, "5m")
+                if mkt:
+                    tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px and px <= MAX_ENTRY_PRICE_5M:
+                        await self._place(s3, tid, px, STAKE_5M, mkt["title"],
+                                          "BB_5M_XRP", atr, False)
 
-        # Signal 4: RSI 15m
+        # Signal 4: RSI 15m — filtro BTC: DOWN XRP es débil cuando BTC sube (asimetría XRP)
         s4 = sigs["rsi_15m"]
         if s4 and s4 not in done:
-            mkt = await self._find_market(s4, "15m")
-            if mkt:
-                tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px:
-                    await self._place(s4, tid, px, STAKE_RSI, mkt["title"],
-                                      "RSI_15M_XRP", atr, False)
+            counter_s4 = (s4 == "UP" and btc_dir == "DOWN") or (s4 == "DOWN" and btc_dir == "UP")
+            if counter_s4 and btc_dir != "FLAT":
+                logging.info(f"{TAG} SKIP RSI_XRP {s4} — BTC dir={btc_dir} contra-momentum")
+            else:
+                mkt = await self._find_market(s4, "15m")
+                if mkt:
+                    tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px:
+                        await self._place(s4, tid, px, STAKE_RSI, mkt["title"],
+                                          "RSI_15M_XRP", atr, False)
+
+    # ── Early exit (stop-loss / trailing stop) ────────────────────────────────
+
+    async def _sell_position(self, tid: str, pos: dict, reason: str) -> Optional[float]:
+        """Vende posición en CLOB para salida anticipada (stop-loss o trailing stop).
+        XRP tiene alta volatilidad y sesgo asimétrico DOWN — stop-loss es crítico
+        para limitar pérdidas en señales DOWN con WR=45.2%.
+        """
+        size  = pos.get("size", 0.0)
+        epx   = pos.get("entry_price", 0.0)
+        title = pos.get("title", tid[:20])
+
+        px = await self._get_price(tid)
+        if not px or px < 0.02:
+            return None
+
+        sell_px = max(0.02, round(px - 0.01, 2))
+        logging.info(
+            f"{TAG} [{reason}] SALIDA ANTICIPADA {title[:40]} "
+            f"entry={epx:.2f} cur={px:.2f} sell@{sell_px:.2f} "
+            f"(recuperando {sell_px/epx*100:.0f}% del stake)"
+        )
+
+        if CONFIG.dry_run:
+            return sell_px
+
+        try:
+            loop  = asyncio.get_event_loop()
+            order = await loop.run_in_executor(
+                None,
+                lambda: self.client.create_order(
+                    OrderArgs(token_id=tid, price=sell_px, size=size, side=SELL),
+                    options=PartialCreateOrderOptions(tick_size="0.01"),
+                ),
+            )
+            resp = await loop.run_in_executor(
+                None,
+                lambda: self.client.post_order(order, OrderType.FOK),
+            )
+            if resp.get("success"):
+                logging.info(f"{TAG} [{reason}] Venta ejecutada @ {sell_px:.2f}")
+                return sell_px
+            logging.warning(f"{TAG} [{reason}] Venta rechazada: {resp.get('errorMsg')}")
+            return None
+        except Exception as e:
+            logging.warning(f"{TAG} _sell_position error: {e}")
+            return None
 
     # ── Position monitor ──────────────────────────────────────────────────────
 
@@ -668,23 +761,58 @@ class AutoXRP:
                 px = await self._get_price(tid)
                 if px is None:
                     continue
+
+                epx   = pos["entry_price"]
+                stake = pos["stake"]
+                size  = pos["size"]
+                title = pos["title"]
+
+                # Update peak price seen (for trailing stop)
+                max_px = pos.get("max_price", epx)
+                if px > max_px:
+                    pos["max_price"] = px
+                    max_px = px
+
+                # ── Determine exit condition ──────────────────────────────
+                exit_px = None
+                early   = False
+
                 if px >= 0.95:
-                    won = True
+                    won     = True
+                    exit_px = 1.0
                 elif px <= 0.05:
-                    won = False
+                    won     = False
+                    exit_px = 0.0
+                elif px <= STOP_LOSS_PRICE:
+                    sell_px = await self._sell_position(tid, pos, "STOP_LOSS")
+                    if sell_px is None:
+                        continue
+                    won     = False
+                    exit_px = sell_px
+                    early   = True
+                elif max_px >= PROFIT_LOCK_PRICE and px <= PROFIT_TRAIL_STOP:
+                    sell_px = await self._sell_position(tid, pos, "TRAIL_STOP")
+                    if sell_px is None:
+                        continue
+                    won     = True
+                    exit_px = sell_px
+                    early   = True
                 else:
                     continue
 
-                stake = pos["stake"]
-                size  = pos["size"]
-                epx   = pos["entry_price"]
-                title = pos["title"]
+                # ── Calcular P&L ──────────────────────────────────────────
+                if early:
+                    recovered = exit_px * size
+                    pnl = recovered - stake
+                elif won:
+                    pnl = size * (1.0 - epx) - stake * FEE_RATE
+                else:
+                    pnl = -stake
 
-                pnl = (size * (1.0 - epx) - stake * FEE_RATE) if won else -stake
                 self._total += 1
                 self._pnl_total += pnl
 
-                if won:
+                if pnl >= 0:
                     self._wins += 1
                     logging.info(
                         f"{TAG} [WIN]  {title[:45]}  +${pnl:.2f}  "
@@ -693,8 +821,9 @@ class AutoXRP:
                 else:
                     self._losses += 1
                     self._loss_today += abs(pnl)
+                    asyncio.create_task(self.ks.record_loss(abs(pnl)))
                     logging.info(
-                        f"{TAG} [LOSS]  {title[:45]}  -${abs(pnl):.2f}  "
+                        f"{TAG} [LOSS]  {title[:45]}  ${pnl:.2f}  "
                         f"(WR: {self._wins}/{self._total})"
                     )
 
@@ -704,7 +833,7 @@ class AutoXRP:
                 try:
                     from engine.modules.tg_commands import TG_STATE
                     TG_STATE["open_positions"].pop(tid, None)
-                    if won:
+                    if pnl >= 0:
                         TG_STATE["wins"] = TG_STATE.get("wins", 0) + 1
                     else:
                         TG_STATE["losses"] = TG_STATE.get("losses", 0) + 1
@@ -712,20 +841,25 @@ class AutoXRP:
                 except Exception:
                     pass
 
-                self._journal.record(JournalEntry(
-                    ts=time.time(), leader="AUTO_XRP", market_type="crypto_updown",
-                    token_id=tid, title=title, entry_price=epx,
-                    exit_price=1.0 if won else 0.0, size_usdc=stake,
-                    pnl=round(pnl, 4), won=won,
-                    p_win_estimated=0.608 if pos.get("dual_tf") else 0.60,
-                    strategy="AUTO_XRP",
-                ))
+                # Guard against duplicate journal writes for the same token
+                if tid not in self._journaled_resolved:
+                    self._journaled_resolved.add(tid)
+                    self._journal.record(JournalEntry(
+                        ts=time.time(), leader="AUTO_XRP", market_type="crypto_updown",
+                        token_id=tid, title=title, entry_price=epx,
+                        exit_price=exit_px, size_usdc=stake,
+                        pnl=round(pnl, 4), won=(pnl >= 0),
+                        p_win_estimated=0.608 if pos.get("dual_tf") else 0.60,
+                        strategy="AUTO_XRP",
+                    ))
 
-                self._jwrite({"ts": int(time.time()), "signal": pos["signal"],
-                              "direction": pos["direction"], "title": title,
-                              "entry_price": epx, "stake": stake,
-                              "outcome": "WIN" if won else "LOSS",
-                              "pnl": round(pnl, 4), "dual_tf": pos.get("dual_tf")})
+                    outcome = "WIN" if pnl >= 0 else ("STOP_LOSS" if early else "LOSS")
+                    self._jwrite({"ts": int(time.time()), "signal": pos["signal"],
+                                  "direction": pos["direction"], "title": title,
+                                  "entry_price": epx, "stake": stake,
+                                  "outcome": outcome, "exit_price": exit_px,
+                                  "pnl": round(pnl, 4), "dual_tf": pos.get("dual_tf"),
+                                  "early_exit": early})
             except Exception as e:
                 logging.warning(f"{TAG} monitor error: {e}")
 

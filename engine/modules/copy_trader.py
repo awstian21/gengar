@@ -293,6 +293,7 @@ class CopyTrader:
         # TTL 10 min: se auto-expira para no bloquear re-entradas legítimas.
         self._stale_tokens:   dict[str, float] = {}   # token_id -> ts_expiry
         self._monitor_closed: set[str] = self._load_monitor_closed()
+        self._journaled_resolved: set[str] = set()  # dedup: tokens ya journaled como WIN/LOSS
         # Tokens ya comprados por leader — evita entrar al mismo mercado 2 veces
         self._leader_tokens:  dict[str, set[str]] = {L["name"]: set() for L in LEADERS}
         # Pyramiding tracking: entry price por token + tokens ya piramiados
@@ -1426,15 +1427,17 @@ class CopyTrader:
                 # Reset consecutive loss counter on WIN
                 if leader_name in self._leader_consec_losses:
                     self._leader_consec_losses[leader_name] = 0
-                asyncio.create_task(self._journal.record(JournalEntry(
-                    ts=time.time(), leader=leader_name,
-                    market_type=open_pos.get("market_type", classify_market(title)),
-                    token_id=token_id, title=title,
-                    entry_price=open_pos.get("entry_price", cost / max(size, 1)),
-                    exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
-                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),
-                    strategy="GENGAR",
-                )))
+                if token_id not in self._journaled_resolved:
+                    self._journaled_resolved.add(token_id)
+                    asyncio.create_task(self._journal.record(JournalEntry(
+                        ts=time.time(), leader=leader_name,
+                        market_type=open_pos.get("market_type", classify_market(title)),
+                        token_id=token_id, title=title,
+                        entry_price=open_pos.get("entry_price", cost / max(size, 1)),
+                        exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
+                        p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                        strategy="GENGAR",
+                    )))
 
             # ── Caso especial: redeemable con curPrice=0 (mercado expirado ganado)
             # La API devuelve curPrice=0 para mercados ya resueltos aunque ganamos.
@@ -1526,15 +1529,17 @@ class CopyTrader:
                             f"[GENGAR] {leader_name} ha acumulado {consec_now} pérdidas "
                             f"consecutivas — próximo trade con stake×0.5"
                         )
-                asyncio.create_task(self._journal.record(JournalEntry(
-                    ts=time.time(), leader=leader_name,
-                    market_type=open_pos.get("market_type", classify_market(title)),
-                    token_id=token_id, title=title,
-                    entry_price=open_pos.get("entry_price", cost / max(size, 1)),
-                    exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
-                    p_win_estimated=open_pos.get("p_win_estimated", 0.0),
-                    strategy="GENGAR",
-                )))
+                if token_id not in self._journaled_resolved:
+                    self._journaled_resolved.add(token_id)
+                    asyncio.create_task(self._journal.record(JournalEntry(
+                        ts=time.time(), leader=leader_name,
+                        market_type=open_pos.get("market_type", classify_market(title)),
+                        token_id=token_id, title=title,
+                        entry_price=open_pos.get("entry_price", cost / max(size, 1)),
+                        exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
+                        p_win_estimated=open_pos.get("p_win_estimated", 0.0),
+                        strategy="GENGAR",
+                    )))
 
             # ── PNR: zona intermedia (0.05 < precio < 0.40) ─────────────────
             elif 0.05 < price < 0.40 and not CONFIG.dry_run:

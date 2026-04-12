@@ -143,23 +143,25 @@ export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown =
     ? deriveMarketStatsFromTrades(trades)
     : deriveMarketStatsFromLogs(logs);
 
-  // Session totals: use journal for all-time, heartbeat for live session delta
-  const journalWins   = trades.filter(t => t.won).length;
-  const journalLosses = trades.filter(t => !t.won).length;
-  const liveWins   = hb?.wins ?? 0;
-  const liveLosses = hb?.losses ?? 0;
-  // Show journal totals + live session additions
-  const wins   = journalWins + liveWins;
-  const losses = journalLosses + liveLosses;
-  const total = wins + losses;
-  const wr = total > 0 ? ((wins / total) * 100).toFixed(1) : '--';
+  // Combined W/L across ALL strategies (copy + auto) from strategyBreakdown
+  const allWins   = strategyBreakdown.length > 0
+    ? strategyBreakdown.reduce((s, r) => s + r.wins, 0)
+    : trades.filter(t => t.won).length;
+  const allLosses = strategyBreakdown.length > 0
+    ? strategyBreakdown.reduce((s, r) => s + r.losses, 0)
+    : trades.filter(t => !t.won).length;
+  const allTotal  = allWins + allLosses;
+  const wr = allTotal > 0 ? ((allWins / allTotal) * 100).toFixed(1) : '--';
 
-  // Session P&L = today's journal trades + live heartbeat delta
+  // Total trades executed = all resolved across all strategies
+  const totalExecuted = allTotal;
+
+  // Session P&L = today's journal trades only (UTC midnight to now)
+  // Do NOT add hb?.pnl_session — it overlaps with what's already in the journal
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const todayTs = todayStart.getTime() / 1000;
   const todayTrades = trades.filter(t => t.ts >= todayTs);
-  const todayPnl = todayTrades.reduce((s, t) => s + t.pnl, 0);
-  const sessionPnl = todayPnl + (hb?.pnl_session ?? 0);
+  const sessionPnl = todayTrades.reduce((s, t) => s + t.pnl, 0);
 
   const bestTradeObj = hb?.best_trade;
   const bestTrade =
@@ -171,7 +173,7 @@ export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown =
       ? bestTradeObj.title
       : (trades.find(t => t.pnl === bestTrade)?.title ?? '');
 
-  const killsToday = journalWins + (hb?.kills_today ?? 0);
+  const killsToday = todayTrades.filter(t => t.won).length + (hb?.kills_today ?? 0);
 
   return (
     <div className="flex flex-col terminal-border bg-terminal-bg">
@@ -179,8 +181,8 @@ export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown =
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-xs font-mono text-gold-accent">★</span>
         <span className="text-2xs font-mono text-matrix tracking-widest uppercase">SESSION STATS</span>
-        {trades.length > 0 && (
-          <span className="ml-auto text-3xs font-mono text-terminal-muted">{trades.length} journal trades</span>
+        {totalExecuted > 0 && (
+          <span className="ml-auto text-3xs font-mono text-terminal-muted">{totalExecuted} trades executed</span>
         )}
       </div>
 
@@ -200,7 +202,7 @@ export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown =
           <StatBlock
             label="Win Rate"
             value={`${wr}%`}
-            sub={`${wins}W / ${losses}L`}
+            sub={`${allWins}W / ${allLosses}L`}
             colorClass={parseFloat(wr) >= 50 ? 'text-matrix' : 'text-red-accent'}
           />
           <StatBlock
@@ -250,22 +252,25 @@ export function SessionStats({ heartbeat, logs, trades = [], strategyBreakdown =
             const total = row.wins + row.losses;
             const hasTrades = total > 0;
             const wr = hasTrades ? ((row.wins / total) * 100).toFixed(0) : '--';
-            const winBarFill = hasTrades ? Math.round((row.wins / total) * 8) : 0;
-            const winBar = '█'.repeat(winBarFill) + '─'.repeat(8 - winBarFill);
             const pnlColor = row.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
             const dimmed = !hasTrades && row.pending === 0;
+            const STRAT_ICONS: Record<string, string> = {
+              AUTO_BTC: '[BTC]', AUTO_ETH: '[ETH]', AUTO_SOL: '[SOL]', AUTO_XRP: '[XRP]',
+              GENGAR: '[GNG]', GENGAR_ELITE: '[ELT]', LAT_ARB: '[ARB]',
+            };
+            const icon = STRAT_ICONS[row.name] ?? '[?]';
 
             return (
               <div
                 key={row.name}
                 className="grid items-center py-0.5 border-b border-terminal-border last:border-0 overflow-hidden"
-                style={{ gridTemplateColumns: '7rem 10ch 28px 24px 40px 52px', gap: '4px' }}
+                style={{ gridTemplateColumns: '34px 1fr 26px 22px 44px 50px', gap: '4px' }}
               >
                 <span className={`text-2xs font-mono truncate ${dimmed ? 'text-terminal-muted' : 'text-matrix'}`}>
-                  {row.name}
+                  {icon}
                 </span>
-                <span className={`text-2xs font-mono tracking-tighter ${dimmed ? 'text-terminal-muted' : 'text-matrix-mid'}`}>
-                  {hasTrades ? winBar : '────────'}
+                <span className={`text-2xs font-mono truncate ${dimmed ? 'text-terminal-muted' : 'text-matrix'}`}>
+                  {row.name}
                 </span>
                 <span className={`text-2xs font-mono text-right ${dimmed ? 'text-terminal-muted' : 'text-matrix'}`}>
                   {row.wins}W
