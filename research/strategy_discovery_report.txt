@@ -1,0 +1,252 @@
+======================================================================
+  STRATEGY DISCOVERY REPORT
+======================================================================
+Date:     2026-04-07 20:08:42
+Data:     6,182,092 trades sampled from 1000 parquet files
+Journal:  26 bot trades analyzed
+Sample:   1000 files / 40,454 total (~2.5%)
+
+=== LIVE BOT PERFORMANCE (from journal) ===
+  Trades: 26
+  Win Rate: 65.4%
+  Total PnL: $0.59
+  Avg Entry Price: 0.625
+
+=== TOP DISCOVERED PATTERNS ===
+
+[1] NAME: HOUR+SIZE | 12-16UTC|size=1-5
+    Rule:           hour_utc in [12-16UTC] AND size in [1-5] USDC
+    Win Rate:       51.7%  (edge vs 50% baseline: +1.7%)
+    Edge (WR-price): +0.0682  (positive = beats market implied prob)
+    Avg PnL/$:      $0.4119
+    EV Sharpe:      0.14
+    N trades:       146,149
+    Mean price:     0.449
+    Backtest WR:    51.2% (train) | N_test=500
+    Final bankroll: $703.38 (started $84.00)
+    Total PnL:      $619.38
+    Max Drawdown:   $72.67
+    Trades/day:     3201.6
+    Win/Loss str:   W6 / L18
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~533
+    Pros:           Positive edge (+0.068 vs implied prob); Positive avg PnL/dollar ($0.412); Large sample (146,149 trades); High trade frequency (3202/day)
+    Cons:           Below 55% win rate (51.7%); Low Sharpe (0.14) — high variance; High max drawdown ($72.67); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+[2] NAME: HOUR+SIZE | 04-08UTC|size=1-5
+    Rule:           hour_utc in [04-08UTC] AND size in [1-5] USDC
+    Win Rate:       50.5%  (edge vs 50% baseline: +0.5%)
+    Edge (WR-price): +0.0551  (positive = beats market implied prob)
+    Avg PnL/$:      $0.3428
+    EV Sharpe:      0.11
+    N trades:       127,643
+    Mean price:     0.450
+    Backtest WR:    49.7% (train) | N_test=500
+    Final bankroll: $502.59 (started $84.00)
+    Total PnL:      $418.59
+    Max Drawdown:   $82.58
+    Trades/day:     3016.0
+    Win/Loss str:   W6 / L20
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~502
+    Pros:           Positive edge (+0.055 vs implied prob); Positive avg PnL/dollar ($0.343); Large sample (127,643 trades); High trade frequency (3016/day)
+    Cons:           Below 55% win rate (50.5%); Low Sharpe (0.11) — high variance; High max drawdown ($82.58); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+[3] NAME: HOUR+SIZE | 16-20UTC|size=1-5
+    Rule:           hour_utc in [16-20UTC] AND size in [1-5] USDC
+    Win Rate:       50.5%  (edge vs 50% baseline: +0.5%)
+    Edge (WR-price): +0.0484  (positive = beats market implied prob)
+    Avg PnL/$:      $0.2732
+    EV Sharpe:      0.10
+    N trades:       164,627
+    Mean price:     0.456
+    Backtest WR:    49.6% (train) | N_test=500
+    Final bankroll: $780.56 (started $84.00)
+    Total PnL:      $696.56
+    Max Drawdown:   $56.06
+    Trades/day:     484.5
+    Win/Loss str:   W8 / L11
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~80
+    Pros:           Positive edge (+0.048 vs implied prob); Positive avg PnL/dollar ($0.273); Large sample (164,627 trades); High trade frequency (484/day)
+    Cons:           Below 55% win rate (50.5%); Low Sharpe (0.10) — high variance; High max drawdown ($56.06); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+[4] NAME: HOUR+SIZE | 08-12UTC|size=1-5
+    Rule:           hour_utc in [08-12UTC] AND size in [1-5] USDC
+    Win Rate:       50.7%  (edge vs 50% baseline: +0.7%)
+    Edge (WR-price): +0.0572  (positive = beats market implied prob)
+    Avg PnL/$:      $0.3317
+    EV Sharpe:      0.12
+    N trades:       108,325
+    Mean price:     0.449
+    Backtest WR:    49.0% (train) | N_test=500
+    Final bankroll: $388.45 (started $84.00)
+    Total PnL:      $304.45
+    Max Drawdown:   $72.85
+    Trades/day:     9178.4
+    Win/Loss str:   W7 / L16
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~1529
+    Pros:           Positive edge (+0.057 vs implied prob); Positive avg PnL/dollar ($0.332); Large sample (108,325 trades); High trade frequency (9178/day)
+    Cons:           Below 55% win rate (50.7%); Low Sharpe (0.12) — high variance; High max drawdown ($72.85); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+[5] NAME: PRICE+EXCHANGE | 0.50-0.55|CTF Exchange
+    Rule:           price in [0.50-0.55] AND exchange='CTF Exchange'
+    Win Rate:       57.6%  (edge vs 50% baseline: +7.6%)
+    Edge (WR-price): +0.0534  (positive = beats market implied prob)
+    Avg PnL/$:      $0.1026
+    EV Sharpe:      0.11
+    N trades:       118,921
+    Mean price:     0.523
+    Backtest WR:    55.8% (train) | N_test=500
+    Final bankroll: $187.24 (started $84.00)
+    Total PnL:      $103.24
+    Max Drawdown:   $12.81
+    Trades/day:     494.7
+    Win/Loss str:   W15 / L7
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~82
+    Pros:           Above-baseline win rate (57.6%); Positive edge (+0.053 vs implied prob); Positive avg PnL/dollar ($0.103); Large sample (118,921 trades); High trade frequency (495/day)
+    Cons:           Low Sharpe (0.11) — high variance; Moderate drawdown ($12.81); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        PROMISING
+
+[6] NAME: HOUR+SIZE | 00-04UTC|size=1-5
+    Rule:           hour_utc in [00-04UTC] AND size in [1-5] USDC
+    Win Rate:       49.5%  (edge vs 50% baseline: -0.5%)
+    Edge (WR-price): +0.0462  (positive = beats market implied prob)
+    Avg PnL/$:      $0.3374
+    EV Sharpe:      0.09
+    N trades:       132,607
+    Mean price:     0.449
+    Backtest WR:    49.2% (train) | N_test=500
+    Final bankroll: $700.79 (started $84.00)
+    Total PnL:      $616.79
+    Max Drawdown:   $133.26
+    Trades/day:     3083.1
+    Win/Loss str:   W8 / L23
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~513
+    Pros:           Positive edge (+0.046 vs implied prob); Positive avg PnL/dollar ($0.337); Large sample (132,607 trades); High trade frequency (3083/day)
+    Cons:           Below 55% win rate (49.5%); Low Sharpe (0.09) — high variance; High max drawdown ($133.26); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+[7] NAME: PRICE+DAY | 0.55-0.60|Sun
+    Rule:           price in [0.55-0.60] AND day=Sun
+    Win Rate:       67.9%  (edge vs 50% baseline: +17.9%)
+    Edge (WR-price): +0.0997  (positive = beats market implied prob)
+    Avg PnL/$:      $0.1730
+    EV Sharpe:      0.21
+    N trades:       26,907
+    Mean price:     0.579
+    Backtest:       SKIPPED (too_few_train_trades)
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  300s | API calls/hr: ~1
+    Pros:           Strong win rate (67.9%); Strong edge over market (+0.100 vs implied prob); Positive avg PnL/dollar ($0.173); Large sample (26,907 trades)
+    Cons:           Low Sharpe (0.21) — high variance; Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        NEEDS_MORE_DATA
+
+[8] NAME: PRICE+DAY | 0.50-0.55|Sun
+    Rule:           price in [0.50-0.55] AND day=Sun
+    Win Rate:       60.9%  (edge vs 50% baseline: +10.9%)
+    Edge (WR-price): +0.0864  (positive = beats market implied prob)
+    Avg PnL/$:      $0.1662
+    EV Sharpe:      0.18
+    N trades:       32,482
+    Mean price:     0.523
+    Backtest:       SKIPPED (too_few_train_trades)
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  300s | API calls/hr: ~1
+    Pros:           Above-baseline win rate (60.9%); Strong edge over market (+0.086 vs implied prob); Positive avg PnL/dollar ($0.166); Large sample (32,482 trades)
+    Cons:           Low Sharpe (0.18) — high variance; Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        NEEDS_MORE_DATA
+
+[9] NAME: PRICE_BUCKET | 0.50-0.55
+    Rule:           price in [0.50-0.55]
+    Win Rate:       56.2%  (edge vs 50% baseline: +6.2%)
+    Edge (WR-price): +0.0387  (positive = beats market implied prob)
+    Avg PnL/$:      $0.0747
+    EV Sharpe:      0.08
+    N trades:       158,841
+    Mean price:     0.524
+    Backtest WR:    54.5% (train) | N_test=500
+    Final bankroll: $200.20 (started $84.00)
+    Total PnL:      $116.20
+    Max Drawdown:   $8.80
+    Trades/day:     494.5
+    Win/Loss str:   W19 / L6
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~82
+    Pros:           Above-baseline win rate (56.2%); Positive edge (+0.039 vs implied prob); Positive expected value ($0.075/dollar); Large sample (158,841 trades); Low drawdown ($8.80); High trade frequency (494/day)
+    Cons:           Low Sharpe (0.08) — high variance; Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        PROMISING
+
+[10] NAME: HOUR+SIZE | 12-16UTC|size=0-1
+    Rule:           hour_utc in [12-16UTC] AND size in [0-1] USDC
+    Win Rate:       40.7%  (edge vs 50% baseline: -9.3%)
+    Edge (WR-price): +0.0713  (positive = beats market implied prob)
+    Avg PnL/$:      $0.5494
+    EV Sharpe:      0.15
+    N trades:       46,457
+    Mean price:     0.336
+    Backtest WR:    41.8% (train) | N_test=500
+    Final bankroll: $855.07 (started $84.00)
+    Total PnL:      $771.07
+    Max Drawdown:   $82.31
+    Trades/day:     3189.1
+    Win/Loss str:   W5 / L20
+    Latency impact: 0ms (Run as SEPARATE process — 0ms impact on main engine)
+    Scan interval:  60s | API calls/hr: ~531
+    Pros:           Positive edge (+0.071 vs implied prob); Positive avg PnL/dollar ($0.549); Large sample (46,457 trades); High trade frequency (3189/day)
+    Cons:           Below 55% win rate (40.7%); Low Sharpe (0.15) — high variance; High max drawdown ($82.31); Outcome inferred from price extremes (no ground-truth labels)
+    Verdict:        RISKY
+
+=== LATENCY ANALYSIS ===
+
+  Current engine decision latency:  ~20-30ms (book API call)
+  This agent execution time:        ~60-120s (batch offline)
+  Integration model recommended:    SEPARATE PROCESS
+
+  Option A — File-based (RECOMMENDED):
+    strategy_discovery.py writes rules to strategy_rules.json
+    Engine reads that file on startup / every 5 minutes
+    Added latency to engine: 0ms (async file read)
+
+  Option B — Inline scan (NOT RECOMMENDED):
+    Would add ~193ms per scan cycle (estimated)
+    Directly blocks trading decisions during pattern check
+
+=== PATTERN QUALITY NOTES ===
+
+  IMPORTANT CAVEATS:
+  1. Outcomes are INFERRED (price >= 0.95 => YES, <= 0.05 => NO)
+     This is an approximation. Some tokens may reach extreme
+     prices before reverting. Ground-truth labels not available.
+  2. Only 200/40,454 parquet files sampled (~0.5% of data)
+     Patterns may shift with larger sample. Run with more files
+     for higher confidence before integrating any strategy.
+  3. _fetched_at (blockchain fetch time) used as timestamp,
+     not actual trade execution time. Time patterns may be
+     slightly shifted from real trading hours.
+  4. Walk-forward split uses 70/30 by row order within sample.
+     Real out-of-sample test requires future data.
+
+=== RECOMMENDATION ===
+
+  PROMISING strategies (2) — not yet RECOMMENDED:
+    - price in [0.50-0.55] AND exchange='CTF Exchange' | WR=57.6% | edge=+0.053 | N=118,921
+    - price in [0.50-0.55] | WR=56.2% | edge=+0.039 | N=158,841
+
+  NEXT STEPS: Increase sample size and validate outcomes.
+
+  General advice:
+  - Never deploy a strategy with <300 backtest trades (overfitting risk)
+  - Cap Kelly at 25% per trade (already enforced in backtest)
+  - Run this script weekly to detect pattern decay
+
+======================================================================
+  END OF REPORT
+======================================================================

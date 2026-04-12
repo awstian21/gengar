@@ -74,33 +74,99 @@ _ORACLE_MAX_AGE_S       = 30             # oracle más viejo que 30s = heartbeat
 
 
 async def discover_token_ids():
-    """Descubre los token IDs activos de mercados BTC/ETH 5min via Gamma API."""
-    url = "https://gamma-api.polymarket.com/markets"
-    params = {"closed": "false", "tag": "crypto", "limit": "100"}
+    """Descubre los token IDs activos de mercados BTC/ETH/SOL Up-or-Down 5min via Gamma API.
+
+    FIX v2 (2026-04-12): El endpoint /markets devuelve datos obsoletos (dic-2025).
+    Los mercados 5-min ACTUALES solo aparecen en /events.
+    Slugs: 'btc-updown-5m-1776080100', 'eth-updown-5m-...', 'sol-updown-5m-...'
+    Los token IDs están en events[].markets[0].clobTokenIds:
+      [0] = UP/Yes token
+      [1] = DOWN/No token
+    """
+    import time as _time
+    from datetime import datetime, timezone
+    url = "https://gamma-api.polymarket.com/events"
+    params = {
+        "closed": "false", "active": "true",
+        "limit": "200", "order": "startDate", "ascending": "false",
+    }
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, params=params,
                                    timeout=aiohttp.ClientTimeout(total=10)) as r:
-                markets = await r.json()
-        for m in markets:
-            slug = m.get("slug", "").lower()
-            tokens = m.get("clobTokenIds", [])
+                events = await r.json()
+
+        if isinstance(events, dict):
+            events = events.get("data", [])
+
+        now = _time.time()
+        # Pick the soonest-expiring Up/Down market per asset that still has ≥90s remaining
+        best: dict[str, dict] = {}
+        for evt in events:
+            slug = (evt.get("slug") or "").lower()
+            # New format: btc-updown-5m-TIMESTAMP, eth-updown-5m-..., sol-updown-5m-...
+            if "updown-5m" not in slug:
+                continue
+
+            if "btc" in slug:
+                asset = "btcusdt"
+            elif "eth" in slug:
+                asset = "ethusdt"
+            elif "sol" in slug:
+                asset = "solusdt"
+            else:
+                continue
+
+            # Get the inner market object
+            inner_markets = evt.get("markets") or []
+            if not inner_markets:
+                continue
+            mkt = inner_markets[0]
+            tokens = mkt.get("clobTokenIds") or []
             if len(tokens) < 2:
                 continue
-            if "btc" in slug and ("5m" in slug or "5-m" in slug):
-                ASSET_MAP["btcusdt"]["yes_token_id"] = tokens[0]
-                ASSET_MAP["btcusdt"]["no_token_id"]  = tokens[1]
-                logging.info(f"[DISCOVERY] BTC market: {m.get('slug')}")
-            elif "eth" in slug and ("5m" in slug or "5-m" in slug):
-                ASSET_MAP["ethusdt"]["yes_token_id"] = tokens[0]
-                ASSET_MAP["ethusdt"]["no_token_id"]  = tokens[1]
-                logging.info(f"[DISCOVERY] ETH market: {m.get('slug')}")
-            elif "sol" in slug and ("5m" in slug or "5-m" in slug):
-                ASSET_MAP["solusdt"]["yes_token_id"] = tokens[0]
-                ASSET_MAP["solusdt"]["no_token_id"]  = tokens[1]
-                logging.info(f"[DISCOVERY] SOL market: {m.get('slug')}")
+
+            # Parse end date from inner market
+            end_str = (mkt.get("endDate") or mkt.get("endDateIso") or
+                       evt.get("endDate") or "")
+            end_ts = 0.0
+            if end_str:
+                try:
+                    end_ts = datetime.fromisoformat(
+                        str(end_str).replace("Z", "+00:00")).timestamp()
+                except Exception:
+                    pass
+            if not end_ts or (end_ts - now) < 90:
+                continue
+
+            # Keep the one with soonest expiry (most liquidity)
+            if asset not in best or end_ts < best[asset]["end_ts"]:
+                best[asset] = {
+                    "tokens": tokens, "slug": slug,
+                    "end_ts": end_ts, "title": mkt.get("question", slug),
+                }
+
+        # Clear stale token IDs before re-populating
+        for asset in ASSET_MAP:
+            ASSET_MAP[asset]["yes_token_id"] = ""
+            ASSET_MAP[asset]["no_token_id"]  = ""
+
+        for asset, info in best.items():
+            ASSET_MAP[asset]["yes_token_id"] = info["tokens"][0]
+            ASSET_MAP[asset]["no_token_id"]  = info["tokens"][1]
+            remaining = int(info["end_ts"] - now)
+            logging.info(
+                f"[DISCOVERY] {asset.upper()}: {info['title'][:55]} "
+                f"(expira en {remaining}s)"
+            )
+
+        found = sum(1 for a in ASSET_MAP if ASSET_MAP[a]["yes_token_id"])
+        logging.info(f"[DISCOVERY] Token IDs encontrados: {found}/3 assets")
+        if found == 0:
+            logging.warning("[DISCOVERY] 0 mercados — puede haber gap entre mercados 5-min (normal)")
+
     except Exception as e:
-        logging.warning(f"[DISCOVERY] No se pudieron descubrir token IDs: {e}")
+        logging.warning(f"[DISCOVERY] Error: {e}")
 
 
 class LagDetector:
@@ -486,6 +552,16 @@ class LatencyArbEngine:
         )
         await bus.publish("TRADE_CLOSED", closed)
 
+    async def _rediscover_loop(self):
+        """Re-descubre token IDs cada 4 minutos — los mercados 5min rotan constantemente."""
+        await asyncio.sleep(60)   # esperar arranque inicial
+        while True:
+            try:
+                await discover_token_ids()
+            except Exception as e:
+                logging.warning(f"[LAT_ARB] rediscover error: {e}")
+            await asyncio.sleep(240)   # cada 4 min
+
     async def run(self):
         logging.info("[LATENCY ARB] Iniciando...")
         await discover_token_ids()
@@ -494,4 +570,5 @@ class LatencyArbEngine:
             self._poly_ws(),
             self._detect(),
             self._execute(),
+            self._rediscover_loop(),   # FIX 2026-04-12: re-discover cada 4min
         )

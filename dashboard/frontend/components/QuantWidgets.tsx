@@ -182,14 +182,15 @@ export function SignalHeatmap({ trades }: HeatmapProps) {
 
 // ── C: Bayesian P(Win) Gauge ──────────────────────────────────────────────────
 
-const STRATEGIES = ['CopyTrader', 'AutoBTC', 'EliteCopy', 'WeeklyCrypto', 'Sports'];
+const STRATEGIES = ['CopyTrader', 'AutoBTC', 'AutoETH', 'AutoSOL', 'AutoXRP', 'Sports'];
 
 const STRATEGY_KEYWORDS: Record<string, string[]> = {
   CopyTrader:  ['copy_trader', 'copytrader', 'swisstony', 'elite_5'],
-  AutoBTC:     ['btc', 'bitcoin', 'crypto_5m', 'crypto'],
-  EliteCopy:   ['elite'],
-  WeeklyCrypto:['weekly'],
-  Sports:      ['sports'],
+  AutoBTC:     ['auto_btc', 'btc', 'bitcoin'],
+  AutoETH:     ['auto_eth', 'ethereum'],
+  AutoSOL:     ['auto_sol', 'solana'],
+  AutoXRP:     ['auto_xrp', 'xrp', 'ripple'],
+  Sports:      ['sports', 'soccer', 'football', 'nba', 'nhl', 'mlb'],
 };
 
 function classifyStrategy(trade: JournalEntry): string {

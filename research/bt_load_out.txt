@@ -1,0 +1,4 @@
+Loading 200 files spread over time...
+Trades: 2,000,000
+Block span: 780,260 blocks = ~19.0 days
+Saved spread sample

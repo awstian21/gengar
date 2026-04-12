@@ -2,10 +2,18 @@
 import { useMemo, useRef, useEffect, useState } from 'react';
 import type { JournalEntry } from '@/hooks/useJournalStats';
 
+interface ProjectionsSummary {
+  daily_pnl:   number;
+  weekly_pnl:  number;
+  monthly_pnl: number;
+  daily: { trades_per_day: number; pnl_per_day: number; current_wr: number };
+}
+
 interface Props {
   trades: JournalEntry[];
   currentWR: number;   // 0-1
   currentKelly: number; // 0-1 fraction
+  projections?: ProjectionsSummary;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -129,6 +137,74 @@ function PeriodTable({ rows, period }: { rows: PeriodRow[]; period: Period }) {
   );
 }
 
+// ── Realized PnL + Rest-of-Period Panel ──────────────────────────────────────
+
+function RealizedPnlPanel({ trades, projections }: { trades: JournalEntry[]; projections?: ProjectionsSummary }) {
+  const nowSec = Date.now() / 1000;
+
+  // Fallback: compute from trades if projections not provided
+  const daily_pnl   = projections?.daily_pnl   ?? trades.filter(t => nowSec - t.ts <= 86400).reduce((a, t) => a + t.pnl, 0);
+  const weekly_pnl  = projections?.weekly_pnl  ?? trades.filter(t => nowSec - t.ts <= 7 * 86400).reduce((a, t) => a + t.pnl, 0);
+  const monthly_pnl = projections?.monthly_pnl ?? trades.filter(t => nowSec - t.ts <= 30 * 86400).reduce((a, t) => a + t.pnl, 0);
+
+  // Daily run rate = avg PnL per trading-active day over last 30 days
+  const last30Trades = trades.filter(t => nowSec - t.ts <= 30 * 86400);
+  const activeDaysSet = new Set(last30Trades.map(t => new Date(t.ts * 1000).toISOString().slice(0, 10)));
+  const activeDays = activeDaysSet.size || 1;
+  const dailyRunRate = last30Trades.reduce((a, t) => a + t.pnl, 0) / activeDays;
+
+  // Day of week (0=Sun) and day of month for rest-of-period calc
+  const now = new Date();
+  const dow = now.getDay(); // 0=Sun,1=Mon...6=Sat
+  const daysRemainingInWeek  = 7 - dow;   // days left incl. today
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysRemainingInMonth = daysInMonth - now.getDate() + 1;
+
+  const restOfWeek  = dailyRunRate * daysRemainingInWeek;
+  const restOfMonth = dailyRunRate * daysRemainingInMonth;
+
+  const fmt = (v: number) => `${v >= 0 ? '+' : ''}$${Math.abs(v).toFixed(2)}`;
+  const color = (v: number) => v >= 0 ? C.green : C.red;
+
+  const cells = [
+    { label: 'TODAY',           realized: daily_pnl,   projected: null,         projLabel: null },
+    { label: 'THIS WEEK',       realized: weekly_pnl,  projected: restOfWeek,   projLabel: 'REST-OF-WK' },
+    { label: 'THIS MONTH (30D)', realized: monthly_pnl, projected: restOfMonth,  projLabel: 'REST-OF-MO' },
+  ];
+
+  return (
+    <div className="terminal-border bg-terminal-bg p-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-2xs font-mono text-matrix tracking-widest">REALIZED P&amp;L</span>
+        <span className="text-3xs font-mono text-terminal-muted">
+          RUN RATE: <span style={{ color: color(dailyRunRate) }}>{fmt(dailyRunRate)}/day</span>
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {cells.map(c => (
+          <div key={c.label} className="terminal-border p-2 bg-matrix/[0.03]">
+            <div className="text-3xs font-mono text-terminal-muted tracking-widest mb-1">{c.label}</div>
+            <div className="text-sm font-mono font-black" style={{ color: color(c.realized) }}>
+              {fmt(c.realized)}
+            </div>
+            {c.projected !== null && c.projLabel && (
+              <div className="mt-1 pt-1 border-t border-terminal-border/40">
+                <div className="text-3xs font-mono text-terminal-muted">{c.projLabel} (proj)</div>
+                <div className="text-xs font-mono font-bold" style={{ color: color(c.projected), opacity: 0.75 }}>
+                  {fmt(c.projected)}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 text-3xs font-mono text-terminal-muted">
+        Projections based on {activeDays}-day active avg · {last30Trades.length} trades in window
+      </div>
+    </div>
+  );
+}
+
 // ── Annual Projections Panel ──────────────────────────────────────────────────
 
 function AnnualProjections({ trades, currentWR, currentKelly }: Props) {
@@ -146,28 +222,33 @@ function AnnualProjections({ trades, currentWR, currentKelly }: Props) {
     tradesPerDay = daySpan > 0 ? trades.length / daySpan : trades.length;
   }
 
+  // Avg PnL per trade — used to anchor dollar projection to real observed edge
+  const avgPnlPerTrade = trades.length > 0
+    ? trades.reduce((a, t) => a + t.pnl, 0) / trades.length
+    : 0;
+  const annualTotalTrades = tradesPerDay * 365;
+
   // Kelly compound growth formula
   // G = (1+f*b)^(p*365*tpd) * (1-f)^((1-p)*365*tpd)
-  // where tpd = trades_per_day, f = kelly_fraction, b = avg_win/avg_loss, p = wr
+  // Dollar projection anchored to actual avg PnL/trade scaled by WR ratio.
   const kellyCompoundGrowth = (wr: number): { pnl: number; growthPct: number } => {
     const f = clamp(currentKelly, 0.01, 0.5);
     const tpd = clamp(tradesPerDay, 0.1, 50);
-    const p = clamp(wr, 0.01, 0.99);
-    const q = 1 - p;
-    const annualTrades = p * 365 * tpd;
-    const annualLossTrades = q * 365 * tpd;
+    const pW = clamp(wr, 0.01, 0.99);
+    const pL = 1 - pW;
+    const winTrades  = pW * 365 * tpd;
+    const lossTrades = pL * 365 * tpd;
 
     // Avoid log(0)
-    const winFactor = Math.max(1e-10, 1 + f * b);
+    const winFactor  = Math.max(1e-10, 1 + f * b);
     const lossFactor = Math.max(1e-10, 1 - f);
 
-    // G = winFactor^annualTrades * lossFactor^annualLossTrades
-    const logG = annualTrades * Math.log(winFactor) + annualLossTrades * Math.log(lossFactor);
+    const logG = winTrades * Math.log(winFactor) + lossTrades * Math.log(lossFactor);
     const G = Math.exp(clamp(logG, -10, 10));
 
-    // Approximate annual PnL using G multiplied by a base capital ($100 nominal)
-    const baseCap = 100;
-    const projectedPnl = baseCap * (G - 1);
+    // Scale actual edge by WR ratio (bear WR → less edge, bull WR → more edge)
+    const wrRatio = currentWR > 0 ? wr / currentWR : 1;
+    const projectedPnl = avgPnlPerTrade * annualTotalTrades * wrRatio;
     const growthPct = (G - 1) * 100;
 
     return { pnl: projectedPnl, growthPct };
@@ -475,7 +556,7 @@ function StatsPanel({ trades, currentWR, currentKelly }: Props) {
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export default function ProjectionsTab({ trades, currentWR, currentKelly }: Props) {
+export default function ProjectionsTab({ trades, currentWR, currentKelly, projections }: Props) {
   const [activePeriod, setActivePeriod] = useState<Period>('DAILY');
 
   const dailyRows = useMemo(() => buildDailyBreakdown(trades, 30), [trades]);
@@ -488,6 +569,11 @@ export default function ProjectionsTab({ trades, currentWR, currentKelly }: Prop
 
   return (
     <div className="flex flex-col gap-px bg-terminal-border h-full overflow-y-auto">
+      {/* Realized PnL + rest-of-period projections — top of page */}
+      <div className="bg-terminal-bg p-2">
+        <RealizedPnlPanel trades={trades} projections={projections} />
+      </div>
+
       {/* Stats row */}
       <div className="bg-terminal-bg p-2">
         <StatsPanel trades={trades} currentWR={currentWR} currentKelly={currentKelly} />

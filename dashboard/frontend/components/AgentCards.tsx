@@ -6,12 +6,14 @@ import type { ExecutionLog } from '@/hooks/useGengarWS';
 
 const AGENTS = [
   { id: 'copy_trader',   label: 'CopyTrader',    icon: '↗', desc: 'Elite copy engine' },
-  { id: 'auto_btc',      label: 'AutoBTC',        icon: '₿', desc: 'BTC price markets' },
+  { id: 'auto_btc',      label: 'AutoBTC',        icon: '₿', desc: 'BTC v10 | WR 84.6% | $100' },
+  { id: 'auto_eth',      label: 'AutoETH',        icon: 'Ξ', desc: 'ETH v1.2 | WR ~55% | $25' },
+  { id: 'auto_sol',      label: 'AutoSOL',        icon: '◎', desc: 'SOL v1.6 | WR ~58% | $20' },
+  { id: 'auto_xrp',      label: 'AutoXRP',        icon: '✦', desc: 'XRP v1.5 | WR ~60% | $30' },
   { id: 'latency_arb',   label: 'LatencyArb',     icon: '⚡', desc: 'Speed arbitrage' },
-  { id: 'whale_detector',label: 'WhaleDetector',  icon: '[W]', desc: 'Large order flow' },
-  { id: 'arb_scanner',   label: 'ArbScanner',     icon: '◎', desc: 'Cross-market arb' },
+  { id: 'whale_detector',label: 'WhaleDetector',  icon: 'W', desc: 'Large order flow' },
+  { id: 'arb_scanner',   label: 'ArbScanner',     icon: '⊙', desc: 'Cross-market arb' },
   { id: 'elite_copy',    label: 'EliteCopy',      icon: '★', desc: 'Top-tier leaders' },
-  { id: 'weekly_crypto', label: 'WeeklyCrypto',   icon: '◈', desc: 'Weekly resolution' },
 ] as const;
 
 type AgentId = typeof AGENTS[number]['id'];
@@ -34,12 +36,14 @@ function deriveStats(logs: ExecutionLog[]): Record<string, AgentStats> {
     let agentId: string | null = null;
 
     if (text.includes('copy_trader') || text.includes('copytrader')) agentId = 'copy_trader';
-    else if (text.includes('auto_btc') || text.includes('autobtc')) agentId = 'auto_btc';
+    else if (text.includes('auto_btc') || text.includes('autobtc') || text.includes('[auto_btc]')) agentId = 'auto_btc';
+    else if (text.includes('auto_eth') || text.includes('[auto_eth]')) agentId = 'auto_eth';
+    else if (text.includes('auto_sol') || text.includes('[auto_sol]')) agentId = 'auto_sol';
+    else if (text.includes('auto_xrp') || text.includes('[auto_xrp]')) agentId = 'auto_xrp';
     else if (text.includes('latency') || text.includes('lat_arb')) agentId = 'latency_arb';
     else if (text.includes('whale')) agentId = 'whale_detector';
     else if (text.includes('arb_scan') || text.includes('arbscanner')) agentId = 'arb_scanner';
     else if (text.includes('elite')) agentId = 'elite_copy';
-    else if (text.includes('weekly') || text.includes('crypto')) agentId = 'weekly_crypto';
 
     if (!agentId) continue;
 

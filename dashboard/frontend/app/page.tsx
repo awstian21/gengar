@@ -894,7 +894,7 @@ function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null
 
 export default function Dashboard() {
   const { wsStatus, heartbeat, execLogs, positions, btcHistory } = useGengarWS();
-  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown } = useJournalStats();
+  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown, projections } = useJournalStats();
   const engineLogs = useEngineLogs(3000);
   const { xpState, addXP } = useXPState();
 
@@ -1261,6 +1261,7 @@ export default function Dashboard() {
                     trades={trades}
                     currentWR={currentWR}
                     currentKelly={currentKelly}
+                    projections={projections ?? undefined}
                   />
                 </div>
 

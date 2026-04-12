@@ -36,8 +36,8 @@ BRACKET_MAX_TRADE    = float(os.environ.get("BRACKET_MAX_TRADE", "1.00"))
 BACKTEST_MODE        = os.environ.get("BRACKET_BACKTEST_MODE", "true").lower() != "false"
 
 COOLDOWN_S           = 300
-MARKET_REFRESH_S     = 600
-CLEANUP_INTERVAL_S   = 120
+MARKET_REFRESH_S     = 1800   # 2026-04-12: 600→1800s — en BACKTEST_MODE no necesitamos datos frescos cada 10min
+CLEANUP_INTERVAL_S   = 300    # 120→300s — reducir overhead en sesión silenciosa
 EVENT_TTL_S          = 180
 
 # Gamma API

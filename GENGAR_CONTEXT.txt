@@ -1,0 +1,354 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║              GENGAR TRADING SYSTEM — CONTEXTO COMPLETO v9.3                ║
+║                        Fecha: 2026-04-11                                   ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. ¿QUÉ ES GENGAR?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GENGAR es un bot de trading autónomo para Polymarket — el mercado de predicción
+descentralizado más grande del mundo. Opera 24/7 comprando y vendiendo tokens de
+probabilidad (YES/NO) en mercados binarios de tipo "¿Pasará X?".
+
+Polymarket usa un CLOB (Central Limit Order Book) on-chain sobre Polygon (MATIC).
+Los tokens valen $1 si el evento ocurre o $0 si no. GENGAR compra tokens
+infravalorados (ej. paga $0.72 por algo que cree tiene 85% de probabilidad de ser $1).
+
+Capital actual: $170 USDC en wallet
+Performance histórico: 67 trades | 54W/13L | WR 80.6% | PnL total +$91.95
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. ARQUITECTURA DEL SISTEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Stack:
+  Python engine (asyncio)  ←→  Next.js 14 dashboard
+  Port 8000 (WS + REST)         Port 3000 (frontend)
+
+Archivos clave:
+  D:/claude/polybot/
+  ├── engine/
+  │   ├── main.py                   — Orquestador principal, arranca todos los módulos
+  │   └── modules/
+  │       ├── copy_trader.py        — GENGAR (copy trading de wallets líderes)
+  │       ├── elite_copy_trader.py  — GENGAR_ELITE (copy de wallets elite)
+  │       ├── auto_btc.py           — AUTO_BTC (mercados BTC/ETH 5-min, BB+RSI)
+  │       ├── auto_sol.py           — AUTO_SOL (mercados SOL 5-min, BB+StochRSI)
+  │       ├── auto_xrp.py           — AUTO_XRP (mercados XRP 5-min, BB+StochRSI asimétrico)
+  │       ├── latency_arb.py        — LAT_ARB (arbitraje CEX/Polymarket latencia)
+  │       ├── weekly_crypto_trader.py — WEEKLY_CRYPTO (mercados semanales BTC/ETH/SOL)
+  │       ├── whale_detector.py     — Detector de ballenas (wallets con 100K+ USDC)
+  │       ├── kelly_engine.py       — Sizing Kelly fraccionado
+  │       ├── risk_manager.py       — Kill switch, límite de pérdida diaria
+  │       ├── ws_broadcaster.py     — WebSocket server + REST API (port 8000)
+  │       └── tg_commands.py        — Comandos Telegram + TG_STATE global
+  ├── core/
+  │   ├── config.py                 — Configuración centralizada (.env)
+  │   ├── block_monitor.py          — Monitor de bloques Polygon (latencia, health)
+  │   └── event_bus.py              — Bus de eventos async interno
+  ├── dashboard/frontend/           — Next.js 14 dashboard
+  │   ├── app/
+  │   │   ├── page.tsx              — Página principal (Terminal, Analytics, Journal)
+  │   │   └── api/journal-stats/route.ts — API route que lee journals y calcula stats
+  │   ├── components/
+  │   │   └── SessionStats.tsx      — Widget de estadísticas con toggle TYPE/STRATEGY
+  │   └── hooks/
+  │       ├── useGengarWS.ts        — WS hook → ws://localhost:8000/ws/stream
+  │       └── useJournalStats.ts    — Fetch hook → /api/journal-stats
+  └── logs/
+      ├── journal.jsonl             — Trades GENGAR/GENGAR_ELITE (schema: won/size_usdc)
+      ├── auto_btc_journal.jsonl    — Trades AUTO_BTC (schema: outcome/stake)
+      ├── engine.log                — Log principal del engine
+      └── xp_state.json             — Sistema XP persistente (level/xp)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ESTRATEGIAS ACTIVAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+─── GENGAR (Copy Trading) ────────────────────────────────────────────────────
+Filosofía: Copiar wallets líderes verificadas con track record de alto WR.
+Archivo: engine/modules/copy_trader.py
+Líderes seguidos: swisstony, rank97, rank435 (y otros rankeados)
+Filtros entrada:
+  - Precio líder en rango [0.55, 0.92] (no copiar extremos)
+  - No copiar mercados de tipo "draw" si precio > 0.68 (riesgo late-goal flip)
+  - Cache de mercados: no reentrar si ya procesamos en 1h
+  - Precio global: rechazar si cae fuera de rango global [0.50, 0.95]
+Sizing: Kelly fraccionado (k=0.25) con bankroll $170
+Resultado: 35W/10L | WR 78% | PnL +$38.51
+
+─── GENGAR_ELITE (Copy Trading Elite) ───────────────────────────────────────
+Filosofía: Misma lógica que GENGAR pero siguiendo wallets con winrate >80%.
+Archivo: engine/modules/elite_copy_trader.py
+Líderes: elite_25, elite_29, elite_33, elite_49, elite_50, elite_70, elite_76...
+Filtros: precio en [0.55, 0.92], no stale_cache
+Resultado: 1W/2L | WR 33% | PnL -$1.88 (muestra baja)
+Nota: GENGAR_ELITE es la estrategia con menor historial — necesita más datos.
+
+─── AUTO_BTC (Crypto Mean-Reversion) ────────────────────────────────────────
+Filosofía: Detectar extremos de precio en BTC/ETH de 15 min y apostar la
+           dirección de los mercados "Up or Down" de 5 minutos en Polymarket.
+Archivo: engine/modules/auto_btc.py
+Señales:
+  - RSI_15M_BTC: RSI(14) de BTC > 70 → BET DOWN, < 30 → BET UP
+  - RSI_15M_ETH: RSI(14) de ETH > 70/< 30 → BET DOWN/UP
+  - SMA5_15M_BTC/ETH: crossover de 5 periodos en 15min
+  - Dual-TF: confirmación en 2 timeframes (señal más fuerte)
+Filtros:
+  - ATR_pct >= 0.0008 (volatilidad mínima)
+  - Vol spike: volumen actual >= 1.1x media (confirma movimiento real)
+  - BTC correlation: skip si BTC va en contra
+Mercados: "Bitcoin Up or Down - DATE TIME ET" (5 min cada uno)
+Stake: ~$3.42 por trade (Kelly sobre bankroll)
+Resultado: 18W/1L | WR 95% | PnL +$55.32 ★ MEJOR ESTRATEGIA
+Persistencia: positions guardadas en logs/auto_btc_positions.json (survives restart)
+
+─── AUTO_SOL (Crypto Mean-Reversion SOL) ─────────────────────────────────────
+Similar a AUTO_BTC pero para mercados SOL "Up or Down".
+Archivo: engine/modules/auto_sol.py
+Señales: BB(20,2) + StochRSI(14,14,3) sobrevendido/sobrecomprado en 15m
+Filtros: ATR >= 0.0015, Vol >= 1.05x, BTC correlation
+Resultado: 0 trades en journal (pocos mercados SOL disponibles en Polymarket)
+Nota: Actualmente bloqueada por kill switch (ver sección bugs).
+
+─── AUTO_XRP (Crypto Mean-Reversion XRP) ─────────────────────────────────────
+Similar a AUTO_SOL pero para XRP.
+Archivo: engine/modules/auto_xrp.py
+Señal asimétrica: DOWN solo si StochRSI_K > 85 (sesgo LONG, XRP más volátil DOWN)
+Filtros: ATR >= 0.0012, Vol >= 1.0x, BTC correlation
+3-candle DOWN streak → skip (WR→52%), XRP OS + BTC DOWN → skip (WR=28%)
+Resultado: 0 trades en journal
+
+─── LAT_ARB (Latency Arbitrage) ──────────────────────────────────────────────
+Filosofía: Detectar gap entre precio CEX (Binance real-time) y precio Polymarket.
+           Si BTC sube 0.5% en 30s y el mercado "Up or Down" aún no lo refleja,
+           comprar YES antes que el mercado se actualice.
+Archivo: engine/modules/latency_arb.py
+Fuentes: Binance aggTrade WS + Chainlink oracle on-chain (Polygon)
+Activos: BTC, ETH, SOL, XRP
+Señal: move_pct > threshold + sigma dinámico calculado de últimos 60 ticks
+P(continuar movimiento) = 0.5 + 0.5*erf(sigmas/√2)
+Sizing: Kelly(p_true, m=0.85/0.15, bankroll)
+Resultado: 0 trades (muy selectivo, requiere latencia baja y gap real)
+
+─── WEEKLY_CRYPTO (Weekly Price Targets) ─────────────────────────────────────
+Filosofía: Comprar en mercados semanales cuando el precio actual ya superó (o
+           está muy por debajo de) el precio objetivo, dando edge claro.
+Archivo: engine/modules/weekly_crypto_trader.py
+Mercados: "Will BTC be above $X on DATE?" / "Will ETH dip to $Y?"
+Edge mínimo: 3% (ratio actual/objetivo fuera de ±3%)
+Actualmente: BTC $73,144 vs target $72,000 = 1.6% edge → por debajo del mínimo
+Resultado: 0 trades (correcto — edge insuficiente)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. PERFORMANCE HISTÓRICO (al 2026-04-11)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+RESUMEN GLOBAL:
+  Total trades:    67
+  Wins:            54  (80.6%)
+  Losses:          13  (19.4%)
+  PnL total:       +$91.95
+
+POR ESTRATEGIA:
+  AUTO_BTC:       18W / 1L   WR=95%   PnL=+$55.32  ← Star performer
+  GENGAR:         35W / 10L  WR=78%   PnL=+$38.51
+  GENGAR_ELITE:    1W /  2L  WR=33%   PnL=-$1.88   (muestra pequeña)
+  AUTO_SOL:        0 trades
+  AUTO_XRP:        0 trades
+  LAT_ARB:         0 trades
+  WEEKLY_CRYPTO:   0 trades
+
+TRADES NOTABLES:
+  Mayor win:  +$6.95 — "Will Sport Boys Association win on 2026-04-04?"
+  Mayor loss: -$7.70 — "Will Sarpsborg 08 FF vs. IK Start end in a draw?"
+  Única pérdida AUTO_BTC: "Bitcoin Up or Down - April 8, 3:35PM-3:40PM ET"
+
+SISTEMA XP (gamificación):
+  Level: 5 | XP actual: 2,371 | Gana XP por cada trade ganado
+
+CAPITAL:
+  Bankroll: $170 USDC
+  Kelly fraction: 0.25 (sizing conservador)
+  Stake promedio: ~$3.50 por trade
+  Max daily loss: $10 USDC (kill switch)
+  Deployment máximo: 85% del wallet en cualquier momento
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. SISTEMA DE RIESGO (KILL SWITCH)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El Kill Switch bloquea TODAS las entradas si:
+  1. Polygon block monitor no saludable (sin bloques recientes)
+  2. Latencia Polygon > 2000ms
+  3. Spread >= Gap (sin edge real)
+  4. Pérdida diaria >= $10 USDC
+
+Block Monitor: conecta a WSS Polygon para recibir newHeads en tiempo real.
+  - Primary: Ankr premium (wss://rpc.ankr.com/polygon/ws/{api_key})
+  - Fallback: PublicNode (wss://polygon-bor-rpc.publicnode.com)
+  - Auto-fallback en: 429 rate-limit, 401/403 auth errors
+  - BLOCK_TIMEOUT_S = 10s (si no hay bloque en 10s → is_healthy=False)
+
+BUG ACTIVO (al 2026-04-11):
+  Ankr premium WSS devuelve HTTP 401 → kill switch bloquea AUTO_BTC/SOL.
+  Fix aplicado: añadir fallback a PublicNode también para 401/403.
+  Status: Fix commiteado, pendiente restart del engine.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. DASHBOARD (UI)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Stack: Next.js 14 + TailwindCSS, estética terminal verde/matrix
+Deployment: Vercel (producción) + localhost:3000 (dev)
+Repo: github.com/awstian21/gengar
+
+Tabs:
+  - TERMINAL: Live feed del engine (WebSocket), SESSION STATS con toggle TYPE/STRATEGY
+  - ANALYTICS: Gráficas de PnL, win rate por categoría
+  - JOURNAL: Historial completo de trades con filtros
+
+SESSION STATS toggle:
+  [TYPE]     — breakdown por tipo de mercado (sports, crypto, politics...)
+  [STRATEGY] — breakdown por estrategia con W/L, WR%, PnL bar chart
+
+Datos en Vercel (sin tunnel):
+  Dashboard lee de public/data/ (snapshots pre-commiteados a GitHub):
+  - journal.jsonl, auto_btc_journal.jsonl, engine.log, xp_state.json
+
+Datos en tiempo real (con tunnel):
+  GENGAR_BOT_URL env var en Vercel apunta a localtunnel URL
+  Bot expone en localhost:8000:
+    GET /api/state      — TG_STATE JSON (posiciones abiertas, balance, etc.)
+    GET /api/journal    — journals combinados
+    GET /api/logs?n=N   — últimas N líneas engine.log
+    GET /api/xp         — xp_state.json
+    POST /api/sync      — dispara sync de logs a public/data/
+
+Scripts de tunnel:
+  start_tunnel.bat         — npx localtunnel --port 8000
+  start_bot_with_tunnel.bat — bot + tunnel + sync loop automático
+
+CORS: todos los endpoints del bot tienen Access-Control-Allow-Origin: *
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. FLUJO DE UN TRADE (GENGAR ejemplo)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. copy_trader.py monitorea actividad de líderes vía Polymarket Activity API
+2. Detecta que "swisstony" compró YES en "Will Team X win today?"
+3. Verifica: precio del líder en [0.55, 0.92] ✓
+4. Kelly sizing: bankroll=$170, p=0.78 (WR histórico), m=0.90/0.10 → stake=$3.50
+5. Kill switch check: block_monitor.is_healthy ✓, daily_loss < $10 ✓
+6. Coloca orden FOK (Fill-or-Kill) en CLOB de Polymarket a precio líder
+7. Si se llena: registra en journal.jsonl
+8. Profit monitor: monitorea cada 30s si el mercado resolvió
+9. Al resolver: REDEEM on-chain → cobra $1 por token ganado → actualiza journal (won=True, pnl)
+10. XP update: +XP según tamaño del win
+
+Para AUTO_BTC:
+1. Consume BTC/ETH price stream de Binance aggTrade WS
+2. Calcula RSI(14) en últimas 15 velas de 1min
+3. Si RSI > 70 → señal DOWN (apostar que el siguiente 5min BTC baja)
+4. Busca en Polymarket el mercado "Bitcoin Up or Down - [timestamp]"
+5. Compra el token DOWN
+6. Market se resuelve en 5 min → cobra si acertó la dirección
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. APIS QUE USA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Polymarket:
+  - CLOB API: clob.polymarket.com — órdenes, book
+  - Data API: data-api.polymarket.com/activity?user={EOA}&limit=100
+    → Eventos de trading (TRADE, REDEEM, MERGE) de cualquier wallet
+  - Markets API: gamma-api.polymarket.com/markets?limit=500
+    → Lista de mercados activos con metadatos
+
+Binance (solo datos, sin cuenta):
+  - aggTrade stream: wss://stream.binance.com:9443/ws/{symbol}@aggTrade
+  - No requiere API key
+
+Polygon blockchain:
+  - Block monitor via WebSocket (newHeads subscription)
+  - Chainlink oracles on-chain para precios spot (LAT_ARB)
+  - Ankr RPC: rpc.ankr.com/polygon/{key}
+  - Fallback: polygon-bor-rpc.publicnode.com
+
+Telegram Bot:
+  - Bot de notificaciones para alertas de trades
+  - Comandos: /status, /balance, /trades, /kill, /resume
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. BUGS CONOCIDOS / TRABAJO EN PROGRESO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+RESUELTOS (esta sesión):
+  ✅ auto_btc_journal schema mismatch: no mezclar con journal.jsonl principal
+     → 26L→11L, 62 trades→47 trades (ahora 67 con nuevos trades)
+  ✅ Port proxy 8080→8000 en next.config.mjs
+  ✅ Fast Refresh crash por import server-only en client component
+  ✅ 14 trades AUTO_BTC con outcome=null retroactivamente resueltos via Polymarket API
+  ✅ Position persistence en AUTO_BTC (survives restarts)
+  ✅ Block monitor 401 fallback a PublicNode (fix aplicado, pendiente restart)
+
+PENDIENTES:
+  ⏳ kelly_engine.py: taker_fee debe ser 0.020 (2%) no 0.016 (1.6%)
+  ⏳ latency_arb.py: sigma_per_min bug + conectar a main.py correctamente
+  ⏳ profit_monitor: redimir posiciones resueltas para TODOS los tipos (no solo crypto)
+  ⏳ .env: BANKROLL_USDC=$64 activo debería ser $170
+  ⏳ Whale Detector: módulo en desarrollo (~150 líneas pendientes)
+  ⏳ Zero-Sum Arb Scanner: módulo en desarrollo
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. CONFIGURACIÓN .ENV (sin secrets)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BANKROLL_USDC=170.00
+KELLY_FRACTION=0.25
+MAX_DAILY_LOSS_USDC=10
+DRY_RUN=false
+HAUNTER_BUDGET_USDC=4.0
+POLYGON_RPC_URL=https://rpc.ankr.com/polygon/{key}
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. NOTAS DE ARQUITECTURA IMPORTANTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SCHEMAS DE JOURNALS (NO MEZCLAR):
+  journal.jsonl      → {ts, leader, market_type, token_id, title,
+                         entry_price, exit_price, size_usdc, pnl, won: bool}
+  auto_btc_journal.jsonl → {ts, signal, direction, title, entry_price,
+                              stake, outcome: "WIN"|"LOSS"|null, pnl, atr,
+                              dual_tf, order_id, reconstructed}
+
+TG_STATE (estado global en memoria):
+  Diccionario compartido por todos los módulos vía tg_commands.py
+  Campos: balance, open_positions, deployed_usdc, strategy_stats...
+
+SEGURIDAD:
+  - Kill switch permanente: ningún módulo puede bypassearlo
+  - Máx 85% wallet desplegado simultáneamente
+  - DRY_RUN=false (modo real activo)
+  - Claves en .env (nunca en código)
+
+CONCURRENCIA:
+  - Todo asyncio (no threads)
+  - Módulos comparten event loop
+  - Locks en risk_manager para operaciones críticas
+
+ENCODING:
+  - Windows: stdout/stderr requiere reconfigure a utf-8
+  - engine.log: utf-8
+  - journal.jsonl: utf-8, one JSON object per line

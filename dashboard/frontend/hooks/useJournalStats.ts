@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import type { JournalEntry, JournalStats, BalancePoint, StrategyRow } from '@/app/api/journal-stats/route';
+import type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections } from '@/app/api/journal-stats/route';
 
-export type { JournalEntry, JournalStats, BalancePoint, StrategyRow };
+export type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections };
 
 export interface UseJournalStatsResult {
   trades: JournalEntry[];
@@ -14,6 +14,7 @@ export interface UseJournalStatsResult {
   loading: boolean;
   error: string | null;
   strategyBreakdown: StrategyRow[];
+  projections: Projections | null;
   /** Call with live balance to correct the history curve */
   adjustWithLiveBalance: (liveBalance: number) => void;
 }
@@ -28,15 +29,17 @@ export function useJournalStats(): UseJournalStatsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [strategyBreakdown, setStrategyBreakdown] = useState<StrategyRow[]>([]);
+  const [projections, setProjections] = useState<Projections | null>(null);
 
   const fetchStats = useCallback(async () => {
     try {
       const res = await fetch('/api/journal-stats', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats; strategy_breakdown?: StrategyRow[] };
+      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats; strategy_breakdown?: StrategyRow[]; projections?: Projections };
       setTrades(data.trades);
       setStats(data.stats);
       setStrategyBreakdown(data.strategy_breakdown ?? []);
+      if (data.projections) setProjections(data.projections);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fetch failed');
@@ -100,6 +103,7 @@ export function useJournalStats(): UseJournalStatsResult {
     loading,
     error,
     strategyBreakdown,
+    projections,
     adjustWithLiveBalance,
   };
 }

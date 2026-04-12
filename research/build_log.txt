@@ -1,0 +1,28 @@
+======================================================================
+  POLYMARKET LARGE DATASET BUILD
+======================================================================
+
+[0.0s] Loading resolved_markets...
+  Loaded 376,901 markets
+  Parsed 376,900 markets, 753,800 known token IDs, 0 parse errors
+
+[27.0s] Total files: 40,454, sampling every 4th → 10,114 files
+  Estimated raw trades to scan: 101,140,000
+  [1565.6s] Chunk 1/51 (2%) | raw=2,000,000 match=1,988,066 enriched=1,988,066
+  [3508.0s] Chunk 2/51 (4%) | raw=4,000,000 match=3,976,058 enriched=3,976,058
+Traceback (most recent call last):
+  File "D:\claude\polybot\research\bt_build_large_parquet.py", line 185, in <module>
+    print(f"\n{'='*70}")
+    
+  File "D:\claude\polybot\research\bt_build_large_parquet.py", line 125, in process_file
+    big  = big[mask_known].reset_index(drop=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\W10\AppData\Local\Programs\Python\Python314\Lib\site-packages\pandas\core\series.py", line 6076, in isin
+    result = algorithms.isin(self._values, values)
+  File "C:\Users\W10\AppData\Local\Programs\Python\Python314\Lib\site-packages\pandas\core\algorithms.py", line 542, in isin
+    return comps_array.isin(values)
+           ~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\W10\AppData\Local\Programs\Python\Python314\Lib\site-packages\pandas\core\arrays\string_arrow.py", line 308, in isin
+    for pa_scalar in [pa.scalar(value, from_pandas=True) for value in values]
+                      ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+MemoryError

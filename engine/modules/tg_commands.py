@@ -84,9 +84,10 @@ _OWNER_ID = CONFIG.telegram_chat_id  # 1195920483 = @awstian
 _BASE = f"https://api.telegram.org/bot{CONFIG.telegram_token}"
 _CHAT = str(CONFIG.telegram_chat_id)
 _last_update_id = 0
+_reconnect_requested = False  # set by /reconnect command to force a session restart
 
 # Read-only commands — accessible by anyone
-_READ_CMDS = {"status", "wallet", "positions", "history", "stats", "budget", "help", "start", "daily"}
+_READ_CMDS = {"status", "wallet", "positions", "history", "stats", "budget", "help", "start", "daily", "reconnect"}
 
 
 async def _send(text: str, session: aiohttp.ClientSession, chat_id: str | None = None) -> None:
@@ -421,6 +422,7 @@ async def _handle(text: str, sender_id: int,
                 "/redeem     Redimir ganancias bloqueadas ahora\n"
                 "/pause      Pausar el bot\n"
                 "/resume     Reanudar el bot\n"
+                "/reconnect  Reconectar Telegram sin reiniciar\n"
                 "/help       Esta ayuda"
             )
         else:
@@ -432,9 +434,15 @@ async def _handle(text: str, sender_id: int,
                 "/positions  Posiciones abiertas\n"
                 "/history    Trades recientes\n"
                 "/stats      Win rate por lider\n"
-                "/daily      Resumen del dia (kills/deaths/P&L)"
+                "/daily      Resumen del dia (kills/deaths/P&L)\n"
+                "/reconnect  Reconectar Telegram sin reiniciar"
             )
         await reply(help_txt)
+
+    elif cmd == "reconnect":
+        global _reconnect_requested
+        _reconnect_requested = True
+        await reply("Reconectando Telegram... session will restart in ~5s.")
 
     # -- Action commands — owner only ----------------------------------------
     elif not is_owner:
@@ -482,65 +490,126 @@ async def _scheduled_status(session: aiohttp.ClientSession) -> None:
 # Main run loop
 # ---------------------------------------------------------------------------
 
+async def _poll_loop(session: aiohttp.ClientSession) -> bool:
+    """
+    Inner polling loop. Returns True if a reconnect was requested (/reconnect
+    command or recoverable connection error), False on CancelledError.
+    Runs until a reconnect condition is triggered or the task is cancelled.
+    """
+    global _last_update_id, _reconnect_requested
+    _consecutive_errors = 0
+
+    while True:
+        # /reconnect command was issued — signal outer loop to recreate session
+        if _reconnect_requested:
+            _reconnect_requested = False
+            logging.info("[TG] Reconnect requested — restarting session")
+            return True
+
+        try:
+            params = {"timeout": 20, "offset": _last_update_id + 1,
+                      "allowed_updates": ["message"]}
+            async with session.get(
+                f"{_BASE}/getUpdates",
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=25),
+            ) as r:
+                if r.status == 401:
+                    logging.error("[TG] Bot token invalid (401) — stopping poll loop")
+                    return False
+                if r.status != 200:
+                    logging.warning(f"[TG] getUpdates returned HTTP {r.status}, retrying in 5s")
+                    _consecutive_errors += 1
+                    await asyncio.sleep(5)
+                    continue
+                data = await r.json()
+                _consecutive_errors = 0  # reset on success
+
+            for upd in data.get("result", []):
+                _last_update_id = upd["update_id"]
+                msg       = upd.get("message", {})
+                chat_id   = str(msg.get("chat", {}).get("id", ""))
+                sender_id = msg.get("from", {}).get("id", 0)
+                text      = msg.get("text", "")
+
+                if not text.startswith("/"):
+                    continue
+
+                cmd = text.strip().lower().split()[0].lstrip("/").split("@")[0]
+
+                # Read-only commands are open to anyone
+                if cmd in _READ_CMDS:
+                    asyncio.create_task(
+                        _handle(text, sender_id, session, reply_chat=chat_id)
+                    )
+                    continue
+
+                # Action commands: only allow from owner, regardless of chat
+                if sender_id != _OWNER_ID:
+                    # Silently drop action attempts from non-owners outside our chat
+                    if chat_id == _CHAT:
+                        asyncio.create_task(
+                            _handle(text, sender_id, session, reply_chat=chat_id)
+                        )
+                    continue
+
+                asyncio.create_task(
+                    _handle(text, sender_id, session, reply_chat=chat_id)
+                )
+
+        except asyncio.CancelledError:
+            return False
+        except (aiohttp.ClientConnectorError, aiohttp.ServerDisconnectedError,
+                aiohttp.ClientOSError, aiohttp.ClientPayloadError) as e:
+            # Network-level errors — force a full session recreation
+            _consecutive_errors += 1
+            logging.warning(f"[TG] Connection error (#{_consecutive_errors}): {e} — reconnecting in 5s")
+            await asyncio.sleep(5)
+            return True  # signal outer loop to create a new session
+        except Exception as e:
+            _consecutive_errors += 1
+            backoff = min(5 * _consecutive_errors, 60)
+            logging.debug(f"[TG] poll error (#{_consecutive_errors}): {e} — retry in {backoff}s")
+            await asyncio.sleep(backoff)
+
+
 async def run() -> None:
-    """Long-poll Telegram para responder comandos. Corre dentro del engine."""
-    global _last_update_id
+    """Long-poll Telegram para responder comandos. Corre dentro del engine.
+
+    Outer reconnect loop: recreates the aiohttp.ClientSession on connection
+    errors or when /reconnect is issued, without restarting the engine process.
+    """
     if not CONFIG.telegram_token or not CONFIG.telegram_chat_id:
         logging.warning("[TG] Token o chat_id no configurados — comandos desactivados")
         return
 
     logging.info("[TG] Comandos activos")
-    async with aiohttp.ClientSession() as session:
-        asyncio.create_task(_scheduled_status(session))
+    _status_task: asyncio.Task | None = None
 
-        while True:
-            try:
-                params = {"timeout": 20, "offset": _last_update_id + 1,
-                          "allowed_updates": ["message"]}
-                async with session.get(
-                    f"{_BASE}/getUpdates",
-                    params=params,
-                    timeout=aiohttp.ClientTimeout(total=25),
-                ) as r:
-                    if r.status != 200:
-                        await asyncio.sleep(5)
-                        continue
-                    data = await r.json()
+    while True:
+        try:
+            async with aiohttp.ClientSession() as session:
+                # (Re)start the scheduled 2-hour status broadcast
+                if _status_task is None or _status_task.done():
+                    _status_task = asyncio.create_task(_scheduled_status(session))
 
-                for upd in data.get("result", []):
-                    _last_update_id = upd["update_id"]
-                    msg       = upd.get("message", {})
-                    chat_id   = str(msg.get("chat", {}).get("id", ""))
-                    sender_id = msg.get("from", {}).get("id", 0)
-                    text      = msg.get("text", "")
+                should_reconnect = await _poll_loop(session)
+                # Cancel the status task so it gets restarted with the new session
+                if _status_task and not _status_task.done():
+                    _status_task.cancel()
+                    _status_task = None
 
-                    if not text.startswith("/"):
-                        continue
+                if not should_reconnect:
+                    # CancelledError or fatal error — stop entirely
+                    return
 
-                    cmd = text.strip().lower().split()[0].lstrip("/").split("@")[0]
+            logging.info("[TG] Session closed — reconnecting in 5s")
+            await asyncio.sleep(5)
 
-                    # Read-only commands are open to anyone
-                    if cmd in _READ_CMDS:
-                        asyncio.create_task(
-                            _handle(text, sender_id, session, reply_chat=chat_id)
-                        )
-                        continue
-
-                    # Action commands: only allow from owner, regardless of chat
-                    if sender_id != _OWNER_ID:
-                        # Silently drop action attempts from non-owners outside our chat
-                        if chat_id == _CHAT:
-                            asyncio.create_task(
-                                _handle(text, sender_id, session, reply_chat=chat_id)
-                            )
-                        continue
-
-                    asyncio.create_task(
-                        _handle(text, sender_id, session, reply_chat=chat_id)
-                    )
-
-            except asyncio.CancelledError:
-                return
-            except Exception as e:
-                logging.debug(f"[TG] poll error: {e}")
-                await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            if _status_task and not _status_task.done():
+                _status_task.cancel()
+            return
+        except Exception as e:
+            logging.warning(f"[TG] Outer run error: {e} — restarting in 5s")
+            await asyncio.sleep(5)

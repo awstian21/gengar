@@ -84,6 +84,10 @@ export interface Projections {
     pnl_per_day: number;
     current_wr: number;
   };
+  /** Realized PnL computed from actual trade timestamps */
+  daily_pnl: number;    // last 1 calendar day
+  weekly_pnl: number;   // last 7 calendar days
+  monthly_pnl: number;  // last 30 calendar days
   annual_scenarios: {
     bear: { wr: number; projected_pnl: number; growth_pct: number };
     base: { wr: number; projected_pnl: number; growth_pct: number };
@@ -472,6 +476,9 @@ function computeProjections(trades: JournalEntry[]): Projections {
     const emptyScenario = { wr: 0, projected_pnl: 0, growth_pct: 0 };
     return {
       daily: { trades_per_day: 0, pnl_per_day: 0, current_wr: 0 },
+      daily_pnl: 0,
+      weekly_pnl: 0,
+      monthly_pnl: 0,
       annual_scenarios: { bear: emptyScenario, base: emptyScenario, bull: emptyScenario },
       weekly_breakdown: [],
       monthly_breakdown: [],
@@ -497,8 +504,12 @@ function computeProjections(trades: JournalEntry[]): Projections {
     tradesPerDay = daySpan > 0 ? trades.length / daySpan : trades.length;
   }
 
+  // Avg PnL per trade (used as base unit for annual projection)
+  const avgPnlPerTrade = trades.length > 0
+    ? trades.reduce((a, t) => a + t.pnl, 0) / trades.length
+    : 0;
+
   // Avg daily PnL
-  const totalPnl = trades.reduce((a, t) => a + t.pnl, 0);
   const byDay: Record<string, number> = {};
   for (const t of trades) {
     const day = new Date(t.ts * 1000).toISOString().slice(0, 10);
@@ -507,7 +518,23 @@ function computeProjections(trades: JournalEntry[]): Projections {
   const dayValues = Object.values(byDay);
   const pnlPerDay = dayValues.length > 0 ? dayValues.reduce((a, b) => a + b, 0) / dayValues.length : 0;
 
-  // Kelly compound growth: G = (1+f*b)^(p*365*tpd) * (1-f)^((1-p)*365*tpd)
+  // Realized PnL for recent windows using actual trade timestamps
+  const nowSec = Date.now() / 1000;
+  const daily_pnl  = trades
+    .filter(t => nowSec - t.ts <= 86400)
+    .reduce((a, t) => a + t.pnl, 0);
+  const weekly_pnl = trades
+    .filter(t => nowSec - t.ts <= 7 * 86400)
+    .reduce((a, t) => a + t.pnl, 0);
+  const monthly_pnl = trades
+    .filter(t => nowSec - t.ts <= 30 * 86400)
+    .reduce((a, t) => a + t.pnl, 0);
+
+  // Annual projection using actual avg PnL/trade and trade rate:
+  //   projected_pnl = avgPnlPerTrade * tradesPerDay * 365 * (wr / currentWR)
+  // We also compute compound Kelly growth as growth_pct, but anchor the dollar
+  // figure to the actual observed edge rather than a fixed $100 nominal.
+  const annualTrades = tradesPerDay * 365;
   const kellyGrowth = (wr: number): { projected_pnl: number; growth_pct: number } => {
     const f = clamp(kellyFraction, 0.01, 0.5);
     const tpd = clamp(tradesPerDay, 0.1, 50);
@@ -517,9 +544,12 @@ function computeProjections(trades: JournalEntry[]): Projections {
     const lossTrades = pL * 365 * tpd;
     const logG = winTrades * Math.log(Math.max(1e-10, 1 + f * b)) + lossTrades * Math.log(Math.max(1e-10, 1 - f));
     const G = Math.exp(clamp(logG, -10, 10));
-    const baseCap = 100;
+    // Dollar projection: scale actual avg_pnl/trade by win-rate ratio vs current WR,
+    // multiplied by annual trade count. This anchors to real observed data.
+    const wrRatio = p > 0 ? wr / p : 1;
+    const projected_pnl = avgPnlPerTrade * annualTrades * wrRatio;
     return {
-      projected_pnl: baseCap * (G - 1),
+      projected_pnl,
       growth_pct: (G - 1) * 100,
     };
   };
@@ -576,6 +606,9 @@ function computeProjections(trades: JournalEntry[]): Projections {
       pnl_per_day: pnlPerDay,
       current_wr: p,
     },
+    daily_pnl,
+    weekly_pnl,
+    monthly_pnl,
     annual_scenarios: {
       bear: { wr: bearWR, projected_pnl: bearCalc.projected_pnl, growth_pct: bearCalc.growth_pct },
       base: { wr: baseWR, projected_pnl: baseCalc.projected_pnl, growth_pct: baseCalc.growth_pct },
@@ -687,6 +720,9 @@ export async function GET() {
         capital_allocated_per_position: {},
         projections: {
           daily: { trades_per_day: 0, pnl_per_day: 0, current_wr: 0 },
+          daily_pnl: 0,
+          weekly_pnl: 0,
+          monthly_pnl: 0,
           annual_scenarios: { bear: emptyScenario, base: emptyScenario, bull: emptyScenario },
           weekly_breakdown: [],
           monthly_breakdown: [],
