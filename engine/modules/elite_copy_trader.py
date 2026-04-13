@@ -289,7 +289,7 @@ class EliteCopyTrader:
     # Proyeccion: +$15.08 por 100 trades filtrando ep>0.72
     _MIN_COPY_PRICE  = 0.60    # OPT-02: backtest 2M trades WR=91.1% EV=+$0.644 (N=6361)
     _MAX_COPY_PRICE  = 0.92       # raised to match copy_trader
-    _ALLOWED_TYPES   = {"sports", "esports", "other"}
+    _ALLOWED_TYPES   = {"other"}   # v4: sports+esports DESACTIVADO 2026-04-13 — neto on-chain negativo; crypto via AutoBTC/SOL/XRP/ETH
     _POLITICS_MAX_PRICE = 0.55   # politics_max: min_price=0.55 = politics_max → acceso mínimo permitido
     _SPORTS_MAX_PRICE   = 0.90   # raised 0.78→0.82→0.87→0.90: logs confirm 0.89-0.90 signals viable
     _OU_MAX_PRICE       = 0.92   # O/U / team win: WR ~100% at 0.80-0.92

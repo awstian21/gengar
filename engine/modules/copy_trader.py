@@ -412,7 +412,7 @@ class CopyTrader:
     # Politics WR = 0.58 → con min_price=0.65, politics queda fuera de rango (WR < BE)
     # Crypto_5m WR = 0.48 → negativo en price > 0.47 → SIEMPRE EXCLUIDO
     # Other WR prior = 0.52 → Kelly filtra automaticamente segun p_win real del lider
-    _ALLOWED_TYPES     = {"sports", "other"}
+    _ALLOWED_TYPES     = {"other"}   # v4: sports DESACTIVADO 2026-04-13 — neto on-chain -$23.61, BTC weekly -$54.31 atascado; solo crypto a traves de AutoBTC/SOL/XRP/ETH
     _POLITICS_MAX_PRICE = 0.55   # politics WR=58% pierde ventaja sobre price>0.55 (obsoleto con min=0.65)
     _SPORTS_MAX_PRICE   = 0.90   # raised 0.78→0.82→0.87→0.90: WR=95%+ at 0.88-0.92, logs confirm signals at 0.89
     _OU_MAX_PRICE       = 0.92   # O/U / team win: WR ~100% at 0.80-0.92 per parquet
