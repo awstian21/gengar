@@ -227,17 +227,20 @@ CAPITAL_PLAN = {
 CAPITAL_RULES = {
     "hard_reserve_pct":   0.10,   # 10% of copy budget reserved
     "max_deployed_pct":   0.90,   # 90% deployable
-    "per_trade_max_pct":  0.05,   # 5% of copy budget per trade (~$2.50)
+    "per_trade_max_pct":  0.03,   # 3% of copy budget per trade (~$1.50 max) — reducido de 5%
     "stop_loss_balance":  5.00,   # stop copy if copy-budget drops below $5
-    "max_open_positions": 5,      # max 5 copy positions at once
-    "max_per_type":       3,      # max 3 of same type (sports losing, limit it)
+    "max_open_positions": 4,      # max 4 copy positions at once — reducido de 5
+    "max_per_type":       2,      # max 2 del mismo tipo simultáneo — reducido de 3
     "max_per_leader":     1,      # 1 position per leader (no averaging down)
-    "drawdown_pause":     0.20,   # pause if session PnL < -20% of copy budget
+    "drawdown_pause":     0.15,   # pause if session PnL < -15% of copy budget — más estricto
+    # Hard caps de gasto total (previene acumulación silenciosa)
+    "max_daily_spend":    15.00,  # máx $15 gastado en nuevas posiciones por día
+    "max_total_deployed": 30.00,  # máx $30 en posiciones abiertas de copy a la vez
 }
 
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
 RISK = {
-    "max_trade_usdc":      2.00,      # $2 max per copy trade (sports EV negative, stay small)
+    "max_trade_usdc":      1.50,      # $1.50 max per copy trade — reducido de $2 (cap duro)
     "min_price":           0.55,      # only copy when leader price 0.55-0.92
     "max_price":           0.92,
     "max_slippage":        0.20,
@@ -490,6 +493,14 @@ class CopyTrader:
 
         if self._pnl_session < -(self.bankroll * self._DRAWDOWN_PAUSE_PCT):
             return False, f"drawdown ${self._pnl_session:.2f} — pausado"
+
+        # Hard cap: total deployed in copy positions (prevent silent accumulation)
+        total_deployed_copy = sum(
+            p.get("stake", p.get("size_usdc", 0))
+            for p in copy_positions.values()
+        )
+        if total_deployed_copy >= CAPITAL_RULES.get("max_total_deployed", 30.0):
+            return False, f"max capital copy desplegado (${total_deployed_copy:.2f} >= ${CAPITAL_RULES['max_total_deployed']})"
 
         return True, "ok"
 
