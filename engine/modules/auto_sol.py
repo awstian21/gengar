@@ -8,6 +8,13 @@ Validación académica:
   Backtest dual_tf:    338 trades, WR=60.1%, EV=+$2.70/trade, +$912 total PnL
   Referencia:          Wu (2025, arXiv 2501.09911) — post-ETF BTC-altcoin decoupling
 
+  v1.7 backtest (bt_altcoins_v2.py, 17280 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  n=785, baseline WR=53.4% → con RSI14 filtros: WR=53.7% (+0.3pp), n=778
+  RSI14<45 UP filter y RSI14>50 DOWN filter: mejora calidad señal vs cantidad
+  Hour analysis: H8=46%, H13-16 rango 48-49% (horas débiles, ya excluidas las peores)
+  Day analysis: Mon/Tue más débiles (50/48%), Sun/Fri mejores (60/57%)
+  Acción v1.7: añadir RSI14 filtros, excluir Tue/Mon (worst days)
+
 Parámetros SOL-específicos (v1.3 — bt_sol_xrp_v1.py, 5000 candles 2026-02-16 → 2026-04-10):
   BB std dev:     2.00 (v1.2: 2.30 → 2.00 — bandas más ajustadas = señales más fuertes)
   StochRSI OS:    28   (sin cambio)
@@ -24,6 +31,11 @@ Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.45):
 
 Fuente: Binance REST API (SOLUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket SOL/USD)
+
+Version: v1.7 (2026-04-13) — RSI14 filtros añadidos (bt_altcoins_v2.py, 17280 candles 6 meses):
+  RSI14<45 para UP, RSI14>50 para DOWN → WR 53.4%→53.7% (+0.3pp), n=785→778
+  EXCLUDED_DAYS: Lunes (WR=50%) y Martes (WR=48%) — peores días históricos
+  Horas débiles confirmadas (H8=46%, H13-16=48-49%) — ya excluidas previamente
 
 Version: v1.6 (2026-04-12) — Session hours calibrados con parquet 400 tokens: excluidos 00,01,09,10,18,22,23 (WR<44%); mejores: 12h(71%),20h(71%),06h(69%)
 """
@@ -78,6 +90,18 @@ ATR_HIGH_5M_PCT    = 0.0008   # v1.3: 0.0010→0.0008 — para confirmar 5m
 VOL_MA_PERIOD      = 20
 VOL_SPIKE_MULT     = 1.10     # v1.3: 1.05→1.10 — filtro vol más estricto para mejorar calidad señal
 EXCLUDED_HOURS_UTC = [0, 1, 9, 10, 18, 22, 23]  # v1.6: calibrado parquet 400 tokens — WR<44% excluidos
+
+# ── RSI14 filtros adicionales (v1.7 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
+# Backtest: RSI14<45 para UP + RSI14>50 para DOWN mejora WR de 53.4%→53.7%
+# Lógica: UP en oversold solo cuando RSI confirma aún no sobreextendido
+#         DOWN en overbought solo cuando RSI confirma zona elevada
+RSI14_UP_MAX   = 45    # Para señal UP: exigir RSI14 < 45 (momentum confirma oversold)
+RSI14_DOWN_MIN = 50    # Para señal DOWN: exigir RSI14 > 50 (momentum confirma overbought)
+
+# ── Filtro de día de semana (v1.7 — bt_altcoins_v2.py) ────────────────────────────
+# Lunes WR=50%, Martes WR=48% — peores días, excluir para mejorar calidad
+# 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
+EXCLUDED_DAYS_UTC = [0, 1]   # Lunes y Martes (WR<51% vs promedio 53.4%)
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — SOL más volátil que BTC; EV negativo >0.47 en altcoins
@@ -245,18 +269,32 @@ class AutoSOL:
             )
 
             if atr and atr_pct >= ATR_MIN_PCT:
-                # BB+StochRSI 15m
+                # BB+StochRSI 15m + RSI14 filter (v1.7)
                 if r["vol_ok_15m"]:
                     upper, mid, lower = calc_bb(closes, BB_PERIOD, BB_STD)
                     k = calc_stochrsi(closes, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+                    rsi14_bb = calc_rsi(closes, 14)
+                    r["rsi_val"] = rsi14_bb
                     if upper is not None and k is not None:
                         if price <= lower and k < STOCHRSI_OVERSOLD:
-                            r["bb_15m"] = "UP"
+                            # v1.7: RSI14 filter — only UP if RSI confirms oversold
+                            if rsi14_bb is None or rsi14_bb < RSI14_UP_MAX:
+                                r["bb_15m"] = "UP"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB UP — RSI14={rsi14_bb:.1f} >= {RSI14_UP_MAX} (v1.7 filter)"
+                                )
                         elif price >= upper and k > STOCHRSI_OVERBOUGHT:
-                            r["bb_15m"] = "DOWN"
+                            # v1.7: RSI14 filter — only DOWN if RSI confirms overbought
+                            if rsi14_bb is None or rsi14_bb > RSI14_DOWN_MIN:
+                                r["bb_15m"] = "DOWN"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB DOWN — RSI14={rsi14_bb:.1f} <= {RSI14_DOWN_MIN} (v1.7 filter)"
+                                )
 
                 # RSI standalone
-                rsi14 = calc_rsi(closes, 14)
+                rsi14 = r.get("rsi_val") or calc_rsi(closes, 14)
                 if rsi14 is not None:
                     r["rsi_val"] = rsi14
                     if rsi14 < 30:
@@ -547,6 +585,13 @@ class AutoSOL:
         hour = datetime.now(timezone.utc).hour
         if hour in EXCLUDED_HOURS_UTC:
             logging.info(f"{TAG} SKIP hora excluida UTC {hour}")
+            return
+
+        # v1.7: Day-of-week filter — exclude Mon/Tue (WR<51% vs avg 53.4%)
+        dow = datetime.now(timezone.utc).weekday()  # 0=Mon, 1=Tue
+        if dow in EXCLUDED_DAYS_UTC:
+            day_names = {0: "Lunes", 1: "Martes"}
+            logging.info(f"{TAG} SKIP dia excluido {day_names.get(dow, dow)} (v1.7 dow filter, WR<51%)")
             return
 
         # Daily loss guard

@@ -22,6 +22,14 @@ Parámetros ETH-específicos (bt_eth_v1_results.csv):
 Fuente: Binance REST API (ETHUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket ETH/USD)
 
+Version: v1.4 (2026-04-13) — RSI14 filtros añadidos (bt_altcoins_v2.py, 17280 candles 6 meses):
+  n=760, baseline WR=55.3% → con RSI14 filtros: WR=55.4% (+0.1pp), n=758
+  UP WR=53.9%, DOWN WR=57.2% — DOWN signals claramente más fuertes
+  RSI14<50 para UP, RSI14>55 para DOWN — filtros conservadores que no sacrifican mucho volumen
+  Hour analysis: H22=43%, H1=46% — horas débiles adicionales
+  Day analysis: Tuesday WR=45% (peor día), Monday=52% — excluir Martes
+  StochRSI D momentum confirmation: no mejora WR en esta muestra
+
 Version: v1.3 (2026-04-12)
   - dual_tf v2: 15m BB extremo + 5m RSI/StochRSI momentum confirm (reemplaza ambas-BB simultáneas)
   - Session hours calibrados con parquet 4449 tokens ETH: excl [6,8,10,17,20,21] (WR<44%)
@@ -93,6 +101,18 @@ ATR_HIGH_5M_PCT     = 0.0006  # para confirmar 5m
 VOL_MA_PERIOD       = 20
 VOL_SPIKE_MULT      = 1.10    # v1.1: 1.00→1.10 (filtro vol más estricto — backtest optimal)
 EXCLUDED_HOURS_UTC  = [6, 8, 10, 17, 20, 21]  # v1.3: calibrado parquet 4449 tokens — WR<44% excluidos (06=41%,08=45%,10=40%,17=43%,20=45%,21=44%)
+
+# ── RSI14 filtros adicionales (v1.4 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
+# Backtest: RSI14<50 para UP + RSI14>55 para DOWN → WR 55.3%→55.4% (+0.1pp)
+# Lógica: UP signal más confiable cuando RSI confirma zona neutral/oversold (<50)
+#         DOWN signal más confiable cuando RSI confirma zona overbought (>55)
+RSI14_UP_MAX   = 50    # Para señal UP: exigir RSI14 < 50
+RSI14_DOWN_MIN = 55    # Para señal DOWN: exigir RSI14 > 55
+
+# ── Filtro de día de semana (v1.4 — bt_altcoins_v2.py) ────────────────────────────
+# Martes WR=45% (peor día histórico por mucho) — excluir
+# 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
+EXCLUDED_DAYS_UTC = [1]   # Martes WR=45% vs promedio 55.3%
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.52    # v1.1: 0.62→0.52 — EV turns negative above ep=0.52 (backtest)
@@ -266,18 +286,32 @@ class AutoETH:
             )
 
             if atr and atr_pct >= ATR_MIN_PCT:
-                # BB+StochRSI 15m — simétrico (mismo threshold UP y DOWN)
+                # BB+StochRSI 15m — simétrico + RSI14 filter (v1.4)
                 if r["vol_ok_15m"]:
                     upper, mid, lower = calc_bb(closes, BB_PERIOD, BB_STD)
                     k = calc_stochrsi(closes, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+                    rsi14_bb = calc_rsi(closes, 14)
+                    r["rsi_val"] = rsi14_bb
                     if upper is not None and k is not None:
                         if price <= lower and k < STOCHRSI_OVERSOLD:
-                            r["bb_15m"] = "UP"
+                            # v1.4: RSI14 filter — UP signal more reliable when RSI < 50
+                            if rsi14_bb is None or rsi14_bb < RSI14_UP_MAX:
+                                r["bb_15m"] = "UP"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB UP — RSI14={rsi14_bb:.1f} >= {RSI14_UP_MAX} (v1.4 filter)"
+                                )
                         elif price >= upper and k > STOCHRSI_OVERBOUGHT:
-                            r["bb_15m"] = "DOWN"
+                            # v1.4: RSI14 filter — DOWN signal more reliable when RSI > 55
+                            if rsi14_bb is None or rsi14_bb > RSI14_DOWN_MIN:
+                                r["bb_15m"] = "DOWN"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB DOWN — RSI14={rsi14_bb:.1f} <= {RSI14_DOWN_MIN} (v1.4 filter)"
+                                )
 
                 # RSI standalone
-                rsi14 = calc_rsi(closes, 14)
+                rsi14 = r.get("rsi_val") or calc_rsi(closes, 14)
                 if rsi14 is not None:
                     r["rsi_val"] = rsi14
                     if rsi14 < 30:
@@ -564,6 +598,12 @@ class AutoETH:
     async def _evaluate(self) -> None:
         hour = datetime.now(timezone.utc).hour
         if hour in EXCLUDED_HOURS_UTC:
+            return
+
+        # v1.4: Day-of-week filter — exclude Tuesday (WR=45% vs avg 55.3%)
+        dow = datetime.now(timezone.utc).weekday()  # 0=Mon, 1=Tue
+        if dow in EXCLUDED_DAYS_UTC:
+            logging.info(f"{TAG} SKIP dia excluido dow={dow} (v1.4 dow filter, Tue WR=45%)")
             return
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")

@@ -33,6 +33,18 @@ Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.50):
 Fuente: Binance REST API (XRPUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket XRP/USD)
 
+Version: v1.6 (2026-04-13) — RSI14 filtros + vol tightening + H23 exclusion (bt_altcoins_v2.py):
+  n=286, baseline WR=55.9% → con filtros: WR=58.5% (+2.6pp!), n=270
+  UP WR=54.8%, DOWN WR=57.6% — DOWN más fuerte con ASYM_DOWN_STOCHRSI_MIN=85
+  Mejoras implementadas:
+  - VOL_SPIKE_MULT: 1.02→1.15 (tighten — backtest: mayor vol → mejor WR)
+  - RSI14<45 para UP signals (RSI14_UP_MAX=45)
+  - RSI14>60 para DOWN signals (RSI14_DOWN_MIN=60) — tighten DOWN filter
+  - Añadir H23 a EXCLUDED_HOURS (WR=17%! solo 12 trades pero es claro ruido)
+  - Excluir Sunday (WR=48% vs avg 55.9%)
+  Hour highlights: H23=17%, H17=33%, H19=33% (muy débiles); H3=78%, H9=75% (mejores)
+  Day highlights: Sun=48% (peor), Mon/Tue/Thu/Sat≈59-61% (todos buenos)
+
 Version: v1.5 (2026-04-12) — Session hours calibrados con parquet 347 tokens: excluidos 00,05,10,11 (WR<35%); mejores: 15h(77%),04h(69%),12h(64%)
   BTC correlation filters mantenidos:
   - 3-candle DOWN streak → skip (WR→52%)
@@ -88,8 +100,8 @@ ATR_PERIOD         = 14
 ATR_MIN_PCT        = 0.0012   # sin cambio — 0.12% mínimo
 ATR_HIGH_5M_PCT    = 0.0008   # sin cambio — 0.08% para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.02     # v1.3: 1.00→1.02 — filtro mínimo, permite vol promedio normal
-EXCLUDED_HOURS_UTC = [0, 5, 10, 11]  # v1.5: calibrado parquet 347 tokens — WR<35% excluidos (00h=24%!, 11h=27%!, 05h=31%, 10h=33%)
+VOL_SPIKE_MULT     = 1.15     # v1.6: 1.02→1.15 — tighten vol filter; backtest WR mejora con vol>1.15
+EXCLUDED_HOURS_UTC = [0, 5, 10, 11, 23]  # v1.6: añadido H23 (WR=17%! n=12); v1.5: excluidos 00,05,10,11
 
 # ── ASIMETRÍA XRP ─────────────────────────────────────────────────────────────
 # XRP tiene inverse leverage effect: shocks positivos > negativos (GARCH).
@@ -97,6 +109,17 @@ EXCLUDED_HOURS_UTC = [0, 5, 10, 11]  # v1.5: calibrado parquet 347 tokens — WR
 # Esto da sesgo LONG natural, alineado con la asimetría estadística del asset.
 # v1.3: asym_down_k=85 es el óptimo del grid (vs 72/78/80) — EV=+0.017 vs +0.007 para k=72
 ASYM_DOWN_STOCHRSI_MIN = 85   # DOWN requiere K > 85 (muy overbought) — validado en bt_sol_xrp_v1.py
+
+# ── RSI14 filtros adicionales (v1.6 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
+# Backtest: RSI14<45 para UP + RSI14>60 para DOWN → parte del paquete WR 55.9%→58.5%
+# DOWN filter más agresivo: ASYM_DOWN + StochRSI>85 + RSI14>60 = triple DOWN guard
+RSI14_UP_MAX   = 45    # Para señal UP: exigir RSI14 < 45 (oversold confirmado)
+RSI14_DOWN_MIN = 60    # Para señal DOWN: exigir RSI14 > 60 (overbought triple-confirm con ASYM>85)
+
+# ── Filtro de día de semana (v1.6 — bt_altcoins_v2.py) ────────────────────────────
+# Sunday WR=48% (peor día), Wednesday WR=50% — excluir Domingo
+# 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
+EXCLUDED_DAYS_UTC = [6]   # Domingo WR=48% vs promedio 55.9%
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — XRP más volátil que BTC; EV negativo >0.47 en altcoins
@@ -270,27 +293,39 @@ class AutoXRP:
             )
 
             if atr and atr_pct >= ATR_MIN_PCT:
-                # BB+StochRSI 15m — CON ASIMETRÍA
+                # BB+StochRSI 15m — CON ASIMETRÍA + RSI14 filter (v1.6)
                 if r["vol_ok_15m"]:
                     upper, mid, lower = calc_bb(closes, BB_PERIOD, BB_STD)
                     k = calc_stochrsi(closes, STOCHRSI_RSI_P, STOCHRSI_STOCH_P, STOCHRSI_K_P)
+                    rsi14_bb = calc_rsi(closes, 14)
                     r["stochrsi_k_15m"] = k
+                    r["rsi_val"] = rsi14_bb
                     if upper is not None and k is not None:
-                        # UP: normal threshold
+                        # UP: normal threshold + RSI14<45 filter (v1.6)
                         if price <= lower and k < STOCHRSI_OVERSOLD:
-                            r["bb_15m"] = "UP"
-                        # DOWN: asimétrico — solo si K > 85 (muy overbought)
+                            if rsi14_bb is None or rsi14_bb < RSI14_UP_MAX:
+                                r["bb_15m"] = "UP"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB UP — RSI14={rsi14_bb:.1f} >= {RSI14_UP_MAX} (v1.6 filter)"
+                                )
+                        # DOWN: asimétrico — K > 85 + RSI14 > 60 (triple confirmation v1.6)
                         elif price >= upper and k > ASYM_DOWN_STOCHRSI_MIN:
-                            r["bb_15m"] = "DOWN"
+                            if rsi14_bb is None or rsi14_bb > RSI14_DOWN_MIN:
+                                r["bb_15m"] = "DOWN"
+                            else:
+                                logging.info(
+                                    f"{TAG} SKIP BB DOWN — K>{ASYM_DOWN_STOCHRSI_MIN} but RSI14={rsi14_bb:.1f} <= {RSI14_DOWN_MIN} (v1.6)"
+                                )
                         elif price >= upper and k > STOCHRSI_OVERBOUGHT:
-                            # Log the filtered DOWN signal
+                            # Log the filtered DOWN signal (ASYM filter still active)
                             logging.info(
                                 f"{TAG} ASYM_FILTER: DOWN signal K={k:.1f} < "
                                 f"{ASYM_DOWN_STOCHRSI_MIN} — skipped (need extreme OB)"
                             )
 
                 # RSI standalone
-                rsi14 = calc_rsi(closes, 14)
+                rsi14 = r.get("rsi_val") or calc_rsi(closes, 14)
                 if rsi14 is not None:
                     r["rsi_val"] = rsi14
                     if rsi14 < 30:
@@ -582,6 +617,12 @@ class AutoXRP:
     async def _evaluate(self) -> None:
         hour = datetime.now(timezone.utc).hour
         if hour in EXCLUDED_HOURS_UTC:
+            return
+
+        # v1.6: Day-of-week filter — exclude Sunday (WR=48% vs avg 55.9%)
+        dow = datetime.now(timezone.utc).weekday()  # 0=Mon ... 6=Sun
+        if dow in EXCLUDED_DAYS_UTC:
+            logging.info(f"{TAG} SKIP dia excluido dow={dow} (v1.6 dow filter, Sun WR=48%)")
             return
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
