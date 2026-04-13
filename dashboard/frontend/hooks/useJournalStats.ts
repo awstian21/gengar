@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections } from '@/app/api/journal-stats/route';
+import type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections, CapitalSummary } from '@/app/api/journal-stats/route';
 
-export type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections };
+export type { JournalEntry, JournalStats, BalancePoint, StrategyRow, Projections, CapitalSummary };
 
 export interface UseJournalStatsResult {
   trades: JournalEntry[];
@@ -15,6 +15,7 @@ export interface UseJournalStatsResult {
   error: string | null;
   strategyBreakdown: StrategyRow[];
   projections: Projections | null;
+  capitalSummary: CapitalSummary | null;
   /** Call with live balance to correct the history curve */
   adjustWithLiveBalance: (liveBalance: number) => void;
 }
@@ -30,16 +31,18 @@ export function useJournalStats(): UseJournalStatsResult {
   const [error, setError] = useState<string | null>(null);
   const [strategyBreakdown, setStrategyBreakdown] = useState<StrategyRow[]>([]);
   const [projections, setProjections] = useState<Projections | null>(null);
+  const [capitalSummary, setCapitalSummary] = useState<CapitalSummary | null>(null);
 
   const fetchStats = useCallback(async () => {
     try {
       const res = await fetch('/api/journal-stats', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats; strategy_breakdown?: StrategyRow[]; projections?: Projections };
+      const data = await res.json() as { trades: JournalEntry[]; stats: JournalStats; strategy_breakdown?: StrategyRow[]; projections?: Projections; capital_summary?: CapitalSummary };
       setTrades(data.trades);
       setStats(data.stats);
       setStrategyBreakdown(data.strategy_breakdown ?? []);
       if (data.projections) setProjections(data.projections);
+      if (data.capital_summary) setCapitalSummary(data.capital_summary);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fetch failed');
@@ -104,6 +107,7 @@ export function useJournalStats(): UseJournalStatsResult {
     error,
     strategyBreakdown,
     projections,
+    capitalSummary,
     adjustWithLiveBalance,
   };
 }

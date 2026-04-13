@@ -894,7 +894,7 @@ function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null
 
 export default function Dashboard() {
   const { wsStatus, heartbeat, execLogs, positions, btcHistory } = useGengarWS();
-  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown, projections } = useJournalStats();
+  const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown, projections, capitalSummary } = useJournalStats();
   const engineLogs = useEngineLogs(3000);
   const { xpState, addXP } = useXPState();
 
@@ -1269,6 +1269,68 @@ export default function Dashboard() {
                 <div className="bg-terminal-bg overflow-hidden" style={{ height: '320px' }}>
                   <VolatilitySurface trades={trades} />
                 </div>
+
+                {/* Capital Breakdown — deposits vs trading PnL */}
+                {capitalSummary && (
+                  <div className="bg-terminal-bg px-4 py-3 border-b border-terminal-border">
+                    <div className="text-[10px] text-terminal-dim font-mono mb-2 tracking-widest">CAPITAL BREAKDOWN</div>
+                    {/* Main grid: 5 cells */}
+                    <div className="grid grid-cols-5 gap-px bg-terminal-border mb-2">
+                      {/* Capital inicial */}
+                      <div className="bg-terminal-bg px-3 py-2">
+                        <div className="text-[9px] text-terminal-dim font-mono tracking-widest mb-1">CAPITAL INICIAL</div>
+                        <div className="text-sm font-mono font-bold text-terminal-text">${capitalSummary.initial_capital.toFixed(2)}</div>
+                      </div>
+                      {/* Depósitos */}
+                      <div className="bg-terminal-bg px-3 py-2">
+                        <div className="text-[9px] text-terminal-dim font-mono tracking-widest mb-1">DEPÓSITOS ({capitalSummary.deposits.length})</div>
+                        <div className="text-sm font-mono font-bold text-terminal-text">+${capitalSummary.total_deposited.toFixed(2)}</div>
+                        <div className="text-[9px] text-terminal-dim font-mono mt-0.5">
+                          {capitalSummary.deposits.map((d, i) => (
+                            <span key={i} className="block">{d.date}: +${d.amount.toFixed(2)}</span>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Total invertido */}
+                      <div className="bg-terminal-bg px-3 py-2">
+                        <div className="text-[9px] text-terminal-dim font-mono tracking-widest mb-1">TOTAL INVERTIDO</div>
+                        <div className="text-sm font-mono font-bold text-terminal-text">${capitalSummary.total_invested.toFixed(2)}</div>
+                        <div className="text-[9px] text-terminal-dim font-mono mt-0.5">inicial + depósitos</div>
+                      </div>
+                      {/* PnL Trading (journals) */}
+                      <div className="bg-terminal-bg px-3 py-2">
+                        <div className="text-[9px] text-terminal-dim font-mono tracking-widest mb-1">PNL TRADING</div>
+                        <div className={`text-sm font-mono font-bold ${capitalSummary.trading_pnl >= 0 ? 'text-matrix' : 'text-red-400'}`}>
+                          {capitalSummary.trading_pnl >= 0 ? '+' : ''}{capitalSummary.trading_pnl.toFixed(2)}
+                        </div>
+                        <div className="text-[9px] text-terminal-dim font-mono mt-0.5">ganado por trades</div>
+                      </div>
+                      {/* PnL Real (balance vs invested) */}
+                      {(() => {
+                        const lb = heartbeat?.balance ?? 0;
+                        const realNet = lb > 0 ? lb - capitalSummary.total_invested : null;
+                        const realPct = realNet !== null && capitalSummary.total_invested > 0
+                          ? (realNet / capitalSummary.total_invested) * 100 : null;
+                        return (
+                          <div className="bg-terminal-bg px-3 py-2">
+                            <div className="text-[9px] text-terminal-dim font-mono tracking-widest mb-1">PNL REAL DE CAPITAL</div>
+                            <div className={`text-sm font-mono font-bold ${realNet !== null && realNet >= 0 ? 'text-matrix' : 'text-red-400'}`}>
+                              {lb > 0 ? `${realNet! >= 0 ? '+' : ''}${realNet!.toFixed(2)}` : '--'}
+                            </div>
+                            <div className="text-[9px] text-terminal-dim font-mono mt-0.5">
+                              {realPct !== null ? `${realPct >= 0 ? '+' : ''}${realPct.toFixed(1)}% ROI` : 'esperando balance'}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    {/* Note explaining discrepancy */}
+                    <div className="text-[9px] text-terminal-dim font-mono">
+                      <span className="text-yellow-400">⚠</span> PnL Trading = suma de trades cerrados en journals |
+                      PnL Real = balance CLOB actual − capital total invertido
+                    </div>
+                  </div>
+                )}
 
                 {/* Global Trade Breakdown — all strategies, all numbers */}
                 <div className="bg-terminal-bg">

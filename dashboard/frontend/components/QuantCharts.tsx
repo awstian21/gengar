@@ -673,6 +673,38 @@ export function PortfolioChart({ balanceHistory, trades, liveBalance }: Portfoli
       ctx.stroke();
     });
 
+    // Deposit markers — vertical dashed line + label in gold
+    pts.forEach((p, i) => {
+      if (!p.is_deposit) return;
+      const x = toX(i);
+      ctx.save();
+      ctx.strokeStyle = '#FFD700';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.globalAlpha = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(x, PAD.top);
+      ctx.lineTo(x, PAD.top + cH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      // Diamond marker
+      ctx.fillStyle = '#FFD700';
+      ctx.beginPath();
+      ctx.moveTo(x, toY(p.balance) - 5);
+      ctx.lineTo(x + 4, toY(p.balance));
+      ctx.lineTo(x, toY(p.balance) + 5);
+      ctx.lineTo(x - 4, toY(p.balance));
+      ctx.closePath();
+      ctx.fill();
+      // Label
+      ctx.font = '7px monospace';
+      ctx.fillStyle = '#FFD700';
+      ctx.textAlign = 'center';
+      ctx.fillText(`+$${(p.deposit_amount ?? 0).toFixed(0)}`, x, PAD.top + 10);
+      ctx.restore();
+    });
+
     // Y-axis labels
     ctx.fillStyle = C.textDim;
     ctx.font = '8px monospace';

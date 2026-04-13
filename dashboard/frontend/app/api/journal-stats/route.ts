@@ -36,6 +36,25 @@ export interface JournalEntry {
 export interface BalancePoint {
   ts: number;
   balance: number;
+  is_deposit?: boolean;
+  deposit_amount?: number;
+  deposit_note?: string;
+}
+
+export interface DepositEvent {
+  ts: number;
+  date: string;
+  amount: number;
+  note: string;
+}
+
+export interface CapitalSummary {
+  initial_capital: number;
+  deposits: DepositEvent[];
+  total_deposited: number;
+  total_invested: number;     // initial + all deposits
+  trading_pnl: number;        // sum of journal PnL (what strategies made)
+  // real_net_pnl = live_balance - total_invested (computed on frontend with liveBalance)
 }
 
 export interface JournalStats {
@@ -129,6 +148,7 @@ export interface JournalStatsResponse {
   capital_allocated_per_position: Record<string, number>;
   projections: Projections;
   strategy_breakdown: StrategyRow[];
+  capital_summary: CapitalSummary;
 }
 
 // Try local engine path first (dev), fall back to bundled snapshot (Vercel)
@@ -140,6 +160,39 @@ const AUTO_BTC_JOURNAL_BUNDLED = path.join(process.cwd(), 'public', 'data', 'aut
 const AUTO_SOL_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_sol_journal.jsonl');
 const AUTO_XRP_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_xrp_journal.jsonl');
 const AUTO_ETH_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_eth_journal.jsonl');
+
+const DEPOSITS_PATH = path.join('D:', 'claude', 'polybot', 'data', 'deposits.json');
+
+function loadDeposits(): CapitalSummary {
+  const fallback: CapitalSummary = {
+    initial_capital: 50,
+    deposits: [],
+    total_deposited: 0,
+    total_invested: 50,
+    trading_pnl: 0,
+  };
+  try {
+    if (!fs.existsSync(DEPOSITS_PATH)) return fallback;
+    const raw = JSON.parse(fs.readFileSync(DEPOSITS_PATH, 'utf8'));
+    const deposits: DepositEvent[] = (raw.deposits ?? []).map((d: DepositEvent) => ({
+      ts: d.ts,
+      date: d.date,
+      amount: Number(d.amount),
+      note: d.note ?? '',
+    }));
+    const initial_capital = Number(raw.initial_capital ?? 50);
+    const total_deposited = deposits.reduce((s, d) => s + d.amount, 0);
+    return {
+      initial_capital,
+      deposits,
+      total_deposited,
+      total_invested: initial_capital + total_deposited,
+      trading_pnl: 0, // filled in GET handler
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 export interface AutoBtcEntry {
   ts: number;
@@ -332,7 +385,7 @@ function computeStrategyBreakdown(
   return result;
 }
 
-function computeStats(trades: JournalEntry[]): JournalStats {
+function computeStats(trades: JournalEntry[], depositEvents?: DepositEvent[]): JournalStats {
   const wins    = trades.filter(t => t.won).length;
   const losses  = trades.filter(t => !t.won).length;
   const total_trades = trades.length;
@@ -356,13 +409,43 @@ function computeStats(trades: JournalEntry[]): JournalStats {
 
   const postResetTrades = trades.filter(t => t.ts >= RESET_TS);
 
+  // Merge deposit events (after reset) into the balance history so the curve
+  // clearly shows jumps from deposits vs organic trading growth.
+  const postResetDeposits = (depositEvents ?? []).filter(d => d.ts >= RESET_TS);
+
+  // Build a unified timeline of trade + deposit events, sorted by ts
+  type TimelineEvent =
+    | { kind: 'trade'; t: JournalEntry }
+    | { kind: 'deposit'; d: DepositEvent };
+  const timeline: TimelineEvent[] = [
+    ...postResetTrades.map(t => ({ kind: 'trade' as const, t })),
+    ...postResetDeposits.map(d => ({ kind: 'deposit' as const, d })),
+  ].sort((a, b) => {
+    const ta = a.kind === 'trade' ? a.t.ts : a.d.ts;
+    const tb = b.kind === 'trade' ? b.t.ts : b.d.ts;
+    return ta - tb;
+  });
+
   const balance_history: BalancePoint[] = [];
   let running = FRESH_SEED;
   balance_history.push({ ts: RESET_TS, balance: FRESH_SEED });
 
-  for (const t of postResetTrades) {
-    running += t.pnl;
-    balance_history.push({ ts: t.ts, balance: running });
+  for (const ev of timeline) {
+    if (ev.kind === 'trade') {
+      running += ev.t.pnl;
+      balance_history.push({ ts: ev.t.ts, balance: running });
+    } else {
+      // Deposit: add a point BEFORE the jump (so the step is visible on the chart)
+      balance_history.push({ ts: ev.d.ts - 1, balance: running });
+      running += ev.d.amount;
+      balance_history.push({
+        ts: ev.d.ts,
+        balance: running,
+        is_deposit: true,
+        deposit_amount: ev.d.amount,
+        deposit_note: ev.d.note,
+      });
+    }
   }
 
   const initial_balance = FRESH_SEED;
@@ -620,6 +703,9 @@ function computeProjections(trades: JournalEntry[]): Projections {
 }
 
 export async function GET() {
+  // Load deposit ledger (always local — not proxied)
+  const capitalBase = loadDeposits();
+
   // Try bot tunnel proxy first — returns raw journal array, run stats locally
   const botRes = await fetchFromBot('/api/journal');
   if (botRes?.ok) {
@@ -630,7 +716,7 @@ export async function GET() {
         capital_allocated: obj.capital_allocated ?? obj.size_usdc,
       }));
       trades.sort((a, b) => a.ts - b.ts);
-      const stats = computeStats(trades);
+      const stats = computeStats(trades, capitalBase.deposits);
       const xp_data = computeXPData(trades);
       const balance_history_validated = validateBalanceHistory(stats.balance_history);
       const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
@@ -650,13 +736,17 @@ export async function GET() {
         ...autoEntriesToJournalEntries(autoXrpRaw, 'AUTO_XRP'),
       ].sort((a, b) => a.ts - b.ts);
       // Recalculate stats/projections from full trade set so curve & PnL include all strategies
-      const allStats = computeStats(allTrades);
+      const allStats = computeStats(allTrades, capitalBase.deposits);
       const allXp    = computeXPData(allTrades);
       const allBhv   = validateBalanceHistory(allStats.balance_history);
       const allCap   = buildCapitalAllocatedMap(allTrades);
       const allProj  = computeProjections(allTrades);
+      const capital_summary: CapitalSummary = {
+        ...capitalBase,
+        trading_pnl: allStats.total_pnl,
+      };
       return NextResponse.json(
-        { trades: allTrades, stats: allStats, xp_data: allXp, balance_history_validated: allBhv, capital_allocated_per_position: allCap, projections: allProj, strategy_breakdown },
+        { trades: allTrades, stats: allStats, xp_data: allXp, balance_history_validated: allBhv, capital_allocated_per_position: allCap, projections: allProj, strategy_breakdown, capital_summary },
         { headers: { 'Cache-Control': 'no-store' } },
       );
     } catch {
@@ -671,7 +761,7 @@ export async function GET() {
       readAutoJournal(AUTO_SOL_JOURNAL),
       readAutoJournal(AUTO_XRP_JOURNAL),
     ]);
-    const stats  = computeStats(trades);
+    const stats  = computeStats(trades, capitalBase.deposits);
     const xp_data = computeXPData(trades);
     const balance_history_validated = validateBalanceHistory(stats.balance_history);
     const capital_allocated_per_position = buildCapitalAllocatedMap(trades);
@@ -688,11 +778,16 @@ export async function GET() {
     ].sort((a, b) => a.ts - b.ts);
 
     // stats/projections computed from ALL strategies so curve & PnL are accurate
-    const allStats = computeStats(allTrades);
+    const allStats = computeStats(allTrades, capitalBase.deposits);
     const allXp    = computeXPData(allTrades);
     const allBhv   = validateBalanceHistory(allStats.balance_history);
     const allCap   = buildCapitalAllocatedMap(allTrades);
     const allProj  = computeProjections(allTrades);
+
+    const capital_summary: CapitalSummary = {
+      ...capitalBase,
+      trading_pnl: allStats.total_pnl,
+    };
 
     const response: JournalStatsResponse = {
       trades: allTrades,
@@ -702,6 +797,7 @@ export async function GET() {
       capital_allocated_per_position: allCap,
       projections: allProj,
       strategy_breakdown,
+      capital_summary,
     };
 
     return NextResponse.json(response, {

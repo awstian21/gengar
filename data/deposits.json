@@ -1,0 +1,18 @@
+{
+  "_comment": "Ledger de capital invertido. Actualizar manualmente al hacer nuevos depósitos.",
+  "initial_capital": 50.00,
+  "deposits": [
+    {
+      "ts": 1775228400,
+      "date": "2026-04-02",
+      "amount": 100.00,
+      "note": "Depósito 1 — capital inicial ampliado"
+    },
+    {
+      "ts": 1775930450,
+      "date": "2026-04-12",
+      "amount": 54.75,
+      "note": "Depósito 2 — asignado exclusivamente a AUTO_BTC"
+    }
+  ]
+}

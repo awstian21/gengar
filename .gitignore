@@ -24,6 +24,7 @@ engine.pid
 *.csv
 *.parquet
 data/
+!data/deposits.json
 research/*.parquet
 research/*.json
 
