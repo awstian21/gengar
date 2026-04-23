@@ -252,6 +252,25 @@ LEADERS = [
         "budget_override": 3.00,
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
+    # ── StacyOnChain top wallet (reactivado 2026-04-23) ──────────────────────
+    # luckynumberthirteen: 100% btc-updown-15m mecánico, avg entry $0.49,
+    # tickets medios $4-6 (max $30). Hold-to-settle (0 sells en 978 trades).
+    # Estrategia: mechanical 15-min BTC — presumiblemente señal micro-estructural
+    # (order-book imbalance o mean reversion). Compatible con AutoBTC pero
+    # distinto tipo de edge. Label "COPY_LUCKY" para distinguir en journal.
+    {
+        "name":        "lucky",        # 0xd4253cf0 | StacyOnChain top #6 | $22K PNL
+        "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
+        "only_asset":  None,
+        "max_age_s":   60,              # 15-min markets: entrar rápido para tener runway
+        "max_slippage": 0.25,
+        "budget_override": 5.00,
+        # Overrides ESPECÍFICOS para Lucky:
+        "allowed_types_override": {"crypto_5m", "other"},  # permitir crypto_5m (BTC-updown-15m)
+        "allow_event_overlap":    True,                      # no bloquear si AutoBTC ya tiene pos
+        "strategy_tag":           "COPY_LUCKY",              # label explícito para journal
+        "max_concurrent_override": 3,                        # permitir 3 posiciones simultáneas (15-min mkts se solapan)
+    },
 ]
 
 # ── Plan de capital ────────────────────────────────────────────────────────────
@@ -511,7 +530,7 @@ class CopyTrader:
     SPORTS_WR_THRESHOLD    = 0.70    # WR mínimo para upgrade a Fase 2
     # Moneyline golden zone [0.75-0.88] tiene WR=91-96% en parquet 295K trades
     SPORTS_MIN_PRICE_VAL   = 0.75    # durante validación: solo golden zone
-    _ALLOWED_TYPES     = {"other"}   # 2026-04-15: sports desactivado (WR=59% EV=-$0.21/tr) → capital reasignado a AutoBTC
+    _ALLOWED_TYPES     = {"crypto_5m", "other"}   # 2026-04-23: crypto_5m desbloqueado — pre-04-17 WR=88% +$52.68 en 25 trades (gengar_top1-7 especialistas)
     _POLITICS_MAX_PRICE = 0.55   # politics WR=58% pierde ventaja sobre price>0.55
     _SPORTS_MAX_PRICE   = 0.88   # moneyline golden zone: 0.75-0.88, WR=91-96%
     _OU_MAX_PRICE       = 0.65   # O/U CATASTROPHIC at price>0.65 (WR=10-12% parquet)
@@ -536,8 +555,9 @@ class CopyTrader:
 
         mtype = classify_market(title)
 
-        # Solo tipos con EV positivo demostrado
-        if mtype not in self._ALLOWED_TYPES:
+        # Solo tipos con EV positivo demostrado — override per-leader para casos como Lucky (crypto_5m)
+        allowed_types = leader.get("allowed_types_override", self._ALLOWED_TYPES)
+        if mtype not in allowed_types:
             return False, f"tipo '{mtype}' excluido [{title[:40]}]"
 
         # Caps por tipo: politics pierde ventaja a precios altos
@@ -1044,25 +1064,30 @@ class CopyTrader:
                 logging.info(f"[GENGAR] PORTFOLIO SKIP — {reason2}")
                 continue
 
-            # Cap por líder: max _MAX_PER_LEADER posiciones simultáneas del mismo wallet
+            # Cap por líder: max posiciones simultáneas del mismo wallet.
+            # Override per-leader via `max_concurrent_override` (p.ej. Lucky con 15-min mkts se solapan).
             leader_open = sum(
                 1 for tid in TG_STATE["open_positions"]
                 if self._trade_leader.get(tid) == leader["name"]
             )
-            if leader_open >= self._MAX_PER_LEADER:
+            _max_per_leader = leader.get("max_concurrent_override", self._MAX_PER_LEADER)
+            if leader_open >= _max_per_leader:
                 logging.info(
                     f"[GENGAR] SKIP {leader['name']} — max_per_leader "
-                    f"({leader_open}/{self._MAX_PER_LEADER})"
+                    f"({leader_open}/{_max_per_leader})"
                 )
                 continue
 
-            # Evitar copiar múltiples apuestas del mismo partido
-            if self._same_event_position_exists(t.get("title", "")):
-                logging.info(
-                    f"[GENGAR] SKIP {leader['name']} — ya tenemos posición "
-                    f"en el mismo evento: {t.get('title','?')[:40]}"
-                )
-                continue
+            # Evitar copiar múltiples apuestas del mismo partido — NO aplica a crypto_5m
+            # (ventanas cortas 5-15min distintas cuentan como eventos distintos) ni a leaders
+            # con allow_event_overlap=True. Dedup sí aplica a sports/politics (mismo partido).
+            if mtype != "crypto_5m" and not leader.get("allow_event_overlap", False):
+                if self._same_event_position_exists(t.get("title", "")):
+                    logging.info(
+                        f"[GENGAR] SKIP {leader['name']} — ya tenemos posición "
+                        f"en el mismo evento: {t.get('title','?')[:40]}"
+                    )
+                    continue
             # ────────────────────────────────────────────────────────────────
 
             logging.info(
@@ -1455,9 +1480,12 @@ class CopyTrader:
             return True  # tratar como "colocado" para dedup de _seen_tokens
         # ─────────────────────────────────────────────────────────────────────
 
+        # Strategy tag: usar override explícito del leader si existe (p.ej. Lucky → "COPY_LUCKY"),
+        # si no el default `COPY_{leader.name.upper()}`
+        _strategy_tag = leader.get("strategy_tag") or f"COPY_{leader['name'].upper()}"
         await self._place_order(
             token_id, current_price, size, actual_usdc, title, leader,
-            p_fill=p_fill, ev_net=net_edge, strategy=f"COPY_{leader['name'].upper()}",
+            p_fill=p_fill, ev_net=net_edge, strategy=_strategy_tag,
             market_url=market_info.get("market_url", ""),
             market_type=market_type, p_win=p_win, side=side,  # QUANT_UPGRADE v2, v3
         )
