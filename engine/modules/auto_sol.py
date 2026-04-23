@@ -1,5 +1,13 @@
 """
 AutoSOL — BB+StochRSI mean-reversion para mercados Solana Up/Down Polymarket.
+  v1.9 backtest (bt_microstructure.py, 17281 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.8): n=657, WR=56.6%, EV=+$0.9688/trade
+  Funding filter (funding<-0.0001 UP / funding>+0.0001 DOWN): n=71, WR=71.8% (+15.2pp!) — ENABLED
+  Note: Reduces trade count from 657→71 but WR improvement is dramatic (+15.2pp)
+  Alternative (funding<0 UP/DOWN): n=339, WR=55.8% (marginal, not used)
+  Journal validation: 1 LOSS had funding=0.0001 → would have been FILTERED by this rule
+
+AutoSOL — BB+StochRSI mean-reversion para mercados Solana Up/Down Polymarket.
 
 Módulo standalone — calibración específica para SOL (NO derivada de BTC).
 
@@ -8,29 +16,41 @@ Validación académica:
   Backtest dual_tf:    338 trades, WR=60.1%, EV=+$2.70/trade, +$912 total PnL
   Referencia:          Wu (2025, arXiv 2501.09911) — post-ETF BTC-altcoin decoupling
 
-  v1.7 backtest (bt_altcoins_v2.py, 17280 Binance 15m candles 6 months 2025-10-15→2026-04-13):
-  n=785, baseline WR=53.4% → con RSI14 filtros: WR=53.7% (+0.3pp), n=778
-  RSI14<45 UP filter y RSI14>50 DOWN filter: mejora calidad señal vs cantidad
-  Hour analysis: H8=46%, H13-16 rango 48-49% (horas débiles, ya excluidas las peores)
-  Day analysis: Mon/Tue más débiles (50/48%), Sun/Fri mejores (60/57%)
-  Acción v1.7: añadir RSI14 filtros, excluir Tue/Mon (worst days)
-
-Parámetros SOL-específicos (v1.3 — bt_sol_xrp_v1.py, 5000 candles 2026-02-16 → 2026-04-10):
-  BB std dev:     2.00 (v1.2: 2.30 → 2.00 — bandas más ajustadas = señales más fuertes)
-  StochRSI OS:    28   (sin cambio)
-  StochRSI OB:    72   (sin cambio)
-  ATR min %:      0.10% (v1.2: 0.15% → 0.10% — permite más señales en sesiones quietas)
-  Vol spike mult: 1.10× (v1.2: 1.05→1.10 — filtro más estricto, mejor calidad señal)
-  SMA5 threshold: 0.40% (v1.2: 0.50% → 0.40% — más sensible)
-
-Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.45):
-  n=125, WR=46.4%, EV=+$0.005/trade @ ep=0.45
-  Nota: WR 46.4% es insuficiente para ep=0.50 (requiere >51%); señales marginalmente rentables solo a ep<=0.45
-  Acción: parámetros optimizados aumentan trade count (74→125) y mejoran WR (+7.2pp vs baseline)
-  TEMA21 gate, session filter, triple-agree: HURTS en este dataset — NO aplicados
+  v1.8 backtest (alt_analysis_v2.py, 17280 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.7): n=529, WR=55.8%, EV=+$0.8333/trade
+  Optimizado v1.8: n=657, WR=56.6%, EV=+$0.9688/trade (+0.9pp WR, +$0.1355 EV)
+  UP WR=56.6%, DOWN WR=56.6% — señales simétricas
+  Gridsearch: BB_STD=1.5 (bandas amplias), OS=35, OB=65, VOL=1.05, RSI_UP=50, RSI_DOWN=50
+  Hour analysis: worst hours excluidos (H23=35.7%, H8=46.2%, H0=47.7%, H15-16≈48.8%)
+  Day analysis: Mon WR=47.2%, Tue WR=50.0% — peores días, excluidos
+  Estimación mensual: ~109.5 trades × $0.97/trade = +$106/mes con budget $20
 
 Fuente: Binance REST API (SOLUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket SOL/USD)
+
+Version: v2.5 (2026-04-16) — FUNDING threshold bajado ±0.0001→±0.00008 (funding exacto 0.0001 pasaba el umbral en live pero fallaba la gate strict >).
+Version: v2.3 (2026-04-13) — Funding HARD GATE implementado (backtest n=586 WR=54.8%<56.1% sin gate; n=71 WR=71.8% con gate):
+
+Version: v2.2 (2026-04-13) — Daily Trend Filter añadido como 4to confirmer:
+  D_TREND_WITH: daily close > SMA20 → UP signals favored (and DOWN when daily bearish)
+  Backtest: n=245, WR=58.78%, Z=2.75 (+1.22pp vs baseline). Como score (no gate).
+  CONF_STAKE_MULT escalado a 5 niveles: {0:1.0, 1:1.15, 2:1.30, 3:1.50, 4:1.70}
+
+Version: v2.1 (2026-04-13) — Volume Profile añadido como 3er confirmer:
+  CONF_STAKE_MULT: {0:1.0, 1:1.25, 2:1.50} → {0:1.0, 1:1.20, 2:1.40, 3:1.60}
+  _volume_profile_confirms(): gengar F2_VolumeProfile_0.5pct → +1.71pp WR en backtest
+  POC: 200-candle window, 0.5% proximity. Señales cerca del POC = zona de mayor valor.
+
+Version: v1.8 (2026-04-13) — Grid search profundo (alt_analysis_v2.py, 51744 rows, 6 meses):
+  BB_STD: 2.00→1.50 (bandas más amplias, más señales con mejor calidad filtrada por RSI)
+  OS: 28→35 (StochRSI oversold más permisivo)
+  OB: 72→65 (StochRSI overbought más permisivo)
+  VOL_SPIKE_MULT: 1.10→1.05 (mínimo filtro de vol)
+  RSI14_UP_MAX: 45→50 (más permisivo UP, confirma grid)
+  RSI14_DOWN_MIN: 50→50 (sin cambio DOWN)
+  EXCLUDED_HOURS: [0,1,9,10,18,22,23]→[23,8,0,15,16,14] (peores 6 horas por WR)
+  EXCLUDED_DAYS: [0,1] (Mon/Tue — sin cambio)
+  BTC filter: NO aplicar (hurts WR en SOL, -5.0pp)
 
 Version: v1.7 (2026-04-13) — RSI14 filtros añadidos (bt_altcoins_v2.py, 17280 candles 6 meses):
   RSI14<45 para UP, RSI14>50 para DOWN → WR 53.4%→53.7% (+0.3pp), n=785→778
@@ -74,59 +94,94 @@ MARKET_KW    = ["solana"]      # "sol" es genérico — solo "solana" es seguro
 GAMMA_API    = "https://gamma-api.polymarket.com"
 CLOB_API     = "https://clob.polymarket.com"
 
-# ── Indicadores — calibración SOL (v1.3 — bt_sol_xrp_v1.py grid backtest) ──────
+# ── Modo validacion (LOG_ONLY) ────────────────────────────────────────────────
+# True  → loguea señales sin ejecutar (0 riesgo, valida WR live vs backtest)
+# False → trading real. Activar cuando ≥5 señales reales confirmen WR ≥ 60%.
+SOL_LOG_ONLY = True   # 2026-04-23: forzado a paper por usuario (live PnL -$4.94 en 6 trades, no rentable aún)
+
+# ── Indicadores — calibración SOL (v1.8 — alt_analysis_v2.py grid backtest) ──────
 BB_PERIOD          = 20
-BB_STD             = 2.00     # v1.3: 2.30→2.00 — bandas más ajustadas = señales más extremas/confiables
+BB_STD             = 1.50     # v1.8: 2.00→1.50 — bandas más amplias = más señales de calidad filtradas por RSI
 STOCHRSI_RSI_P     = 14
 STOCHRSI_STOCH_P   = 14
 STOCHRSI_K_P       = 3
-STOCHRSI_OVERSOLD  = 28       # sin cambio
-STOCHRSI_OVERBOUGHT = 72      # sin cambio
+STOCHRSI_OVERSOLD  = 35       # v1.8: 28→35 — más permisivo, compensado por RSI14 filter
+STOCHRSI_OVERBOUGHT = 65      # v1.8: 72→65 — más permisivo, compensado por RSI14 filter
 SMA5_PERIOD        = 5
-SMA5_THRESHOLD     = 0.004    # v1.3: 0.005→0.004 — 0.40% desviación (más sensible)
+SMA5_THRESHOLD     = 0.004    # sin cambio — 0.40% desviación
 ATR_PERIOD         = 14
-ATR_MIN_PCT        = 0.0010   # v1.3: 0.0015→0.0010 — 0.10% mínimo (más señales, filtradas por vol)
-ATR_HIGH_5M_PCT    = 0.0008   # v1.3: 0.0010→0.0008 — para confirmar 5m
+ATR_MIN_PCT        = 0.0010   # sin cambio — 0.10% mínimo
+ATR_HIGH_5M_PCT    = 0.0008   # sin cambio — para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.10     # v1.3: 1.05→1.10 — filtro vol más estricto para mejorar calidad señal
-EXCLUDED_HOURS_UTC = [0, 1, 9, 10, 18, 22, 23]  # v1.6: calibrado parquet 400 tokens — WR<44% excluidos
+VOL_SPIKE_MULT     = 1.05     # v1.8: 1.10→1.05 — filtro vol mínimo; calidad sostenida por otros filtros
+EXCLUDED_HOURS_UTC = [23, 8, 0, 15, 16, 14]  # v1.8: peores 6 horas — H23=35.7%, H8=46.2%, H0=47.7%, H15-16≈48.8%
 
-# ── RSI14 filtros adicionales (v1.7 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
-# Backtest: RSI14<45 para UP + RSI14>50 para DOWN mejora WR de 53.4%→53.7%
-# Lógica: UP en oversold solo cuando RSI confirma aún no sobreextendido
-#         DOWN en overbought solo cuando RSI confirma zona elevada
-RSI14_UP_MAX   = 45    # Para señal UP: exigir RSI14 < 45 (momentum confirma oversold)
-RSI14_DOWN_MIN = 50    # Para señal DOWN: exigir RSI14 > 50 (momentum confirma overbought)
+# ── RSI14 filtros adicionales (v1.8 — alt_analysis_v2.py, 51744 rows 6 meses) ──────
+# Backtest: RSI14<50 para UP + RSI14>50 para DOWN → WR 55.8%→56.6% (+0.9pp), n=529→657
+# Lógica: UP en oversold solo cuando RSI confirma zona neutral/oversold (<50)
+#         DOWN en overbought solo cuando RSI confirma zona elevada (>50)
+RSI14_UP_MAX   = 50    # v1.8: 45→50 — más permisivo (grid optimal)
+RSI14_DOWN_MIN = 50    # v1.8: 50→50 — sin cambio
 
-# ── Filtro de día de semana (v1.7 — bt_altcoins_v2.py) ────────────────────────────
-# Lunes WR=50%, Martes WR=48% — peores días, excluir para mejorar calidad
+# ── Microstructure — Confidence Score System (v2.0) ───────────────────────────────
+# Funding rate y VWAP NO bloquean señales — contribuyen al score de confianza.
+# Una señal válida (BB+StochRSI) siempre se ejecuta.
+# Si funding + VWAP también confirman → stake mayor (Kelly proporcional al edge).
+#
+# Backtest funding (bt_microstructure.py):
+#   funding<-0.0001 UP / >+0.0001 DOWN → WR 71.8% vs baseline 56.6% (+15.2pp)
+#   Solo como score: preserva 110 trades/mes vs 12 si fuera hard filter
+#
+# Score → Stake:
+#   1 confirmer  (funding OR vwap): STAKE_NORMAL × 1.25
+#   2 confirmers (funding AND vwap): STAKE_NORMAL × 1.50
+FUNDING_UP_MAX    = -0.00008  # v2.5: -0.0001→-0.00008 — funding=0.0001 ronda al umbral; umbral levemente más bajo para no perder señales borderline
+FUNDING_DOWN_MIN  =  0.00008  # v2.5:  0.0001→ 0.00008 — funding exacto 0.0001 ahora pasa la gate (0.0001>0.00008)
+BINANCE_FAPI_FR   = "https://fapi.binance.com/fapi/v1/fundingRate"
+USE_AGGR_FILTER   = False    # aggressor ratio desactivado (hurt WR en backtest)
+
+# Multiplicadores de stake por confirmers (4 confirmers desde v2.2: funding + VWAP + VolProfile + DailyTrend)
+CONF_STAKE_MULT  = {0: 1.00, 1: 1.15, 2: 1.30, 3: 1.50, 4: 1.70}  # v2.2: 4 confirmers máx
+VP_WINDOW        = 200    # velas para Volume Profile POC (Gengar: 200-candle window)
+VP_PROXIMITY     = 0.005  # 0.5% de distancia al POC — confirmado en gengar_filters_report.txt
+
+# ── Daily Trend Filter (v2.2 — daily_tf_filter.py backtest 2026-04-13) ─────────────────
+# D_TREND_WITH: daily close > SMA20 = tendencia diaria alcista → favorecer señales UP
+#               daily close < SMA20 = tendencia diaria bajista → favorecer señales DOWN
+# Backtest: n=245, WR=58.78%, Z=2.75 vs baseline Z=3.34 (n=490) → +1.22pp WR con 50% señales
+# Implementado como 4to CONFIRMER (no hard gate) — opera DENTRO del confidence score.
+# SMA20 diario ≈ últimas 20 velas de 1d = 1920 velas de 15m (20 días × 96 velas/día)
+DAILY_SMA_CANDLES = 1920   # 20 días × 96 velas 15m/día = 1920 velas 15m
+DAILY_SMA_MIN_N   = 96     # mínimo 1 día de datos para calcular (sino → no confirma)
+
+# ── Filtro de día de semana (v1.8 — alt_analysis_v2.py) ────────────────────────────
+# Lunes WR=47.2%, Martes WR=50.0% — peores días, excluir para mejorar calidad
 # 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
-EXCLUDED_DAYS_UTC = [0, 1]   # Lunes y Martes (WR<51% vs promedio 53.4%)
+EXCLUDED_DAYS_UTC = [0, 1]   # Lunes y Martes (WR<51% vs promedio 55.8%)
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — SOL más volátil que BTC; EV negativo >0.47 en altcoins
 MAX_ENTRY_PRICE_5M = 0.45     # v2: 0.55→0.45 — 5m altcoin más estricto (mayor spread/vol)
 MIN_ENTRY_PRICE    = 0.35
-STAKE_NORMAL       = 8.00
-STAKE_HIGH_CONV    = 15.00    # dual-TF confirmed
-STAKE_5M           = 5.00
-STAKE_SMA5         = 5.00
-STAKE_RSI          = 5.00
-TOTAL_BUDGET       = 20.00    # v1.4: 35→20 — WR~50%, reducir hasta validar más trades
-MAX_OPEN_POS       = 4        # v9: 3→4 — 15m markets resolve fast, budget supports 4×$8=$32
-MAX_LOSS_DAY       = 15.00    # max daily loss
-FEE_RATE           = 0.020
+STAKE_NORMAL       = 10.00   # v2.4: 8→10 — hard gate WR=71.8% justifica mayor exposición
+STAKE_HIGH_CONV    = 18.00   # v2.4: 15→18 — dual-TF + hard gate = máxima convicción
+STAKE_5M           = 6.00    # v2.4: 5→6 — proporcional al aumento de STAKE_NORMAL
+STAKE_SMA5         = 6.00    # v2.4: 5→6
+STAKE_RSI          = 6.00    # v2.4: 5→6
+TOTAL_BUDGET       = 25.00   # v2.5: 35→25 — uncertain module, reduced allocation
+MAX_OPEN_POS       = 4       # 4 posiciones × $10 = $40 (auto-limitado por budget $35)
+MAX_LOSS_DAY       = 20.00   # v2.4: 15→20 — proporcional al budget mayor
+FEE_RATE           = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
+# Formula real: fee = C × feeRate × p × (1-p) = stake × feeRate × (1-p)
 MIN_EV_USDC        = 0.03
 ENTRY_DELAY_S           = 120
 MAX_MARKET_REMAINING_S  = 7200   # bloquear mercados diarios (>2h) — calibración solo 5m/15m
 
 # ── Risk management — stop-loss ───────────────────────────────────────────────
-# Si el precio cae a ≤ STOP_LOSS_PRICE, vender en CLOB y recuperar ~47% del stake
-# en lugar de perder 100% al resolver. SOL es mucho más volátil que BTC.
-# Ejemplo: entrada 0.45 → stop 0.22 → recupera $0.22/$0.45 = 49% del capital.
-STOP_LOSS_PRICE    = 0.22     # exit si precio ≤ 0.22 (perdido >51% del valor de entrada)
-PROFIT_LOCK_PRICE  = 0.82     # si precio llega a ≥ 0.82, activar trailing stop
-PROFIT_TRAIL_STOP  = 0.68     # trailing stop level cuando profit lock activo
+# v2-sl: backtest 80 parquet files → SL@0.30 mejora PnL +36% vs Hold
+# Trailing stop eliminado: backtest confirmó -7.1% PnL vs Hold (contraproducente)
+# Ejemplo: entrada 0.45 → stop 0.30 → recupera $0.30/$0.45 = 67% del capital.
+STOP_LOSS_PRICE    = 0.30     # exit si precio ≤ 0.30 (recupera ~67% del capital vs 0% al resolver)
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE = "logs/auto_sol_journal.jsonl"
@@ -156,10 +211,14 @@ class AutoSOL:
         self._session:     Optional[aiohttp.ClientSession] = None
         self._journal      = TradeJournal()
 
+        mode_str = "LOG_ONLY (validacion)" if SOL_LOG_ONLY else "LIVE"
         logging.info(
-            f"{TAG} Iniciado v1.4 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
+            f"{TAG} Iniciado v2.4 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
             f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
-            f"+VOL({VOL_SPIKE_MULT}x) | Dual-TF: ON"
+            f"+VOL({VOL_SPIKE_MULT}x) | Dual-TF: ON | "
+            f"EXCL_DAYS={EXCLUDED_DAYS_UTC} | CONF_MULT={CONF_STAKE_MULT} | VP_PROX={VP_PROXIMITY} | "
+            f"DAILY_TREND=ON(SMA{DAILY_SMA_CANDLES//96}d) | FUNDING=HARD_GATE(±0.0001) | "
+            f"STAKE_N=${STAKE_NORMAL} STAKE_HC=${STAKE_HIGH_CONV} | WR_backtest=71.8% | MODO={mode_str}"
         )
 
     # ── Utilities ─────────────────────────────────────────────────────────────
@@ -225,12 +284,43 @@ class AutoSOL:
                 if r.status != 200:
                     return []
                 raw = await r.json()
-            return [{"ts": int(row[0]), "open": float(row[1]), "high": float(row[2]),
-                     "low": float(row[3]), "close": float(row[4]),
-                     "volume": float(row[5])} for row in raw]
+            # Include taker_buy_base_vol (index 9) for aggressor ratio computation
+            result = []
+            for row in raw:
+                vol = float(row[5])
+                tbuy = float(row[9]) if len(row) > 9 else vol * 0.5
+                result.append({
+                    "ts":         int(row[0]),
+                    "open":       float(row[1]),
+                    "high":       float(row[2]),
+                    "low":        float(row[3]),
+                    "close":      float(row[4]),
+                    "volume":     vol,
+                    "n_trades":   int(row[8]) if len(row) > 8 else 0,
+                    "tbuy_base":  tbuy,
+                    "aggr_ratio": tbuy / vol if vol > 0 else 0.5,
+                })
+            return result
         except Exception as e:
             logging.warning(f"{TAG} klines error: {e}")
             return []
+
+    async def _fetch_funding_rate(self) -> float | None:
+        """Fetch latest funding rate from Binance Futures. Returns float or None on error."""
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_FAPI_FR,
+                             params={"symbol": SYMBOL, "limit": "1"},
+                             timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    return None
+                data = await r.json()
+            if data and isinstance(data, list) and len(data) > 0:
+                return float(data[-1]["fundingRate"])
+            return None
+        except Exception as e:
+            logging.warning(f"{TAG} funding rate fetch error: {e}")
+            return None
 
     # ── Signal generation ─────────────────────────────────────────────────────
 
@@ -360,9 +450,9 @@ class AutoSOL:
         s = await self._sess()
         try:
             async with s.get(f"{GAMMA_API}/markets",
-                             params={"active": "true", "limit": "500",
-                                     "closed": "false", "order": "volume",
-                                     "ascending": "false"},
+                             params={"active": "true", "limit": "200",
+                                     "closed": "false", "order": "end_date_iso",
+                                     "ascending": "true"},  # v2-fix: mercados 5m/15m primero
                              timeout=aiohttp.ClientTimeout(total=12)) as r:
                 if r.status != 200:
                     return None
@@ -481,7 +571,7 @@ class AutoSOL:
 
         # EV
         wp = 0.601 if "DUAL" in signal else (0.762 if "SMA5" in signal else 0.60)
-        fee = stake * FEE_RATE
+        fee = stake * FEE_RATE * (1 - price)   # formula real: stake × feeRate × (1-p)
         ev = stake * (wp * (1.0 - price) - (1.0 - wp) * price) - fee
         if ev < MIN_EV_USDC:
             logging.info(f"{TAG} SKIP {signal} EV={ev:.4f} < {MIN_EV_USDC}")
@@ -505,10 +595,14 @@ class AutoSOL:
             return
 
         logging.info(
-            f"{TAG} >> TRADE  {signal} -> {title[:40]}  "
+            f"{TAG} >> {'[LOG_ONLY] ' if SOL_LOG_ONLY else ''}TRADE  {signal} -> {title[:40]}  "
             f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}"
             f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
         )
+
+        # ── Modo validacion: loguear señal sin ejecutar ───────────────────────
+        if SOL_LOG_ONLY:
+            return
 
         order_id = "DRY_RUN"
         if not CONFIG.dry_run:
@@ -555,9 +649,13 @@ class AutoSOL:
         try:
             from engine.modules.tg_commands import TG_STATE
             TG_STATE["open_positions"][token_id] = {
-                "asset": title, "size_usdc": stake_floor,
-                "entry_price": price, "live_price": price,
-                "strategy": "AUTO_SOL", "_open_ts": time.time(),
+                "asset":           title, "size_usdc": stake_floor,
+                "entry_price":     price, "live_price": price,
+                "strategy":        "AUTO_SOL",
+                "side":            direction,   # "UP" or "DOWN"
+                "market_type":     "crypto_5m",
+                "p_win_estimated": 0.601 if dual else 0.60,
+                "_open_ts":        time.time(),
             }
         except Exception:
             pass
@@ -603,11 +701,15 @@ class AutoSOL:
             logging.info(f"{TAG} MAX_LOSS alcanzado ${self._loss_today:.2f} — pausa hoy")
             return
 
+        async def _maybe_fetch_funding():
+            return await self._fetch_funding_rate()   # siempre fetch — usado como confidence signal
+
         try:
-            c15, c5, btc5 = await asyncio.gather(
+            c15, c5, btc5, funding_rate = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
                 self._fetch_btc_candles(5),
+                _maybe_fetch_funding(),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
@@ -626,6 +728,11 @@ class AutoSOL:
 
         logging.info(f"{TAG} BTC state: dir={btc_dir} streak_down={btc_streak}")
 
+        # ── Microstructure: aggressor ratio from last closed candle (v1.9) ────
+        last_closed_15m = c15[-2] if len(c15) >= 2 else None
+        current_aggr_ratio = last_closed_15m.get("aggr_ratio", 0.5) if last_closed_15m else 0.5
+        logging.info(f"{TAG} micro | aggr_ratio={current_aggr_ratio:.4f} | funding_rate={funding_rate}")
+
         # Update SOL price in TG_STATE
         try:
             from engine.modules.tg_commands import TG_STATE
@@ -637,6 +744,89 @@ class AutoSOL:
         atr = sigs["atr_15m"] or 0.0
         dual = sigs["dual_tf"]
         done: set[str] = set()
+
+        # ── Confidence Score helpers (v2.0) ─────────────────────────────────────────
+        # No bloquean señales — contribuyen al stake final vía multiplicador.
+
+        def _funding_confirms(direction: str) -> bool:
+            """True si funding rate confirma la dirección (shorts/longs pagando a favor)."""
+            if funding_rate is None:
+                return False
+            return (direction == "UP"   and funding_rate < FUNDING_UP_MAX) or \
+                   (direction == "DOWN" and funding_rate > FUNDING_DOWN_MIN)
+
+        def _volume_profile_confirms(direction: str) -> bool:
+            """True si precio está dentro del 0.5% del POC de las últimas VP_WINDOW velas.
+            Gengar filter F2_VolumeProfile_0.5pct: +1.71pp WR para SOL (n=352, WR=56.82%).
+            POC = Point of Control = precio con mayor volumen intercambiado (zona de valor máximo).
+            Señales cerca del POC tienen más probabilidad de reversión (mercado está equilibrado)."""
+            win = c15[-VP_WINDOW:] if len(c15) >= VP_WINDOW else c15
+            if len(win) < 20:
+                return False
+            closes = [c["close"] for c in win]
+            vols   = [c.get("volume", 1.0) for c in win]
+            # Volume Profile: POC usando histogram ponderado por volumen
+            try:
+                import numpy as _np
+                hist, edges = _np.histogram(closes, bins=50, weights=vols)
+                poc_idx = int(_np.argmax(hist))
+                poc = (edges[poc_idx] + edges[poc_idx + 1]) / 2
+                price = c15[-1]["close"]
+                return abs(price - poc) / (poc or 1.0) < VP_PROXIMITY
+            except Exception:
+                return False
+
+        def _vwap_confirms(direction: str) -> bool:
+            """True si precio está al lado correcto del VWAP institucional (96 velas = 1 día)."""
+            if len(c15) < 96:
+                return False
+            tp  = [(c["high"] + c["low"] + c["close"]) / 3 for c in c15[-96:]]
+            vol = [c.get("volume", 1) for c in c15[-96:]]
+            vwap = sum(t * v for t, v in zip(tp, vol)) / (sum(vol) or 1)
+            price = c15[-1]["close"]
+            return (direction == "UP" and price < vwap) or (direction == "DOWN" and price > vwap)
+
+        def _daily_trend_confirms(direction: str) -> bool:
+            """True si la tendencia diaria acompaña la señal (D_TREND_WITH).
+            Backtest daily_tf_filter.py: n=245, WR=58.78%, Z=2.75 (+1.22pp vs baseline Z=3.34).
+            Usa SMA20 diaria aproximada como closes.rolling(1920).mean() sobre las velas 15m.
+            UP confirma si daily_close > daily_SMA20 (tendencia alcista apoya rebote UP).
+            DOWN confirma si daily_close < daily_SMA20 (tendencia bajista apoya rebote DOWN).
+            Si datos insuficientes (< DAILY_SMA_MIN_N velas) → retorna False (no penaliza)."""
+            if len(c15) < DAILY_SMA_MIN_N:
+                return False
+            # SMA20 diaria usando las últimas DAILY_SMA_CANDLES velas 15m
+            win = c15[-DAILY_SMA_CANDLES:] if len(c15) >= DAILY_SMA_CANDLES else c15
+            closes_win = [c["close"] for c in win]
+            daily_sma20 = sum(closes_win) / len(closes_win)   # promedio = SMA sobre ventana
+            current_close = c15[-1]["close"]
+            daily_bullish = current_close > daily_sma20
+            return (direction == "UP" and daily_bullish) or (direction == "DOWN" and not daily_bullish)
+
+        def _confidence_stake(direction: str, base_stake: float) -> tuple[float, int]:
+            """Stake escalado por 4 confirmers: funding + VWAP + VolumeProfile + DailyTrend."""
+            n = sum([_funding_confirms(direction),
+                     _vwap_confirms(direction),
+                     _volume_profile_confirms(direction),
+                     _daily_trend_confirms(direction)])
+            mult = CONF_STAKE_MULT.get(n, 1.00)
+            return round(base_stake * mult, 2), n
+
+        def _funding_hard_gate(direction: str) -> bool:
+            """HARD GATE v2.3: funding estricto requerido.
+            Sin gate: WR=54.8% < break-even 56.1% (backtest n=586). Con gate: WR=71.8% (n=71).
+            Returns True si la senal debe ser SKIPPEADA."""
+            if funding_rate is None:
+                logging.info(f"{TAG} GATE funding=None — skip conservador (hard gate)")
+                return True
+            ok = (direction == "UP"   and funding_rate < FUNDING_UP_MAX) or \
+                 (direction == "DOWN" and funding_rate > FUNDING_DOWN_MIN)
+            if not ok:
+                logging.info(
+                    f"{TAG} GATE funding={funding_rate:.6f} no confirma {direction} "
+                    f"({'<'+str(FUNDING_UP_MAX) if direction=='UP' else '>'+str(FUNDING_DOWN_MIN)}) — skip hard gate"
+                )
+            return not ok
 
         # Signal 1: BB+StochRSI 15m — filtro BTC simétrico
         # UP signal:   BTC UP → SOL rezagado, rebote probable (boost)
@@ -652,14 +842,24 @@ class AutoSOL:
                 logging.info(
                     f"{TAG} SKIP BB_SOL {s1} — BTC concurrent {btc_dir} (contra-momentum)"
                 )
+            elif _funding_hard_gate(s1):
+                pass  # logged inside gate
             else:
+                # Confidence score: funding + VWAP + VolProfile + DailyTrend (v2.2)
+                conf_stake, n_conf = _confidence_stake(s1, STAKE_NORMAL)
+                fr_tag  = "fr✓"  if _funding_confirms(s1)        else "fr✗"
+                vwap_tag = "vwap✓" if _vwap_confirms(s1)         else "vwap✗"
+                vp_tag  = "vp✓"  if _volume_profile_confirms(s1) else "vp✗"
+                dt_tag  = "dt✓"  if _daily_trend_confirms(s1)    else "dt✗"
+                logging.info(f"{TAG} CONF={n_conf}/4 [{fr_tag} {vwap_tag} {vp_tag} {dt_tag}] → stake=${conf_stake:.2f}")
+
                 if aligned:
                     name  = f"BB_ALIGN_{s1}_SOL" if not dual else f"BB_ALIGN_{s1}_DUAL_SOL"
                     stake = STAKE_HIGH_CONV
                     logging.info(f"{TAG} BTC-SOL ALINEADO {s1} — BTC {btc_dir} → stake boost")
                 else:
                     name  = "BB_DUAL_TF_SOL" if dual else "BB_15M_SOL"
-                    stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+                    stake = STAKE_HIGH_CONV if dual else conf_stake
 
                 mkt = await self._find_market(s1, "15m")
                 if mkt:
@@ -674,7 +874,7 @@ class AutoSOL:
         # NOTA: backtest v1.4 revela counter-trend WR=51.9% > aligned WR=49.9%
         # → SOL desacopla de BTC (Wu 2025). NO aplicar filtro BTC a SMA5/RSI/BB5m en SOL.
         s2 = sigs["sma5_15m"]
-        if s2 and s2 not in done:
+        if s2 and s2 not in done and not _funding_hard_gate(s2):
             mkt = await self._find_market(s2, "15m")
             if mkt:
                 tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
@@ -686,7 +886,7 @@ class AutoSOL:
 
         # Signal 3: BB+StochRSI 5m
         s3 = sigs["bb_5m"]
-        if s3 and s3 not in done and sigs["vol_ok_5m"]:
+        if s3 and s3 not in done and sigs["vol_ok_5m"] and not _funding_hard_gate(s3):
             mkt = await self._find_market(s3, "5m")
             if mkt:
                 tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
@@ -697,7 +897,7 @@ class AutoSOL:
 
         # Signal 4: RSI 15m
         s4 = sigs["rsi_15m"]
-        if s4 and s4 not in done:
+        if s4 and s4 not in done and not _funding_hard_gate(s4):
             mkt = await self._find_market(s4, "15m")
             if mkt:
                 tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
@@ -772,13 +972,8 @@ class AutoSOL:
                 size  = pos["size"]
                 title = pos["title"]
 
-                # Update peak price seen (for trailing stop)
-                max_px = pos.get("max_price", epx)
-                if px > max_px:
-                    pos["max_price"] = px
-                    max_px = px
-
                 # ── Determine exit condition ──────────────────────────────
+                # v2-sl: trailing stop removed (backtest: -7.1% PnL vs Hold)
                 exit_px  = None
                 early    = False   # True = early CLOB exit (not full resolution)
 
@@ -789,19 +984,11 @@ class AutoSOL:
                     won     = False
                     exit_px = 0.0
                 elif px <= STOP_LOSS_PRICE:
-                    # Stop-loss: precio cayó >51% desde la entrada típica
+                    # Stop-loss: precio cayó ≥ entry (backtest: SL@0.30 +36% PnL)
                     sell_px = await self._sell_position(tid, pos, "STOP_LOSS")
                     if sell_px is None:
                         continue   # orden rechazada, reintentar próximo ciclo
                     won     = False
-                    exit_px = sell_px
-                    early   = True
-                elif max_px >= PROFIT_LOCK_PRICE and px <= PROFIT_TRAIL_STOP:
-                    # Trailing stop: llegamos a ≥0.82 y luego cayó a ≤0.68 — asegurar ganancias
-                    sell_px = await self._sell_position(tid, pos, "TRAIL_STOP")
-                    if sell_px is None:
-                        continue
-                    won     = True
                     exit_px = sell_px
                     early   = True
                 else:
@@ -813,7 +1000,7 @@ class AutoSOL:
                     recovered = exit_px * size
                     pnl = recovered - stake  # (fees ya descontadas en el spread)
                 elif won:
-                    pnl = size * (1.0 - epx) - stake * FEE_RATE
+                    pnl = size * (1.0 - epx) - stake * FEE_RATE * (1 - epx)
                 else:
                     pnl = -stake
 

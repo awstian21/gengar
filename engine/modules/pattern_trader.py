@@ -56,8 +56,30 @@ MARKET_SCORES: dict[str, float] = {
     "other":            0.30,   # Unknown market type — skip
 }
 
-# Polymarket taker fee (2%) — must be baked into EV check
-_TAKER_FEE = 0.02
+# Fee rates por categoría (doc oficial Polymarket, april 2026)
+# Formula real: fee = usdc × feeRate × (1-price)
+# Claves incluyen los market_type internos de MARKET_SCORES para match directo.
+_TAKER_FEES = {
+    "crypto":             0.072,
+    "crypto_5m":          0.072,
+    "sports":             0.030,
+    "team_win_negrisk":   0.030,   # sports (negRisk)
+    "team_win_regular":   0.030,   # sports (regular binary)
+    "btts":               0.030,   # sports (Both Teams To Score)
+    "over_under":         0.030,   # sports (O/U)
+    "politics":           0.040,
+    "finance":            0.040,
+    "tech":               0.040,
+    "mentions":           0.040,
+    "geopolitics":        0.000,
+    "economics":          0.050,
+    "culture":            0.050,
+    "weather":            0.050,
+    "other":              0.050,
+}
+
+def _taker_fee(market_type: str) -> float:
+    return _TAKER_FEES.get((market_type or "other").lower(), 0.050)
 
 # O/U absolute size cap regardless of bankroll (our worst performer)
 _OU_MAX_USDC = 2.0
@@ -88,10 +110,18 @@ _BTTS_KW = (
     "both sides score",
 )
 _POLITICS_KW = (
-    "president", "election", "congress", "senate", "vote",
-    "democrat", "republican", "trump", "biden", "harris",
-    "minister", "parliament", "forces enter", "invade", "sanctions",
-    "nuclear", "ceasefire", "peace deal", "nato", "iran", "russia",
+    "president", "election", " congress", "senate seat", "senate race",
+    "senate election", " vote ", "democrat", "republican", "trump", "biden",
+    "harris", "prime minister", "parliament", "forces enter", "invade",
+    "sanctions", "nuclear deal", "ceasefire", "peace deal", " nato ", " iran ",
+    "russia ukraine", "us forces", "tariff",
+)
+_ECON_KW = (
+    "gdp", "inflation", "interest rate", "fed rate", "cpi", "ppi",
+    "unemployment", "nonfarm", "payroll", "housing", "retail sales",
+    "trade deficit", "balance of trade", "monetary", "fiscal",
+    "recession", "growth rate", "q1", "q2", "q3", "q4", "quarterly",
+    "annual", "y/y", "m/m", "basis points", "bps",
 )
 _CRYPTO_KW = (
     "bitcoin", "btc", "ethereum", "eth", "solana", "sol", "xrp",
@@ -134,17 +164,16 @@ class PatternTrader:
     """
 
     SCAN_INTERVAL_S = 60
-    BUDGET          = 15.0       # separate $15 pot
+    BUDGET          = 30.0       # separate $30 pot (updated for $382 bankroll)
     MIN_SPREAD      = 0.01
-    MAX_SPREAD      = 0.05       # reject if bid/ask spread > 5%
-    MAX_HOURS_TO_CLOSE = 24.0    # only same-day / next-24h markets
-    MIN_PRICE       = 0.40
+    MAX_SPREAD      = 0.12       # v1.1: 0.05→0.12 — sports markets typical spread 5-15%
+    MAX_HOURS_TO_CLOSE = 72.0    # v1.1: 24→72h — capturar partidos hasta 3 días adelante
+    MIN_PRICE       = 0.30       # v1.1: 0.40→0.30 — rango más amplio
     MAX_PRICE       = 0.86       # hard ceiling regardless of type
-    MIN_EV_USDC     = 0.10       # minimum net EV after fee to bother
+    MIN_EV_USDC     = 0.04       # v1.1: 0.10→0.04 — umbral más bajo para simulación
 
     # Set to True to force simulation mode regardless of global CONFIG.dry_run
-    # Will be set to False after backtest validates the strategy
-    BACKTEST_MODE = True
+    BACKTEST_MODE = True   # 2026-04-23: forzado a paper por usuario (2 trades live, -$0.44, muestra ínfima)
 
     def __init__(self, client: ClobClient, kill_switch: KillSwitch) -> None:
         self.client = client
@@ -270,16 +299,26 @@ class PatternTrader:
         Fetch active sports markets from Gamma API and return those that
         pass our initial price / timing / type filters.
 
+        Uses date-range filter (now → now+48h) to get near-term markets across
+        all categories. tag_slug=sports was returning GTA VI markets, not sports.
+
         Returns raw market dicts sorted by descending MARKET_SCORES for
         their classified type — highest confidence first.
         """
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        end_max = (now + timedelta(hours=self.MAX_HOURS_TO_CLOSE)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
         url = f"{_GAMMA_API}/markets"
         params = {
-            "active":  "true",
-            "closed":  "false",
-            "limit":   "200",
-            # Gamma uses tag slugs for categorisation — "sports" catches football, etc.
-            "tag_slug": "sports",
+            "active":       "true",
+            "closed":       "false",
+            "limit":        "500",          # v1.1: 200→500 — más candidatos
+            "end_date_min": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end_date_max": end_max,
+            "order":        "end_date_iso",
+            "ascending":    "true",
         }
         try:
             async with session.get(url, params=params) as resp:
@@ -310,12 +349,18 @@ class PatternTrader:
 
             # Classify market type
             mtype = self._classify_market(title, m.get("tags") or [])
-            if mtype == "crypto_5m" or mtype == "other":
-                continue
-            if MARKET_SCORES.get(mtype, 0) == 0:
-                continue
-
+            if mtype == "crypto_5m":
+                continue  # siempre excluido
+            # OPT-A (audit 2026-04-16): Blacklist explícito por backtest
+            # over_under WR=5% N=79 — VENENO. btts WR=0% N=11. team_win_regular
+            # con neg_risk=True ya rechazado en línea 382. Solo dejar pasar
+            # team_win_negrisk (98.6% WR N=143), politics, otros con score>0.
+            if mtype in ("over_under", "btts"):
+                continue  # backtest validó EV negativo
             score = MARKET_SCORES.get(mtype, 0)
+            if score == 0:
+                continue  # no tradear tipos con score=0
+
             qualified.append((score, m))
 
         # Sort highest confidence first
@@ -333,7 +378,11 @@ class PatternTrader:
         """
         title    = market.get("question") or market.get("title") or ""
         mtype    = self._classify_market(title, market.get("tags") or [])
-        neg_risk = bool(market.get("negativeRisk") or market.get("negative_risk"))
+        neg_risk = bool(
+            market.get("negRisk")
+            or market.get("negativeRisk")
+            or market.get("negative_risk")
+        )
 
         # Refine mtype using negRisk flag
         if neg_risk and mtype == "team_win_regular":
@@ -387,17 +436,26 @@ class PatternTrader:
         best_ask = book.get("ask")
         best_bid = book.get("bid")
 
-        if best_ask is None or best_bid is None:
+        # v1.1: solo requerir ask (muchos mercados sports no tienen bid)
+        if best_ask is None:
             return None
 
         # Price range gate
         if not (self.MIN_PRICE <= best_ask <= self.MAX_PRICE):
+            logging.debug(
+                f"[PATTERN] {title[:40]} ask={best_ask:.3f} fuera de rango "
+                f"[{self.MIN_PRICE},{self.MAX_PRICE}] — skip"
+            )
             return None
 
-        # Spread check — reject thin markets
+        # Spread check — v1.1: solo si tenemos bid; si no hay bid, asumir spread aceptable
         if best_ask <= 0:
             return None
-        spread = (best_ask - best_bid) / best_ask
+        if best_bid is not None:
+            spread = (best_ask - best_bid) / best_ask
+        else:
+            spread = 0.0   # sin bid → no podemos calcular spread, aceptar por ahora
+
         if spread > self.MAX_SPREAD:
             logging.debug(
                 f"[PATTERN] {title[:40]} spread={spread:.2%} > {self.MAX_SPREAD:.0%} — skip"
@@ -409,16 +467,20 @@ class PatternTrader:
         size_usdc = self._compute_size(mtype, best_ask, max(current_bankroll, 1.0))
 
         if size_usdc < 0.50:
+            logging.debug(
+                f"[PATTERN] {title[:40]} size=${size_usdc:.2f} < $0.50 mínimo — skip"
+            )
             return None
 
-        # EV check: expected value net of taker fee
-        # EV = size × (p_win / price - (1 + fee))
-        # p_win estimated from MARKET_SCORES (rough Bayesian prior)
+        # EV check: expected value net de taker fee (formula real Polymarket)
+        # EV = usdc × (p_win/price - 1 - feeRate×(1-price))
         p_win_prior = self._estimate_p_win(mtype, best_ask, side)
-        ev_net = size_usdc * (p_win_prior / best_ask - (1.0 + _TAKER_FEE))
+        fee_rate    = _taker_fee(mtype)
+        ev_net = size_usdc * (p_win_prior / best_ask - 1.0 - fee_rate * (1 - best_ask))
         if ev_net < self.MIN_EV_USDC:
             logging.debug(
-                f"[PATTERN] {title[:40]} EV_net=${ev_net:.3f} < min — skip"
+                f"[PATTERN] {title[:40]} EV_net=${ev_net:.3f} < min=${self.MIN_EV_USDC} "
+                f"(p_win={p_win_prior:.2f} ask={best_ask:.3f} fee={fee_rate:.1%} size=${size_usdc:.2f}) — skip"
             )
             return None
 
@@ -527,7 +589,7 @@ class PatternTrader:
             f"  Tipo:   {signal.market_type} ({signal.side})\n"
             f"  Precio: ${signal.price:.3f}  Size: ${signal.size_usdc:.2f}\n"
             f"  Score:  {signal.score:.2f}  Spread: {signal.spread:.2%}\n"
-            f"  EV:     +${signal.size_usdc*(1/signal.price - 1 - _TAKER_FEE):.2f} bruto\n"
+            f"  EV:     +${signal.size_usdc*(1/signal.price - 1 - _taker_fee(signal.market_type)*(1-signal.price)):.2f} bruto\n"
             f"  Budget restante: ${self.BUDGET - self._spent:.2f}"
         )
         if market_url:
@@ -690,7 +752,10 @@ class PatternTrader:
             return 0.0
 
         # Price zone multiplier — best value in mid-range ($0.40–$0.60)
-        if 0.40 <= price <= 0.60:
+        # v1.1: añadido rango 0.30–0.40 (precio bajo = más upside pero más riesgo)
+        if 0.30 <= price < 0.40:
+            price_mult = 0.60   # v1.1: conservador para precios bajos
+        elif 0.40 <= price <= 0.60:
             price_mult = 1.00   # full size — historical sweet spot
         elif 0.60 < price <= 0.75:
             price_mult = 0.75   # reduced — less upside headroom
@@ -733,19 +798,23 @@ class PatternTrader:
         if any(k in t for k in _CRYPTO_KW):
             return "crypto_5m"
 
-        # 2. O/U — check before team_win because titles can contain "win" too
+        # 2. Economics/finance — exclude before team_win (GDP "will X be Y" false positive)
+        if any(k in t for k in _ECON_KW):
+            return "other"
+
+        # 3. O/U — check before team_win because titles can contain "win" too
         if any(k in t for k in _OU_KW):
             return "over_under"
 
-        # 3. BTTS
+        # 4. BTTS
         if any(k in t for k in _BTTS_KW):
             return "btts"
 
-        # 4. Politics
+        # 5. Politics
         if any(k in t for k in _POLITICS_KW):
             return "politics"
 
-        # 5. Team win — default for sports question markets
+        # 6. Team win — default for sports question markets
         # Gamma tag check first: if tags include 'soccer', 'football' etc.
         tag_names = [
             (t.get("slug") or t.get("label") or t if isinstance(t, str) else "").lower()

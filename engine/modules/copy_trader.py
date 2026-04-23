@@ -146,53 +146,112 @@ WALLET = Account.from_key(CONFIG.poly_private_key).address
 #   rank435     → budget $15→$18 (mejor WR del grupo, NBA + lower-leagues)
 LEADERS = [
     {
-        "name":        "rank146",     # WR=100% | $44K PNL | Turkish Süper Lig + EPL | avg $224 | activo 17min
+        "name":        "rank146",     # WR=100% | $44K PNL | Turkish Süper Lig + EPL | avg $224
         "wallet":      "0x38807741f9f8a18dd257286e7539b3175be5ab7d",
         "only_asset":  None,
         "max_age_s":   1800,          # 30 min — mercados de partido en curso
         "max_slippage": 0.18,
-        "budget_override": 3.50,
+        "budget_override": 10.0,      # escalado $1.50→$10 | PAPER: sin riesgo real
+        "paper":       True,          # PAPER MODE 2026-04-19 — cambiar False tras 10 trades
     },
     {
-        "name":        "rank89",      # WR=100% | $111K PNL | Champions League ManCity/Liverpool | avg $611
+        "name":        "rank89",      # WR=100% | $111K PNL | Champions League | avg $611
         "wallet":      "0x9902cc1ffb582e079c902380b655fdc3afb534b3",
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.15,
-        "budget_override": 3.50,
+        "budget_override": 15.0,      # escalado $1.50→$15 | PAPER: mayor track record
+        "paper":       True,
     },
     {
-        "name":        "rank97",      # WR=100% | $95K PNL | Serie A + EPL (Fiorentina/Milan/MU) | avg $228
+        "name":        "rank97",      # WR=100% | $95K PNL | Serie A + EPL | avg $228
         "wallet":      "0x5eeb2911bf927d7ded5fccf150293105ef7e01b2",
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.18,
-        "budget_override": 3.50,
+        "budget_override": 12.0,      # escalado $1.50→$12 | PAPER
+        "paper":       True,
     },
+    # swisstony eliminado 2026-04-17: WR live -$5.16 neto, sustituido por GENGAR budget
     {
-        "name":        "swisstony",   # WR=67% observado | no en leaderboard actual — monitoreando
-        "wallet":      "0x204f72f35326db932158cba6adff0b9a1da95e14",
-        "only_asset":  None,
-        "max_age_s":   600,
-        "max_slippage": 0.18,
-        "budget_override": 3.50,     # reducido $15→$10 hasta confirmar performance
-    },
-    {
-        "name":        "rank450",     # WR=95.8% | $34K PNL | EU lower-leagues + spreads | genera señales reales
+        "name":        "rank450",     # WR=95.8% | $34K PNL | EU lower-leagues + spreads
         "wallet":      "0x50e9c0d387c3889eb457d0d0071fcd258e055efe",
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 3.50,
+        "budget_override": 8.0,       # escalado $1.50→$8 | PAPER
+        "paper":       True,
     },
     {
-        "name":        "rank435",     # WR=97.6% | $32K PNL | NBA + EU lower-leagues | mejor WR del grupo
+        "name":        "rank435",     # WR=97.6% | $32K PNL | NBA + EU lower-leagues
         "wallet":      "0xe6a3e2f9af2bc666692a6da98009659ad8aa04be",
         "only_asset":  None,
         "max_age_s":   3600,
         "max_slippage": 0.15,
-        "budget_override": 3.50,
+        "budget_override": 10.0,      # escalado $1.50→$10 | PAPER (mejor WR del grupo)
+        "paper":       True,
     },
+    # ── GENGAR top 7 wallets — budget 2x 2026-04-17 (validado +$71 en 46 trades) ──
+    # Backtest GENGAR 100M trades: WR=1.00, Sharpe MC>51, Kelly>0.97, p_ruin=0
+    # Live audit: +$71.09 en 46 trades (WR 50%) — principal fuente de ganancia.
+    # Budget subido $1→$2 (top1-6) y $1.5→$3 (top7 whale) tras milestone validado.
+    {
+        "name":        "gengar_top1",  # 0x2055b6a6 | Sharpe 58.9 | BTC/ETH 5m+15m | 531 trades/día
+        "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
+        "only_asset":  None,
+        "max_age_s":   600,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top2",  # 0xeafbd9f0 | Sharpe 55.8 | BTC/SOL 5m | 276/día
+        "wallet":      "0xeafbd9f06a2294a6ee33d13cc42d14f796c8f246",
+        "only_asset":  None,
+        "max_age_s":   600,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top3",  # 0xaf2ebcdf | Sharpe 53.6 | BTC 5m | 830 trades/día (más activa)
+        "wallet":      "0xaf2ebcdfadc60f8c56549d2663ce05fc3d66dd28",
+        "only_asset":  None,
+        "max_age_s":   600,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top4",  # 0x636a7413 | Sharpe 54.1 | BTC 15m | avg $17.7
+        "wallet":      "0x636a7413ab8cee5e5689c038aeb5abc432e41140",
+        "only_asset":  None,
+        "max_age_s":   1200,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top5",  # 0x0a67dce5 | Sharpe 53.6 | BTC 5m | 609/día | avg $52.9
+        "wallet":      "0x0a67dce598eded48079fa02d3fa9745cd08988e2",
+        "only_asset":  None,
+        "max_age_s":   600,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top6",  # 0x76db03e1 | Sharpe 58.1 | BTC 5m+15m | ROI 65%
+        "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
+        "only_asset":  None,
+        "max_age_s":   1200,
+        "max_slippage": 0.20,
+        "budget_override": 2.00,
+    },
+    {
+        "name":        "gengar_top7",  # 0x3d322396 | Sharpe 51.3 | BTC whale $227K PnL | avg $425
+        "wallet":      "0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7",
+        "only_asset":  None,
+        "max_age_s":   1200,
+        "max_slippage": 0.18,
+        "budget_override": 3.00,
+    },
+    # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
 ]
 
 # ── Plan de capital ────────────────────────────────────────────────────────────
@@ -216,7 +275,7 @@ LEADERS = [
 #  Reserve:        ~$5 buffer for gas
 #
 CAPITAL_PLAN = {
-    "base_budget": 3.50,       # $3.50 per leader (6 leaders = $21 max)
+    "base_budget": 1.00,       # v3: $1.00 per leader (5 activos + swisstony $0.50 = $5.50 max)
     "unlock_per_milestone":  5.0,
     "milestones":            [200, 300, 500, 1000],
     "reserve_pct":           0.10,    # 10% reserve on copy budget only
@@ -235,13 +294,13 @@ CAPITAL_RULES = {
     "drawdown_pause":     0.15,   # pause if session PnL < -15% of copy budget — más estricto
     # Hard caps de gasto total (previene acumulación silenciosa)
     "max_daily_spend":    15.00,  # máx $15 gastado en nuevas posiciones por día
-    "max_total_deployed": 30.00,  # máx $30 en posiciones abiertas de copy a la vez
+    "max_total_deployed": 35.00,  # Opción B 2026-04-23: $30→$35 max deployed copy
 }
 
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
 RISK = {
-    "max_trade_usdc":      1.50,      # $1.50 max per copy trade — reducido de $2 (cap duro)
-    "min_price":           0.55,      # only copy when leader price 0.55-0.92
+    "max_trade_usdc":      1.00,      # v3: $1.00 max per copy trade (reducido de $1.50)
+    "min_price":           0.35,      # 2026-04-23: 0.55→0.35 — hist [0.35,0.55) = 12W/3L (80% WR, +$43.09)
     "max_price":           0.92,
     "max_slippage":        0.20,
     "min_size":            5.0,
@@ -255,14 +314,37 @@ RISK = {
 }
 
 # ── Fee-aware EV filter ────────────────────────────────────────────────────────
-# Polymarket taker fee: 2% on all CLOB buy trades
-# Formula: EV = size * (p_win / price - (1 + TAKER_FEE_RATE)) - gas
-# Break-even WR at price=0.50: ~53%  |  at price=0.65: ~68%
-TAKER_FEE_RATE = 0.02   # Polymarket charges 2% on fills
-MIN_EV_USDC    = -0.001  # FIX 2026-04-07: lowered from 0.15 → allow slightly negative EV
-                         # to start accumulating real trade data while kelly+price filters
-                         # still provide primary risk control. Original 0.15 was blocking
-                         # ALL trades on $1-$4 sizes (EV math: $3 × (0.85/0.72 − 1.02) − 0.01 = $0.13)
+# Polymarket taker fee — por categoría (doc oficial, april 2026)
+# Formula real: fee = C × feeRate × p × (1-p)
+# Simplificado con C=usdc/p: fee = usdc × feeRate × (1-p)
+# EV corregido: EV = usdc × (p_win/price - 1 - feeRate×(1-price)) - gas
+_TAKER_FEES = {
+    "crypto":      0.072,  # 7.2%
+    "sports":      0.030,  # 3.0%
+    "politics":    0.040,  # 4.0%
+    "finance":     0.040,  # 4.0%
+    "tech":        0.040,  # 4.0%
+    "mentions":    0.040,  # 4.0%
+    "geopolitics": 0.000,  # 0.0%
+    "economics":   0.050,  # 5.0%
+    "culture":     0.050,  # 5.0%
+    "weather":     0.050,  # 5.0%
+    "other":       0.050,  # 5.0% (default)
+}
+
+def _fee_rate(market_type: str) -> float:
+    return _TAKER_FEES.get((market_type or "other").lower(), 0.050)
+MIN_EV_USDC    = 0.05   # threshold absoluto para otros tipos (stake ≥ $1)
+MIN_EV_PCT_SPORTS = 0.015  # sports: EV ≥ 1.5% del stake (proporcional al budget $0.50)
+                           # Justificacion: fee sports = 3% × (1-price) → 0.36-0.75% en golden zone
+                           # Con WR=91% y price=0.80: EV=13.1% stake → muy por encima del 1.5%
+                           # Con WR=91% y price=0.88: EV=3.0% stake → pasa 1.5%
+                           # Breakeven WR por precio (fee 3%):
+                           #   p=0.75 → BE=75.56% | p=0.80 → BE=80.48%
+                           #   p=0.85 → BE=85.38% | p=0.88 → BE=88.32%
+# ── Budget máximo de sports ───────────────────────────────────────────────────
+SPORTS_MAX_BUDGET  = 10.0   # máx $10 desplegados en sports simultáneamente
+                            # Limitado hasta demostrar 30 wins con WR ≥ 70%
 
 
 class CopyTrader:
@@ -283,7 +365,7 @@ class CopyTrader:
         # Capital tracking
         self._spent:          dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
         self._pnl_by_leader:  dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
-        self._trade_leader:   dict[str, str]   = {}   # token_id → leader name
+        self._trade_leader:   dict[str, str]   = self._load_trade_leader()  # token_id → leader name (persiste en disco)
         self._milestones_hit: int              = 0
         self._open_usdc:      float            = 0.0
         self._pnl_session:    float            = 0.0
@@ -399,7 +481,7 @@ class CopyTrader:
     #   0.65 → WR 92% PnL +$5.09   |  0.70 → WR 91% PnL +$1.88
     # Bucket [0.55,0.65): 25-33% WR, -$8.78 neto. 0.65 es el punto optimo
     # donde el edge emerge (4 buckets consecutivos >=80% WR desde ahi).
-    _MIN_COPY_PRICE     = 0.60      # OPT-02: backtest 2M trades WR=91.1% EV=+$0.644 (N=6361)
+    _MIN_COPY_PRICE     = 0.35      # 2026-04-23: 0.60→0.35 — recuperar rango rentable [0.35,0.55) en journal histórico
     _MAX_COPY_PRICE     = 0.92      # raised: RISK max_price now 0.92 for O/U
     _MAX_OPEN_POSITIONS = CAPITAL_RULES["max_open_positions"]   # 8
     _MAX_OPEN_PER_TYPE  = CAPITAL_RULES["max_per_type"]         # 5
@@ -415,21 +497,38 @@ class CopyTrader:
     # Politics WR = 0.58 → con min_price=0.65, politics queda fuera de rango (WR < BE)
     # Crypto_5m WR = 0.48 → negativo en price > 0.47 → SIEMPRE EXCLUIDO
     # Other WR prior = 0.52 → Kelly filtra automaticamente segun p_win real del lider
-    _ALLOWED_TYPES     = {"other"}   # v4: sports DESACTIVADO 2026-04-13 — neto on-chain -$23.61, BTC weekly -$54.31 atascado; solo crypto a traves de AutoBTC/SOL/XRP/ETH
-    _POLITICS_MAX_PRICE = 0.55   # politics WR=58% pierde ventaja sobre price>0.55 (obsoleto con min=0.65)
-    _SPORTS_MAX_PRICE   = 0.90   # raised 0.78→0.82→0.87→0.90: WR=95%+ at 0.88-0.92, logs confirm signals at 0.89
-    _OU_MAX_PRICE       = 0.92   # O/U / team win: WR ~100% at 0.80-0.92 per parquet
-    # Sarpsborg -$7.70 era DRAW a 0.77 — filtrar por keyword 'draw'/'empate', no por rango de precio
+    # v5 2026-04-14: sports RE-HABILITADO con filtro crítico de market type
+    # HALLAZGO PARQUET (295K trades, top-20 traders):
+    #   MONEYLINE  [0.75-0.88]: WR=91-96%, EV=+$6-20/trade ← GOLDEN ZONE
+    #   OVER/UNDER [0.70-0.85]: WR=10-12%, EV=-$8-10/trade ← CATASTRÓFICO (prohibido)
+    #   La razón de las pérdidas anteriores: O/U a precio>0.65 con WR ~12%
+    #   Fix: permitir sports SOLO si es moneyline O si es O/U con precio <0.65
+    # ── Sports validation budget ──────────────────────────────────────────────
+    # Fase 1: $0.50/trade max en sports hasta demostrar ≥30 wins con WR ≥ 70%
+    # Fase 2: upgrade automático a $1.00/trade cuando se alcance el umbral
+    SPORTS_VALIDATION_MAX  = 0.50    # max USDC por trade en fase de validación
+    SPORTS_WIN_THRESHOLD   = 30      # wins requeridos para upgrade a Fase 2
+    SPORTS_WR_THRESHOLD    = 0.70    # WR mínimo para upgrade a Fase 2
+    # Moneyline golden zone [0.75-0.88] tiene WR=91-96% en parquet 295K trades
+    SPORTS_MIN_PRICE_VAL   = 0.75    # durante validación: solo golden zone
+    _ALLOWED_TYPES     = {"other"}   # 2026-04-15: sports desactivado (WR=59% EV=-$0.21/tr) → capital reasignado a AutoBTC
+    _POLITICS_MAX_PRICE = 0.55   # politics WR=58% pierde ventaja sobre price>0.55
+    _SPORTS_MAX_PRICE   = 0.88   # moneyline golden zone: 0.75-0.88, WR=91-96%
+    _OU_MAX_PRICE       = 0.65   # O/U CATASTROPHIC at price>0.65 (WR=10-12% parquet)
+    # Sarpsborg -$7.70 era DRAW a 0.77 — filtrar por keyword 'draw'/'empate'
     _DRAW_MAX_PRICE     = 0.68   # draw markets: tail risk especifico (late goal flip)
 
     def _should_copy(self, leader: dict, title: str, price: float) -> tuple[bool, str]:
         """
-        Copy Trading v2 — filtro EV-positivo.
+        Copy Trading v5 — filtro EV-positivo con market-type crítico.
 
         Solo ejecuta si:
-          1. Tipo de mercado en {sports, politics}  (crypto/other excluidos)
+          1. Tipo de mercado en {sports, other}  (crypto excluido)
           2. Precio dentro del rango rentable por tipo
-          3. WR del lider en este tipo >= breakeven (si hay >= 5 trades)
+          3. SPORTS: MONEYLINE en [0.60-0.88] O Over/Under en [0.60-0.65] SOLAMENTE
+             → Parquet 295K trades: O/U a precio>0.65 tiene WR=10-12% (catastrófico)
+             → MONEYLINE a precio 0.75-0.88 tiene WR=91-96% (golden zone)
+          4. WR del lider en este tipo >= breakeven (si hay >= 10 trades)
         """
         # Filtro de precio global
         if not (self._MIN_COPY_PRICE <= price <= self._MAX_COPY_PRICE):
@@ -445,19 +544,43 @@ class CopyTrader:
         if mtype == "politics" and price > self._POLITICS_MAX_PRICE:
             return False, f"politics precio {price:.2f} > {self._POLITICS_MAX_PRICE} (WR=58% < breakeven)"
 
-        # Draw markets: tail risk especifico (late-goal flip). Sarpsborg -$7.70 a ep=0.77
         _tl = title.lower()
-        if mtype == "sports" and any(k in _tl for k in ("draw", "empate", "end in a draw")):
-            if price > self._DRAW_MAX_PRICE:
-                return False, f"draw market precio {price:.2f} > {self._DRAW_MAX_PRICE} (late-goal flip risk)"
 
-        # O/U markets: parquet 100% WR at 0.80 → allow higher entry prices
-        _is_ou = any(k in _tl for k in ("o/u", "over", "under", "over/under", "total goals",
-                                          "total points", "total runs", "total sets"))
+        # ── Sports-specific filters (derived from real trade backtest) ──────────
         if mtype == "sports":
+            # Ban ALL draw markets — WR=25% en nuestro journal, -$10.75 acumulado
+            if any(k in _tl for k in ("draw", "empate", "end in a draw", "the draw")):
+                return False, "draw ban — WR=25% (-$10.75 histórico, sin excepciones)"
+
+            _is_ou = any(k in _tl for k in ("o/u", "over", "under", "over/under",
+                                             "total goals", "total points", "total runs"))
+
+            # Ban O/U 4.5+ goals — demasiados goles (WR=0%)
+            if _is_ou and any(g in _tl for g in [" 4.5", " 5.5", " 6.5", " 7.5", "/4.5", "/5.5"]):
+                return False, "O/U 4.5+ ban — WR=0% en nuestro journal"
+
+            # Ban BTTS at price < 0.70
+            if any(k in _tl for k in ("btts", "both teams to score")) and price < 0.70:
+                return False, f"BTTS precio {price:.2f} < 0.70 — EV marginal"
+
+            # O/U catastrophic at price > _OU_MAX_PRICE (parquet 295K trades: WR=10-12%)
             max_price = self._OU_MAX_PRICE if _is_ou else self._SPORTS_MAX_PRICE
             if price > max_price:
-                return False, f"sports{'(O/U)' if _is_ou else ''} precio {price:.2f} > {max_price} (limite)"
+                reason = (f"O/U precio {price:.2f} > {max_price} [WR=10-12% catastrófico]"
+                          if _is_ou else
+                          f"moneyline precio {price:.2f} > {max_price}")
+                return False, reason
+
+            # Validación Fase 1: moneyline solo en golden zone [0.75-0.88]
+            # Parquet data: 0.75-0.88 WR=91-96%, fuera de ese rango WR cae drásticamente
+            sports_wins = self._journal.count(leader=None, market_type="sports", won=True)
+            sports_wr   = self._journal.win_rate(leader=None, market_type="sports", last_n=50)
+            in_validation = sports_wins < self.SPORTS_WIN_THRESHOLD or sports_wr < self.SPORTS_WR_THRESHOLD
+            if in_validation and not _is_ou and price < self.SPORTS_MIN_PRICE_VAL:
+                return False, (
+                    f"sports validacion: moneyline {price:.2f} < {self.SPORTS_MIN_PRICE_VAL} "
+                    f"golden zone (wins={sports_wins}/{self.SPORTS_WIN_THRESHOLD})"
+                )
 
         # Filtro estadistico: si tenemos >= 10 trades del lider en este tipo,
         # el WR observado debe superar el breakeven (= precio de entrada).
@@ -501,6 +624,16 @@ class CopyTrader:
         )
         if total_deployed_copy >= CAPITAL_RULES.get("max_total_deployed", 30.0):
             return False, f"max capital copy desplegado (${total_deployed_copy:.2f} >= ${CAPITAL_RULES['max_total_deployed']})"
+
+        # Sports budget cap: máx $10 desplegados en sports hasta superar umbral de validación
+        if market_type == "sports":
+            total_sports = sum(
+                p.get("stake", p.get("size_usdc", 0))
+                for p in copy_positions.values()
+                if p.get("market_type") == "sports"
+            )
+            if total_sports >= SPORTS_MAX_BUDGET:
+                return False, f"sports budget cap ${total_sports:.2f} >= ${SPORTS_MAX_BUDGET} (validacion)"
 
         return True, "ok"
 
@@ -596,7 +729,8 @@ class CopyTrader:
 
     # ── Inicialización ────────────────────────────────────────────────────────
 
-    _CLOSED_FILE = Path("logs/monitor_closed.json")
+    _CLOSED_FILE      = Path("logs/monitor_closed.json")
+    _LEADER_MAP_FILE  = Path("logs/trade_leader_map.json")
 
     @classmethod
     def _load_monitor_closed(cls) -> set:
@@ -616,6 +750,28 @@ class CopyTrader:
             cls._CLOSED_FILE.write_text(json.dumps(list(self._monitor_closed)))
         except Exception as e:
             logging.debug(f"[PROFIT] No se pudo guardar monitor_closed: {e}")
+
+    @classmethod
+    def _load_trade_leader(cls) -> dict:
+        """Carga token_id→leader_name de disco para sobrevivir restarts."""
+        try:
+            if cls._LEADER_MAP_FILE.exists():
+                data = json.loads(cls._LEADER_MAP_FILE.read_text())
+                if isinstance(data, dict):
+                    logging.info(f"[PROFIT] {len(data)} posiciones con leader conocido (cargado de disco)")
+                    return data
+        except Exception:
+            pass
+        return {}
+
+    def _save_trade_leader(self):
+        """Persiste _trade_leader a disco — evita leader='unknown' post-restart."""
+        try:
+            cls = type(self)
+            cls._LEADER_MAP_FILE.parent.mkdir(exist_ok=True)
+            cls._LEADER_MAP_FILE.write_text(json.dumps(self._trade_leader))
+        except Exception as e:
+            logging.debug(f"[PROFIT] No se pudo guardar trade_leader_map: {e}")
 
     def _get_w3(self) -> Web3:
         if self._w3 is None:
@@ -764,6 +920,7 @@ class CopyTrader:
     # ── Loop de copia (REST backup) ───────────────────────────────────────────
 
     async def _copy_loop(self, session: aiohttp.ClientSession):
+        _watchlist_tick = 0          # cuenta ciclos para el watchlist (cada 60s)
         while True:
             if self.ks.state.triggered:
                 await asyncio.sleep(10)
@@ -778,6 +935,17 @@ class CopyTrader:
                     await self._poll_leader(session, leader)
                 except Exception as e:
                     logging.error(f"[GENGAR] {leader['name']} poll error: {e}")
+
+            # Watchlist de posiciones: cada ~60s (7–8 ciclos de 8s)
+            _watchlist_tick += 1
+            if _watchlist_tick >= 7:
+                _watchlist_tick = 0
+                for leader in LEADERS:
+                    try:
+                        await self._poll_positions_watchlist(session, leader)
+                    except Exception as e:
+                        logging.debug(f"[WATCHLIST] {leader['name']} error: {e}")
+
             await asyncio.sleep(RISK["poll_s"])
 
     async def _poll_leader(self, session: aiohttp.ClientSession, leader: dict):
@@ -904,21 +1072,101 @@ class CopyTrader:
             await self._copy_trade(session, asset, price,
                                    t.get("title", "?"), leader, market_type=mtype)
 
+    # ── Watchlist: posiciones abiertas del líder que subieron al rango ──────────
+
+    async def _poll_positions_watchlist(self, session: aiohttp.ClientSession,
+                                        leader: dict):
+        """
+        Escanea las POSICIONES ACTUALES del líder (no solo su actividad reciente).
+
+        Problema que resuelve:
+          - El líder entró a $0.31 (bajo nuestro floor) → _poll_leader SKIP
+          - El mercado subió a $0.68 → **nunca lo detectamos** porque no hay
+            nueva actividad en el feed
+          - Con este scan: vemos curPrice=0.68 en su posición → entramos
+
+        Complementa _poll_leader sin reemplazarlo.
+        No usa seen_trades (no hay tx hash en posiciones), deduplicado por
+        seen_tokens + stale_cache.
+        """
+        leader_min = self._leader_min_price(leader.get("name", "unknown"))
+        try:
+            url = (f"{RISK['data_api']}/positions"
+                   f"?user={leader['wallet']}&sizeThreshold=5&limit=50")
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return
+                positions = await r.json()
+        except Exception as e:
+            logging.debug(f"[WATCHLIST] {leader['name']} error: {e}")
+            return
+
+        now = time.time()
+        evaluated = 0
+        for p in (positions or []):
+            asset = str(p.get("asset", ""))
+            if not asset or asset in self._seen_tokens:
+                continue
+
+            cur_price = float(p.get("curPrice") or 0)
+            if not (leader_min <= cur_price <= RISK["max_price"]):
+                continue
+
+            # Solo posiciones con convicción real del líder (≥10 tokens)
+            size = float(p.get("size") or 0)
+            if size < 10:
+                continue
+
+            # Respetar stale_cache
+            if self._stale_tokens.get(asset, 0) > now:
+                continue
+
+            title = str(p.get("title") or "").lower()
+            avg_price = float(p.get("avgPrice") or 0)
+            logging.info(
+                f"[WATCHLIST] {leader['name']} posición subió al rango: "
+                f"size={size:.0f} avg={avg_price:.3f}→cur={cur_price:.3f} "
+                f"{title[:40]}"
+            )
+            await self._copy_trade(
+                session, asset, cur_price,
+                f"[WATCHLIST] {leader['name']} {title[:30]}", leader
+            )
+            evaluated += 1
+            if evaluated >= 3:   # max 3 por ciclo para no saturar
+                break
+
     # ── Per-leader adaptive thresholds ───────────────────────────────────────
 
     def _leader_min_price(self, leader_name: str) -> float:
-        """Return per-leader min_price based on observed WR. More confident leaders
-        get slightly wider price range (down to 0.50 vs default 0.55)."""
+        """Return per-leader min_price based on observed WR AND per-bucket analysis.
+
+        Backtest 2026-04-18 (journal 307 trades):
+          - Entradas <0.65 tienen WR≈0% para la mayoría de líderes sports
+          - Entradas ≥0.65 tienen WR≈70-100%
+          - Por eso se eleva el mínimo a 0.65 cuando hay datos suficientes.
+        """
         entries = self._journal._entries
         wins  = sum(1 for t in entries if t.leader == leader_name and t.won)
         total = sum(1 for t in entries if t.leader == leader_name)
         if total < 5:
-            return RISK["min_price"]  # not enough data, use default
+            return RISK["min_price"]  # sin suficientes datos → default 0.55
+
+        # Análisis por bucket de precio (solo entradas ≥0.40 y ≤0.90)
+        low_range = [t for t in entries
+                     if t.leader == leader_name and 0.40 <= (t.entry_price or 0) < 0.65]
+        low_wins  = sum(1 for t in low_range if t.won)
+        low_wr    = low_wins / len(low_range) if low_range else 0.5
+
+        # Si el líder tiene ≥3 entradas en rango 0.40-0.65 y WR < 40% → elevar mínimo
+        if len(low_range) >= 3 and low_wr < 0.40:
+            return 0.65   # datos muestran que las entradas mid-range pierden
+
         wr = wins / total
         if wr >= 0.70:
-            return 0.50   # high confidence: wider range
+            return 0.50   # alta confianza: rango amplio
         elif wr >= 0.60:
-            return 0.53   # moderate confidence
+            return 0.53   # confianza moderada
         return RISK["min_price"]  # default 0.55
 
     # ── Evaluación y ejecución de un trade ────────────────────────────────────
@@ -950,6 +1198,10 @@ class CopyTrader:
         # Cache 1h — no tiene sentido reintentar un partido que ya acabó.
         if current_price > 0.95 or current_price < 0.05:
             self._stale_tokens[token_id] = now + 3600
+            logging.info(
+                f"[GENGAR] SKIP precio extremo ask={current_price:.3f} "
+                f"(lider={leader_price:.3f}) — resuelto, cacheado 1h {title[:35]}"
+            )
             return False
 
         # Precio actual fuera de rango → mercado casi resuelto, no entrar.
@@ -976,6 +1228,27 @@ class CopyTrader:
         days_to_exp = market_info.get("days_to_expiry", 0.35)  # ~8h si unknown
         opp_token   = market_info.get("opp_token_id", "")
         side        = market_info.get("side", "YES")  # QUANT_UPGRADE v3
+
+        # ── 2b. Sports filter universal (aplica a chain/whale/REST por igual) ──
+        # Obtener título real del mercado (chain signals tienen title genérico)
+        _real_title = (market_info.get("question") or market_info.get("title") or title).lower()
+        _mtype_real = classify_market(_real_title)
+        if _mtype_real == "sports":
+            # Ban draws — WR=25% (-$10.75 histórico). Sarpsborg -$7.70 era chain signal
+            if any(k in _real_title for k in ("draw", "empate", "end in a draw", "the draw")):
+                logging.info(f"[GENGAR] SKIP sports draw ban (chain/whale): {_real_title[:45]}")
+                return False
+            # Ban O/U 4.5+ (WR=0%)
+            _is_ou_r = any(k in _real_title for k in ("o/u", "over", "under", "over/under"))
+            if _is_ou_r and any(g in _real_title for g in [" 4.5", " 5.5", " 6.5", "/4.5", "/5.5"]):
+                logging.info(f"[GENGAR] SKIP O/U 4.5+ ban (chain/whale): {_real_title[:45]}")
+                return False
+            # Ban BTTS at price < 0.70
+            if any(k in _real_title for k in ("btts", "both teams to score")) and current_price < 0.70:
+                logging.info(f"[GENGAR] SKIP BTTS precio {current_price:.2f} < 0.70 (chain/whale): {_real_title[:40]}")
+                return False
+            # Hard cap sports: max $1.00 per trade regardless of source
+            # Se aplica más adelante en el sizing (variable market_type actualizada aquí)
 
         # ── v6: Pre-match vs live detection ──────────────────────────────────
         # Mercados live (<30 min): slippage máximo 5% — no entrar tarde en live sports
@@ -1068,35 +1341,72 @@ class CopyTrader:
 
         # Hard caps sobre Kelly
         remaining_budget = self._effective_budget(leader) - self._spent[leader["name"]]
+
+        # Sports cap: $0.50/trade durante validación (< 30 wins & WR ≥ 70%)
+        #             $1.00/trade una vez superado el umbral (Fase 2)
+        if _mtype_real == "sports":
+            sports_wins = self._journal.count(leader=None, market_type="sports", won=True)
+            sports_wr   = self._journal.win_rate(leader=None, market_type="sports", last_n=50)
+            in_validation = sports_wins < self.SPORTS_WIN_THRESHOLD or sports_wr < self.SPORTS_WR_THRESHOLD
+            _sports_cap = self.SPORTS_VALIDATION_MAX if in_validation else 1.00
+            if in_validation:
+                logging.debug(
+                    f"[GENGAR] sports validacion cap=${_sports_cap:.2f} "
+                    f"(wins={sports_wins}/{self.SPORTS_WIN_THRESHOLD} WR={sports_wr:.0%})"
+                )
+        else:
+            _sports_cap = RISK["max_trade_usdc"]
+
         usdc_to_use = min(
             kelly_result.size_usdc * stake_multiplier,
-            RISK["max_trade_usdc"] * stake_multiplier,
+            _sports_cap * stake_multiplier,
             remaining_budget,
             available,
-            self._deployable() - self._open_usdc,
+            max(0.0, self._deployable() - self._open_usdc),   # FIX: no puede ser negativo
         )
         if usdc_to_use <= 0:
             logging.info(
                 f"[GENGAR] SKIP budget agotado "
                 f"kelly=${kelly_result.size_usdc:.2f} remaining=${remaining_budget:.2f} "
-                f"deployable=${self._deployable()-self._open_usdc:.2f} {title[:25]}"
+                f"deployable=${max(0.0, self._deployable()-self._open_usdc):.2f} {title[:25]}"
             )
             return False
 
         # ── 5. Validar EV neto (fees + gas) ──────────────────────────────────────
-        # Formula: EV = size * (p_win / price - (1 + TAKER_FEE_RATE)) - gas
-        # Ensures each trade earns more than it costs in Polymarket fees + Polygon gas
-        gas_cost = await self._get_gas_oracle().estimate_usdc("buy_order")
-        p_win    = self._estimate_p_win(leader, market_type, current_price, side=side)  # QUANT_UPGRADE v1,v3
-        ev_net   = usdc_to_use * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
+        # Formula: EV = usdc × (p_win/price - 1 - feeRate×(1-price)) - gas
+        # Sports fee = 3% × (1-price) → 0.36-0.75% en golden zone [0.75-0.88]
+        # Breakeven WR = price × (1 + feeRate × (1-price))
+        gas_cost  = await self._get_gas_oracle().estimate_usdc("buy_order")
+        p_win     = self._estimate_p_win(leader, market_type, current_price, side=side)
+        fee_r     = _fee_rate(market_type)
+        fee_usdc  = usdc_to_use * fee_r * (1 - current_price)
+        ev_net    = usdc_to_use * (p_win / current_price - 1.0 - fee_r * (1 - current_price)) - gas_cost
 
-        if ev_net < MIN_EV_USDC:
+        # Threshold: proporcional para sports (stake pequeño $0.50), absoluto para otros
+        if _mtype_real == "sports":
+            be_wr       = current_price * (1 + fee_r * (1 - current_price))  # breakeven WR exacto
+            ev_min      = max(usdc_to_use * MIN_EV_PCT_SPORTS, 0.01)
+            ev_pct      = ev_net / usdc_to_use if usdc_to_use > 0 else 0
+            if ev_net < ev_min:
+                logging.info(
+                    f"[GENGAR] SKIP sports EV=${ev_net:.3f} ({ev_pct:.1%}/stake) < ${ev_min:.3f} "
+                    f"| p_win={p_win:.3f} BE_WR={be_wr:.3f} price={current_price:.3f} "
+                    f"fee=${fee_usdc:.4f}({fee_r:.1%}x{1-current_price:.2f}) gas=${gas_cost:.4f} | {title[:30]}"
+                )
+                return False
             logging.info(
-                f"[GENGAR] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
-                f"(p_win={p_win:.3f} price={current_price:.3f} "
-                f"fee={TAKER_FEE_RATE:.0%} gas=${gas_cost:.4f}) {title[:30]}"
+                f"[GENGAR] sports EV OK ${ev_net:.3f} ({ev_pct:.1%}/stake) "
+                f"| p_win={p_win:.3f} BE_WR={be_wr:.3f} price={current_price:.3f} "
+                f"fee=${fee_usdc:.4f} gas=${gas_cost:.4f}"
             )
-            return False
+        else:
+            if ev_net < MIN_EV_USDC:
+                logging.info(
+                    f"[GENGAR] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
+                    f"(p_win={p_win:.3f} price={current_price:.3f} "
+                    f"fee={fee_r:.1%} gas=${gas_cost:.4f}) {title[:30]}"
+                )
+                return False
 
         size        = max(round(usdc_to_use / current_price, 2), RISK["min_size"])
         actual_usdc = round(size * current_price, 2)
@@ -1119,11 +1429,37 @@ class CopyTrader:
             f"days={days_to_exp:.1f}"
         )
 
+        # ── PAPER MODE gate: log señal sin colocar orden real ────────────────────
+        if leader.get("paper", False):
+            logging.info(
+                f"[PAPER-SPORTS] {leader['name'].upper()} WOULD-BUY {title[:45]}\n"
+                f"               price={current_price:.3f} side={side} ${actual_usdc:.2f} "
+                f"EV={ev_net:.3f} p_win={p_win:.1%} days={days_to_exp:.1f}\n"
+                f"               → Sin orden real. Monitorear resolución para validar WR."
+            )
+            # Registrar en TG_STATE con flag _paper para que /positions lo muestre
+            TG_STATE["open_positions"][token_id] = {
+                "asset":           title,
+                "leader":          leader["name"],
+                "side":            side,
+                "size_usdc":       actual_usdc,
+                "entry_price":     current_price,
+                "live_price":      current_price,
+                "strategy":        f"PAPER_{leader['name'].upper()}",
+                "market_url":      market_info.get("market_url", ""),
+                "market_type":     market_type,
+                "p_win_estimated": p_win,
+                "_open_ts":        time.time(),
+                "_paper":          True,   # flag: no real money
+            }
+            return True  # tratar como "colocado" para dedup de _seen_tokens
+        # ─────────────────────────────────────────────────────────────────────
+
         await self._place_order(
             token_id, current_price, size, actual_usdc, title, leader,
             p_fill=p_fill, ev_net=net_edge, strategy=f"COPY_{leader['name'].upper()}",
             market_url=market_info.get("market_url", ""),
-            market_type=market_type, p_win=p_win,  # QUANT_UPGRADE v2, v3
+            market_type=market_type, p_win=p_win, side=side,  # QUANT_UPGRADE v2, v3
         )
         return True
 
@@ -1193,7 +1529,6 @@ class CopyTrader:
         Solo se ejecuta cuando el líder confirma la misma posición y el precio
         subió ≥0.05 desde nuestra entrada original.
         """
-        session = aiohttp.ClientSession()
         try:
             available = await self._available_balance()
             original_usdc = self._entry_prices.get(token_id, 0.0) * RISK["min_size"]
@@ -1228,8 +1563,6 @@ class CopyTrader:
                 logging.debug(f"[PYRAMID] FOK no ejecutado: {resp}")
         except Exception as e:
             logging.warning(f"[PYRAMID] Error: {e}")
-        finally:
-            await session.close()
 
     async def _place_order(
         self,
@@ -1245,6 +1578,7 @@ class CopyTrader:
         market_url:  str   = "",
         market_type: str   = "other",
         p_win:       float = 0.0,   # QUANT_UPGRADE v2
+        side:        str   = "YES", # "YES" or "NO" from market outcomes
     ) -> bool:
         """Coloca una orden GTC. Retorna True si fue aceptada."""
         if CONFIG.dry_run:
@@ -1264,6 +1598,7 @@ class CopyTrader:
                 self._open_usdc             += actual_usdc
                 self._spent[leader["name"]] += actual_usdc
                 self._trade_leader[token_id] = leader["name"]
+                self._save_trade_leader()   # persistir para sobrevivir restarts
                 self._seen_tokens.add(token_id)        # bloquear mismo token este periodo
                 self._leader_tokens[leader["name"]].add(token_id)  # bloquear para este lider toda la sesion
                 self._entry_prices[token_id] = price   # registrar precio de entrada para pyramiding
@@ -1276,6 +1611,8 @@ class CopyTrader:
                 # Actualizar estado compartido para comandos Telegram
                 TG_STATE["open_positions"][token_id] = {
                     "asset":           title,
+                    "leader":          leader["name"],
+                    "side":            side,    # "YES" or "NO" — from market outcomes
                     "size_usdc":       actual_usdc,
                     "entry_price":     price,
                     "live_price":      price,
@@ -1438,7 +1775,10 @@ class CopyTrader:
                 # Reset consecutive loss counter on WIN
                 if leader_name in self._leader_consec_losses:
                     self._leader_consec_losses[leader_name] = 0
-                if token_id not in self._journaled_resolved:
+                # Only journal positions that copy_trader actually bought
+                # (token_id in self._trade_leader means we placed this buy).
+                # Motor C and other external strategies have their own journals.
+                if token_id not in self._journaled_resolved and (token_id in self._trade_leader or open_pos):
                     self._journaled_resolved.add(token_id)
                     asyncio.create_task(self._journal.record(JournalEntry(
                         ts=time.time(), leader=leader_name,
@@ -1447,7 +1787,7 @@ class CopyTrader:
                         entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                         exit_price=1.0, size_usdc=cost, pnl=pnl, won=True,
                         p_win_estimated=open_pos.get("p_win_estimated", 0.0),
-                        strategy="GENGAR",
+                        strategy=open_pos.get("strategy", "GENGAR"),
                     )))
 
             # ── Caso especial: redeemable con curPrice=0 (mercado expirado ganado)
@@ -1484,6 +1824,50 @@ class CopyTrader:
             # Crossover empírico: EV vuelve negativo en price > 0.98 (calibración parquet)
             # Caso especial: price > 0.98 Y redeemable=False → sell anticipado para liberar capital
             elif 0.05 < price < 0.95:
+                # ── Stop-Loss @0.30 (v2-sl) ─────────────────────────────────────
+                # backtest 80 parquet files: SL@0.30 mejora PnL +36% vs Hold
+                if price <= 0.30 and not p.get("redeemable", False):
+                    open_pos_sl = TG_STATE["open_positions"].get(token_id, {})
+                    entry_px_sl = open_pos_sl.get("entry_price", 1.0)
+                    if entry_px_sl >= 0.35:  # solo SL si entramos mid-range (no deep OTM copia)
+                        pnl_sl = round(price * size - cost, 2)
+                        logging.info(
+                            f"[SL] STOP_LOSS @ {price:.3f} — {title[:40]} "
+                            f"(entry={entry_px_sl:.3f} pnl~${pnl_sl:+.2f})"
+                        )
+                        asyncio.create_task(_tg(
+                            f"STOP-LOSS\n{title[:40]}\n"
+                            f"Precio: {price:.3f} (entrada: {entry_px_sl:.3f})\n"
+                            f"SL@0.30 — backtest +36% PnL vs Hold"
+                        ))
+                        asyncio.create_task(self._sell_position_clob(token_id, size, price, title))
+                        self._monitor_closed.add(token_id)
+                        self._save_monitor_closed()
+                        self._pnl_session   += pnl_sl
+                        self._open_usdc      = max(0.0, self._open_usdc - cost)
+                        TG_STATE["open_positions"].pop(token_id, None)
+                        TG_STATE["losses"]  += 1
+                        TG_STATE["pnl_session"] = self._pnl_session
+                        leader_name_sl = self._trade_leader.get(token_id, "unknown")
+                        if leader_name_sl in self._leader_consec_losses:
+                            self._leader_consec_losses[leader_name_sl] += 1
+                        # Only journal positions THIS copy_trader opened (guard against
+                        # Motor C / external strategies being misattributed to GENGAR)
+                        if token_id not in self._journaled_resolved and (
+                            token_id in self._trade_leader or open_pos_sl
+                        ):
+                            self._journaled_resolved.add(token_id)
+                            asyncio.create_task(self._journal.record(JournalEntry(
+                                ts=time.time(), leader=leader_name_sl,
+                                market_type=open_pos_sl.get("market_type", classify_market(title)),
+                                token_id=token_id, title=title,
+                                entry_price=entry_px_sl, exit_price=price,
+                                size_usdc=cost, pnl=pnl_sl, won=False,
+                                p_win_estimated=open_pos_sl.get("p_win_estimated", 0.0),
+                                strategy=open_pos_sl.get("strategy", "GENGAR"),
+                            )))
+                        continue  # posición cerrada → siguiente
+                # ── Kelly exit ───────────────────────────────────────────────────
                 p_win_dyn = get_range_win_prob(price)
                 ev_hold   = p_win_dyn - price
                 EV_SELL_THRESHOLD = 0.015  # backtest: Kelly sale cuando EV_hold < 0.02
@@ -1503,6 +1887,10 @@ class CopyTrader:
             # ─────────────────────────────────────────────────────────────────
 
             elif 0 < price <= 0.05:
+                # Capture ownership BEFORE pop (Motor C / external strategies won't be in _trade_leader
+                # or open_positions, so we skip writing their positions to our journal)
+                _is_ours_loss = (token_id in self._trade_leader or
+                                 bool(TG_STATE["open_positions"].get(token_id)))
                 pnl = round(-cost, 2)
                 logging.info(f"[PROFIT] [LOSS]  {title[:40]}  ${pnl:.2f}")
                 self._pnl_session += pnl
@@ -1540,7 +1928,7 @@ class CopyTrader:
                             f"[GENGAR] {leader_name} ha acumulado {consec_now} pérdidas "
                             f"consecutivas — próximo trade con stake×0.5"
                         )
-                if token_id not in self._journaled_resolved:
+                if token_id not in self._journaled_resolved and _is_ours_loss:
                     self._journaled_resolved.add(token_id)
                     asyncio.create_task(self._journal.record(JournalEntry(
                         ts=time.time(), leader=leader_name,
@@ -1549,7 +1937,7 @@ class CopyTrader:
                         entry_price=open_pos.get("entry_price", cost / max(size, 1)),
                         exit_price=0.0, size_usdc=cost, pnl=pnl, won=False,
                         p_win_estimated=open_pos.get("p_win_estimated", 0.0),
-                        strategy="GENGAR",
+                        strategy=open_pos.get("strategy", "GENGAR"),
                     )))
 
             # ── PNR: zona intermedia (0.05 < precio < 0.40) ─────────────────
@@ -1668,6 +2056,12 @@ class CopyTrader:
         """
         # Re-verificar que no se haya cerrado ya (carrera entre monitor y PNR)
         if token_id in self._monitor_closed:
+            return
+
+        # Guard: solo actuar en posiciones que copy_trader abrió.
+        # Motor C y otras estrategias tienen sus propios journals y stop-loss.
+        # Si el token no está en _trade_leader, no es nuestro — saltar.
+        if token_id not in self._trade_leader and token_id not in TG_STATE.get("open_positions", {}):
             return
 
         reason = f"precio={price:.3f}"

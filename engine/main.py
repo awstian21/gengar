@@ -100,12 +100,13 @@ except Exception as e:
     logging.warning(f"[ENGINE] ArbScanner no disponible: {e}")
 
 _pattern_trader_cls = None
-try:
-    from engine.modules.pattern_trader import PatternTrader
-    _pattern_trader_cls = PatternTrader
-    logging.info("[ENGINE] PatternTrader disponible")
-except Exception as e:
-    logging.warning(f"[ENGINE] PatternTrader no disponible: {e}")
+# PatternTrader — TUMBADO 2026-04-23 por usuario (2 trades live, -$0.44, muestra ínfima, sin edge)
+# try:
+#     from engine.modules.pattern_trader import PatternTrader
+#     _pattern_trader_cls = PatternTrader
+#     logging.info("[ENGINE] PatternTrader disponible")
+# except Exception as e:
+#     logging.warning(f"[ENGINE] PatternTrader no disponible: {e}")
 
 _elite_copy_trader_cls = None
 try:
@@ -116,12 +117,21 @@ except Exception as e:
     logging.warning(f"[ENGINE] EliteCopyTrader no disponible: {e}")
 
 _bracket_sniper_cls = None
+# BracketSniper — DESACTIVADO 2026-04-23 por usuario (nunca salió de paper, MIN_OUTCOMES=5 no dispara en Polymarket binario)
+# try:
+#     from engine.modules.bracket_sniper import BracketSniper
+#     _bracket_sniper_cls = BracketSniper
+#     logging.info("[ENGINE] BracketSniper disponible")
+# except Exception as e:
+#     logging.warning(f"[ENGINE] BracketSniper no disponible: {e}")
+
+_wc_brain_cls = None
 try:
-    from engine.modules.bracket_sniper import BracketSniper
-    _bracket_sniper_cls = BracketSniper
-    logging.info("[ENGINE] BracketSniper disponible")
+    from engine.modules.wc.wc_brain import WCBrain
+    _wc_brain_cls = WCBrain
+    logging.info("[ENGINE] WCBrain disponible (WC2026 + Copa + NBA)")
 except Exception as e:
-    logging.warning(f"[ENGINE] BracketSniper no disponible: {e}")
+    logging.warning(f"[ENGINE] WCBrain no disponible: {e}")
 
 _shared_log_hub_cls = None
 try:
@@ -171,6 +181,30 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] AutoETH no disponible: {e}")
 
+_auto_stocks_cls = None
+try:
+    from engine.modules.auto_stocks import AutoStocksEngine
+    _auto_stocks_cls = AutoStocksEngine
+    logging.info("[ENGINE] AutoStocks disponible (NVDA/TSLA/QQQ/... intraday momentum WR=92%)")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoStocks no disponible: {e}")
+
+_auto_oil_cls = None
+try:
+    from engine.modules.auto_oil import AutoOilEngine
+    _auto_oil_cls = AutoOilEngine
+    logging.info("[ENGINE] AutoOil disponible (WTI CL=F intraday momentum)")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoOil no disponible: {e}")
+
+_auto_gold_cls = None
+try:
+    from engine.modules.auto_gold import AutoGoldEngine
+    _auto_gold_cls = AutoGoldEngine
+    logging.info("[ENGINE] AutoGold disponible (GC=F intraday momentum WR=98.5% backtest)")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoGold no disponible: {e}")
+
 _weekly_crypto_cls = None
 try:
     from engine.modules.weekly_crypto_trader import WeeklyCryptoTrader
@@ -179,10 +213,27 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] WeeklyCryptoTrader no disponible: {e}")
 
+_daily_btc_cls = None
+try:
+    from engine.modules.daily_btc import DailyBTC
+    _daily_btc_cls = DailyBTC
+    logging.info("[ENGINE] DailyBTC disponible")
+except Exception as e:
+    logging.warning(f"[ENGINE] DailyBTC no disponible: {e}")
+
+_vatic_sniper_cls = None
+try:
+    from engine.modules.vatic_sniper import VaticSniper
+    _vatic_sniper_cls = VaticSniper
+    logging.info("[ENGINE] VaticSniper disponible (Vatic WSS + Chainlink arb)")
+except Exception as e:
+    logging.warning(f"[ENGINE] VaticSniper no disponible: {e}")
+
 # ── Módulos opcionales (no bloquean si fallan al importar) ────────────────────
 _latency_arb_cls   = None
 _trader_analyzer_cls = None
 _memory_agent_cls   = None
+_tradfi_engine     = None
 
 try:
     from engine.modules.latency_arb import LatencyArbEngine
@@ -190,6 +241,21 @@ try:
     logging.info("[ENGINE] LatencyArbEngine disponible")
 except Exception as e:
     logging.warning(f"[ENGINE] LatencyArbEngine no disponible: {e}")
+
+# Motor D — CANCELADO 2026-04-23 por usuario (no ejecutaba live, solo logueaba paper sin track)
+_motor_d_cls = None
+# try:
+#     from engine.modules.motor_d_sniper import MotorDSniper
+#     _motor_d_cls = MotorDSniper
+#     logging.info("[ENGINE] MotorDSniper disponible (paper mode — triple oracle winner-side)")
+# except Exception as e:
+#     logging.warning(f"[ENGINE] MotorDSniper no disponible: {e}")
+
+try:
+    from engine.modules.tradfi_signal_engine import tradfi_engine as _tradfi_engine
+    logging.info("[ENGINE] TradFiSignalEngine disponible (Gold24h+NQ+DXY)")
+except Exception as e:
+    logging.warning(f"[ENGINE] TradFiSignalEngine no disponible: {e}")
 
 try:
     from engine.modules.trader_analyzer import TraderAnalyzer
@@ -204,6 +270,17 @@ try:
     logging.info("[ENGINE] MemoryAgent disponible")
 except Exception as e:
     logging.warning(f"[ENGINE] MemoryAgent no disponible: {e}")
+
+# MarketRegimeAgent — HMM 2 estados (Hamilton 1989 + Rabiner 1989)
+# Detecta si BTC está en mean-reversion (Motor C activo) o trending (Motor D activo).
+# Compartido como singleton global: cualquier módulo puede importarlo y consultar el régimen.
+_regime_agent_cls = None
+try:
+    from engine.modules.market_regime_agent import MarketRegimeAgent
+    _regime_agent_cls = MarketRegimeAgent
+    logging.info("[ENGINE] MarketRegimeAgent disponible (HMM BTC regime gating)")
+except Exception as e:
+    logging.warning(f"[ENGINE] MarketRegimeAgent no disponible: {e}")
 
 
 async def _safe_run(name: str, coro):
@@ -234,16 +311,31 @@ async def main():
     logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
 
     # ── Kill switches ─────────────────────────────────────────────────────────
-    # shared_ks: infraestructura (nodo Polygon, latencia) — para todos si la red falla
-    # Cada auto-módulo tiene su propio límite de daily-loss independiente:
-    #   AUTO_BTC  → $25  (módulo probado, 87.5% WR, genera ~$20/día)
-    #   AUTO_ETH/SOL/XRP → $8  (muestras pequeñas, unproven)
-    # Así un alt sangrando no detiene a AUTO_BTC.
+    # Distribución wallet ~$200:
+    #   AUTO_BTC  → $120 mínimo garantizado (TOTAL_BUDGET en auto_btc.py)
+    #   Resto $80 → distribuido abajo entre todos los demás módulos
+    #   KS = límite de pérdida diaria por módulo (independientes entre sí)
     kill_switch  = KillSwitch()   # alias para copy_trader y módulos legacy
-    ks_btc = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_BTC")
-    ks_sol = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_SOL")
-    ks_xrp = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_XRP")
-    ks_eth = ModuleKillSwitch(kill_switch, max_daily_loss=8.0,  module_name="AUTO_ETH")
+    ks_btc = ModuleKillSwitch(kill_switch, max_daily_loss=40.0, module_name="AUTO_BTC")  # v17: 25→40 (budget 140→200)
+    ks_sol = ModuleKillSwitch(kill_switch, max_daily_loss=6.0,  module_name="AUTO_SOL")
+    ks_xrp = ModuleKillSwitch(kill_switch, max_daily_loss=6.0,  module_name="AUTO_XRP")
+    ks_eth = ModuleKillSwitch(kill_switch, max_daily_loss=6.0,  module_name="AUTO_ETH")
+
+    # ── Budget Allocation (wallet ~$200) ─────────────────────────────────────────
+    # ★ AUTO_BTC        $120 mínimo (TOTAL_BUDGET=120, 8×$15 max simultáneo) — PRIORIDAD 1
+    # ── Resto $80 distribuido por edge probado: ───────────────────────────────────
+    #   AUTO_STOCKS     $25  KS=$15/día (WR=92%, mejor edge después de BTC)
+    #   LATENCY_ARB     $10  bankroll fijo (EV+$0.07/trade backtest 320K trades)
+    #   AUTO_ETH        $10  KS=$6/día (BB+StochRSI, WR=53% backtest)
+    #   AUTO_SOL        $10  KS=$6/día
+    #   AUTO_XRP        $8   KS=$6/día
+    #   AUTO_OIL        $5   KS=$3/día
+    #   COPY_TRADER     $5.5 ($1×5 leaders + $0.5 swisstony)
+    #   WEEKLY_CRYPTO   $3   bankroll fijo
+    #   WHALE_DETECTOR  $5   budget separado
+    #   Reserve/gas     $3.5 buffer para gas Polygon
+    # Total no-BTC = $80 | Total = $200 ✓
+    # ─────────────────────────────────────────────────────────────────────────────
 
     # SharedLogHub — single eth_subscribe for OrderFilled, shared by 3 consumers
     log_hub = None
@@ -268,12 +360,15 @@ async def main():
     # Desactivados: market_maker (sin pares), haunter (nunca ejecuta),
     #               lat_arb/whale/arb_scan/bracket/pattern (sin trades reales)
     # Para reactivar cualquiera: descomentarlo en la lista de tasks.
+    # NOTE: ALL tasks wrapped in _safe_run so a single module crash can't bring
+    # down the entire engine. A bare coroutine in asyncio.gather propagates its
+    # exception to the gather and kills everything (root cause of 12:05 crash).
     tasks = [
-        block_monitor.run(),
-        copy_trader.run(),
+        _safe_run("BlockMonitor", block_monitor.run()),
+        _safe_run("CopyTrader", copy_trader.run()),
         # market_maker.run(),      # INACTIVO: sin pares configurados
         # haunter.run(),           # INACTIVO: señales RSI pero nunca ejecuta
-        tg_commands.run(),
+        _safe_run("TgCommands", tg_commands.run()),
         _safe_run("WSBroadcaster", ws_broadcaster.run()),  # Dashboard WebSocket ws://0.0.0.0:8000/ws/stream
         _safe_run("LiveBankrollRefresh", live_bankroll.start_refresh_loop()),  # Auto-refresh bankroll every 5min
     ]
@@ -283,46 +378,69 @@ async def main():
     # mem_agent = None
     # if _memory_agent_cls is not None: ...
 
-    # WhaleDetector — ACTIVO: detecta compras >$15 de cualquier wallet en CTF Exchange
-    if _whale_detector_cls is not None:
-        try:
-            whale = _whale_detector_cls(client=client, kill_switch=kill_switch,
-                                        log_hub=log_hub)
-            tasks.append(_safe_run("WhaleDetector", whale.run()))
-            logging.info("[ENGINE] WhaleDetector añadido al gather")
-        except Exception as e:
-            logging.warning(f"[ENGINE] WhaleDetector no pudo instanciar: {e}")
+    # WhaleDetector — DESACTIVADO 2026-04-23 por usuario (sin track rentable, ejecuta LIVE)
+    # if _whale_detector_cls is not None:
+    #     try:
+    #         whale = _whale_detector_cls(client=client, kill_switch=kill_switch,
+    #                                     log_hub=log_hub)
+    #         tasks.append(_safe_run("WhaleDetector", whale.run()))
+    #         logging.info("[ENGINE] WhaleDetector añadido al gather")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] WhaleDetector no pudo instanciar: {e}")
 
-    # ArbScanner — ACTIVO: dual WS+REST, detecta YES+NO < $1.00 (profit garantizado)
-    if _arb_scanner_cls is not None:
-        try:
-            arb_scan = _arb_scanner_cls(client=client, kill_switch=kill_switch)
-            tasks.append(_safe_run("ArbScanner", arb_scan.run()))
-            logging.info("[ENGINE] ArbScanner añadido al gather")
-        except Exception as e:
-            logging.warning(f"[ENGINE] ArbScanner no pudo instanciar: {e}")
+    # ArbScanner — DESACTIVADO: intra-platform YES+NO<1.0 nunca ocurre en práctica
+    # 0 oportunidades encontradas en toda la historia de logs. Consumía 50 req/s
+    # contra CLOB API compitiendo con módulos de trading reales. Re-evaluar en futuro.
+    # if _arb_scanner_cls is not None:
+    #     arb_scan = _arb_scanner_cls(client=client, kill_switch=kill_switch)
+    #     tasks.append(_safe_run("ArbScanner", arb_scan.run()))
 
-    # LatencyArbEngine — ACTIVO v5: se auto-regula por sigma (sin trades si sigma<0.003)
-    if _latency_arb_cls is not None:
-        try:
-            lat_arb = _latency_arb_cls(client=client, bankroll=CONFIG.bankroll_usdc,
-                                        kill_switch=kill_switch)
-            tasks.append(_safe_run("LatencyArbEngine", lat_arb.run()))
-            logging.info("[ENGINE] LatencyArbEngine añadido al gather")
-        except Exception as e:
-            logging.warning(f"[ENGINE] LatencyArbEngine no pudo instanciar: {e}")
+    # TradFiSignalEngine — DESACTIVADO 2026-04-23 (solo alimentaba LatencyArb que ya no corre)
+    # if _tradfi_engine is not None:
+    #     try:
+    #         tasks.append(_safe_run("TradFiSignalEngine", _tradfi_engine.run()))
+    #         logging.info("[ENGINE] TradFiSignalEngine añadido al gather (Gold24h Z=8.18)")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] TradFiSignalEngine no pudo iniciar: {e}")
 
-    # TraderAnalyzer — ACTIVO: escanea leaderboard cada 1h, detecta nuevos wallets elite
-    if _trader_analyzer_cls is not None:
-        try:
-            analyzer = _trader_analyzer_cls()
-            tasks.append(_safe_run("TraderAnalyzer", analyzer.run()))
-            logging.info("[ENGINE] TraderAnalyzer añadido al gather")
-        except Exception as e:
-            logging.warning(f"[ENGINE] TraderAnalyzer no pudo instanciar: {e}")
+    # LatencyArbEngine — DESACTIVADO 2026-04-23 por usuario (solo backtest EV+$0.07, sin track live)
+    # if _latency_arb_cls is not None:
+    #     try:
+    #         lat_arb = _latency_arb_cls(client=client, bankroll=10.0,
+    #                                     kill_switch=kill_switch)
+    #         tasks.append(_safe_run("LatencyArbEngine", lat_arb.run()))
+    #         logging.info("[ENGINE] LatencyArbEngine añadido al gather")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] LatencyArbEngine no pudo instanciar: {e}")
 
-    # PatternTrader — DESACTIVADO: escanea cada 60s, sin trades confirmados
-    # Para reactivar: descomentar
+    # MarketRegimeAgent — DESACTIVADO 2026-04-23 (sin Motor C/D consumidor, es innecesario)
+    # if _regime_agent_cls is not None:
+    #     try:
+    #         regime_agent = _regime_agent_cls()
+    #         tasks.append(_safe_run("MarketRegimeAgent", regime_agent.run()))
+    #         logging.info("[ENGINE] MarketRegimeAgent añadido al gather (HMM BTC 5m)")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] MarketRegimeAgent no pudo instanciar: {e}")
+
+    # MotorDSniper — DESACTIVADO 2026-04-23 por usuario (cancela motor D de todo)
+    # if _motor_d_cls is not None:
+    #     try:
+    #         motor_d = _motor_d_cls(clob_client=client, kill_switch=kill_switch)
+    #         tasks.append(_safe_run("MotorDSniper", motor_d.run()))
+    #         logging.info("[ENGINE] MotorDSniper añadido al gather (paper mode)")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] MotorDSniper no pudo instanciar: {e}")
+
+    # TraderAnalyzer — DESACTIVADO 2026-04-23 por usuario (pasivo pero innecesario sin EliteCopy activo)
+    # if _trader_analyzer_cls is not None:
+    #     try:
+    #         analyzer = _trader_analyzer_cls()
+    #         tasks.append(_safe_run("TraderAnalyzer", analyzer.run()))
+    #         logging.info("[ENGINE] TraderAnalyzer añadido al gather")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] TraderAnalyzer no pudo instanciar: {e}")
+
+    # PatternTrader — DESACTIVADO 2026-04-23 por usuario (solo AutoBTC+GENGAR; nunca tuvo journal propio)
     # if _pattern_trader_cls is not None:
     #     pattern_trader = _pattern_trader_cls(client=client, kill_switch=kill_switch)
     #     tasks.append(_safe_run("PatternTrader", pattern_trader.run()))
@@ -336,16 +454,26 @@ async def main():
     #     elite_ct = _elite_copy_trader_cls(client=client, bankroll=CONFIG.bankroll_usdc, kill_switch=kill_switch)
     #     tasks.append(_safe_run("EliteCopyTrader", elite_ct.run()))
 
-    # BracketSniper — ACTIVO v5: Fase 1 BACKTEST_MODE=True, solo logging (cero trades reales)
-    # Acumula bursts para validar → Fase 2 cuando ≥20 bursts confirmados
-    if _bracket_sniper_cls is not None:
-        try:
-            bracket = _bracket_sniper_cls(client=client, kill_switch=kill_switch,
-                                          log_hub=log_hub)
-            tasks.append(_safe_run("BracketSniper", bracket.run()))
-            logging.info("[ENGINE] BracketSniper añadido al gather (Fase 1 BACKTEST)")
-        except Exception as e:
-            logging.warning(f"[ENGINE] BracketSniper no pudo instanciar: {e}")
+    # BracketSniper — PAPER RESEARCH (política + deportes multi-outcome)
+    # ──────────────────────────────────────────────────────────────────────────
+    # Desactivado del gather principal. Cero trades reales. Cero budget.
+    # Objetivo: acumular ≥50 bursts en mercados 3+ outcomes (elecciones, torneos)
+    #           y calcular WR paper antes de activar en live.
+    #
+    # Por qué nunca disparó antes: MIN_OUTCOMES=5 → solo mercados con 5+ tokens.
+    # Polymarket es 90% binary (YES/NO = 2 tokens). Fix: MIN_OUTCOMES=3 + filtro
+    # por tipo (politics/sports multi-outcome únicamente).
+    #
+    # Reactivar cuando: ≥50 bursts documentados con WR simulado > 65%.
+    # ──────────────────────────────────────────────────────────────────────────
+    # if _bracket_sniper_cls is not None:
+    #     try:
+    #         bracket = _bracket_sniper_cls(client=client, kill_switch=kill_switch,
+    #                                       log_hub=log_hub)
+    #         tasks.append(_safe_run("BracketSniper", bracket.run()))
+    #         logging.info("[ENGINE] BracketSniper añadido al gather (PAPER politics+sports)")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] BracketSniper no pudo instanciar: {e}")
 
     # BtcCopyTrader — DESACTIVADO: backtest confirma que los 19 BTC whale wallets
     # son bots de redención (WR=100%, compran a $0.95 antes del cierre).
@@ -364,50 +492,109 @@ async def main():
         except Exception as e:
             logging.warning(f"[ENGINE] AutoBTC no pudo instanciar: {e}")
 
-    # AutoSOL — ACTIVO v1: kill switch propio $8/día (unproven, muestra mínima)
-    if _auto_sol_cls is not None:
-        try:
-            auto_sol = _auto_sol_cls(client=client, kill_switch=ks_sol)
-            tasks.append(_safe_run("AutoSOL", auto_sol.run()))
-            logging.info("[ENGINE] AutoSOL añadido al gather [KS independiente $8/día]")
-        except Exception as e:
-            logging.warning(f"[ENGINE] AutoSOL no pudo instanciar: {e}")
+    # AutoSOL — DESACTIVADO 2026-04-23 por usuario (solo AutoBTC+GENGAR; live -$4.94, 12 días sin señal)
+    # if _auto_sol_cls is not None:
+    #     try:
+    #         auto_sol = _auto_sol_cls(client=client, kill_switch=ks_sol)
+    #         tasks.append(_safe_run("AutoSOL", auto_sol.run()))
+    #         logging.info("[ENGINE] AutoSOL añadido al gather [KS independiente $8/día]")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] AutoSOL no pudo instanciar: {e}")
 
-    # AutoXRP — ACTIVO v1: kill switch propio $8/día (unproven, 2 trades)
+    # AutoXRP — REACTIVADO 2026-04-23 (LIVE, budget $10) — 100% WR histórico (2W/0L decididos, +$8.36)
     if _auto_xrp_cls is not None:
         try:
             auto_xrp = _auto_xrp_cls(client=client, kill_switch=ks_xrp)
             tasks.append(_safe_run("AutoXRP", auto_xrp.run()))
-            logging.info("[ENGINE] AutoXRP añadido al gather [KS independiente $8/día]")
+            logging.info("[ENGINE] AutoXRP añadido al gather [KS $6/día | LIVE | +$8.36 track]")
         except Exception as e:
             logging.warning(f"[ENGINE] AutoXRP no pudo instanciar: {e}")
 
-    # AutoETH — ACTIVO v1: kill switch propio $8/día (0 trades, sin confirmar edge)
-    if _auto_eth_cls is not None:
-        try:
-            auto_eth = _auto_eth_cls(client=client, kill_switch=ks_eth)
-            tasks.append(_safe_run("AutoETH", auto_eth.run()))
-            logging.info("[ENGINE] AutoETH añadido al gather [KS independiente $8/día]")
-        except Exception as e:
-            logging.warning(f"[ENGINE] AutoETH no pudo instanciar: {e}")
+    # AutoETH — DESACTIVADO 2026-04-23 por usuario (0 trades, sin flag paper propio)
+    # if _auto_eth_cls is not None:
+    #     try:
+    #         auto_eth = _auto_eth_cls(client=client, kill_switch=ks_eth)
+    #         tasks.append(_safe_run("AutoETH", auto_eth.run()))
+    #         logging.info("[ENGINE] AutoETH añadido al gather [KS independiente $8/día]")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] AutoETH no pudo instanciar: {e}")
 
-    # WeeklyCryptoTrader — ACTIVO v1: edge fundamental en mercados semanales/diarios
-    # BTC/ETH price prediction (above/dip/reach). Budget=$15, MaxTrade=$2.50.
+    # WeeklyCryptoTrader — REACTIVADO 2026-04-23 (LIVE, budget $5 de reserva) — min EV 7% filtro nativo
     if _weekly_crypto_cls is not None:
         try:
-            weekly = _weekly_crypto_cls(client=client, bankroll=CONFIG.bankroll_usdc)
+            from engine.modules.weekly_crypto_trader import _WEEKLY_CRYPTO_PAPER_LOCKED as _wc_locked
+            weekly = _weekly_crypto_cls(client=client, bankroll=5.0)
             tasks.append(_safe_run("WeeklyCryptoTrader", weekly.run()))
-            logging.info("[ENGINE] WeeklyCryptoTrader añadido al gather")
+            _wc_mode = "PAPER MODE — _WEEKLY_CRYPTO_PAPER_LOCKED=True" if _wc_locked else "LIVE MODE"
+            logging.info(f"[ENGINE] WeeklyCryptoTrader añadido [{_wc_mode}]")
         except Exception as e:
             logging.warning(f"[ENGINE] WeeklyCryptoTrader no pudo instanciar: {e}")
 
+    # DailyBTC — REACTIVADO 2026-04-23 (LIVE, bankroll $10 de reserva) — DOWN signal Z=3.9 asymmetric edge
+    if _daily_btc_cls is not None:
+        try:
+            daily_btc = _daily_btc_cls(client=client, bankroll=10.0)
+            tasks.append(_safe_run("DailyBTC", daily_btc.run()))
+            logging.info("[ENGINE] DailyBTC añadido [LIVE bankroll=$10]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] DailyBTC no disponible: {e}")
+
     # SharedLogHub — ACTIVO: single WSS for OrderFilled → ChainWatcher + Whale + Bracket
-    if log_hub is not None and log_hub.handler_count > 0:
+    # FIX 0a (apply_engine_fixes.py): removed handler_count check (race condition).
+    # Hub waits for handlers internally now.
+    if log_hub is not None:
         tasks.append(_safe_run("SharedLogHub", log_hub.run()))
         logging.info(
-            f"[ENGINE] SharedLogHub añadido al gather "
-            f"({log_hub.handler_count} handlers, 1 WSS)"
+            "[ENGINE] SharedLogHub añadido al gather (handlers se registran async)"
         )
+
+    # AutoStocks — DESACTIVADO 2026-04-23 por usuario (yfinance roto + solo AutoBTC+GENGAR)
+    # ks_stocks = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_STOCKS")
+    # if _auto_stocks_cls is not None:
+    #     try:
+    #         auto_stocks = _auto_stocks_cls(client=client, kill_switch=ks_stocks)
+    #         tasks.append(_safe_run("AutoStocks", auto_stocks.run()))
+    #         logging.info("[ENGINE] AutoStocks añadido [PAPER MODE — STOCKS_LOG_ONLY=True]")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] AutoStocks no pudo instanciar: {e}")
+
+    # AutoOil — REACTIVADO 2026-04-23 (PAPER ONLY) — usuario pidió probar con yfinance OK
+    # _PAPER_LOCKED=True en auto_oil.py:100 garantiza que NO opera real
+    ks_oil = ModuleKillSwitch(kill_switch, max_daily_loss=15.0, module_name="AUTO_OIL")
+    if _auto_oil_cls is not None:
+        try:
+            auto_oil = _auto_oil_cls(client=client, kill_switch=ks_oil)
+            tasks.append(_safe_run("AutoOil", auto_oil.run()))
+            logging.info("[ENGINE] AutoOil añadido [PAPER MODE — _PAPER_LOCKED=True]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoOil no pudo instanciar: {e}")
+
+    # AutoGold — REACTIVADO 2026-04-23 (PAPER ONLY) — usuario pidió probar con yfinance OK
+    # _PAPER_LOCKED=True en auto_gold.py:97 garantiza que NO opera real
+    ks_gold = ModuleKillSwitch(kill_switch, max_daily_loss=5.0, module_name="AUTO_GOLD")
+    if _auto_gold_cls is not None:
+        try:
+            auto_gold = _auto_gold_cls(client=client, kill_switch=ks_gold)
+            tasks.append(_safe_run("AutoGold", auto_gold.run()))
+            logging.info("[ENGINE] AutoGold añadido [PAPER MODE — _PAPER_LOCKED=True]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoGold no pudo instanciar: {e}")
+
+    # VaticSniper — ACTIVO (BACKTEST_MODE=True): arb de apertura de ventana
+    # Usa Vatic WebSocket para obtener precio Chainlink EXACTO al instante en que
+    # abre cada ventana 5-min/15-min. Compara vs Binance live → si gap > 0.12%
+    # y CLOB no actualizó → compra el token correcto en <8s.
+    # Ventaja clave: Chainlink exacto (no proxy Binance) + token IDs pre-cacheados
+    # (sin búsqueda Gamma de 200-500ms). BACKTEST_MODE=True → SIM logs, sin trades reales.
+    # VaticSniper — DESACTIVADO 2026-04-23 por usuario (0 trades, nunca salió de backtest)
+    # ks_vatic = ModuleKillSwitch(kill_switch, max_daily_loss=5.0, module_name="VATIC")
+    # if _vatic_sniper_cls is not None:
+    #     try:
+    #         vatic = _vatic_sniper_cls(client=client, kill_switch=ks_vatic)
+    #         tasks.append(_safe_run("VaticSniper", vatic.run()))
+    #         logging.info("[ENGINE] VaticSniper añadido al gather [BACKTEST $15 | Vatic WSS]")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] VaticSniper no pudo instanciar: {e}")
 
     # AdaptiveEngine — ACTIVO: lee journal.jsonl cada 10min y ajusta kelly fractions
     try:
@@ -418,8 +605,35 @@ async def main():
     except Exception as e:
         logging.warning(f"[ENGINE] AdaptiveEngine no disponible: {e}")
 
+    # SmartRedeemer — ACTIVO: batch-redeem posiciones ganadoras cuando hay 2+ en cola
+    try:
+        from engine.modules.smart_redeemer import SmartRedeemer
+        smart_redeemer = SmartRedeemer()
+        tasks.append(_safe_run("SmartRedeemer", smart_redeemer.run()))
+        logging.info("[ENGINE] SmartRedeemer añadido al gather [min_batch=2, poll=5min]")
+    except Exception as e:
+        logging.warning(f"[ENGINE] SmartRedeemer no disponible: {e}")
+
+    # WCBrain — PAUSADO 2026-04-15 (reactivar en Junio cuando empiece WC2026)
+    # Microservicio de 5 capas: fetcher→scout→tracker→brain→signal_gen
+    # Budget propio $15, cooldown 1h por mercado, señales via Redis WC_SIGNAL
+    # if _wc_brain_cls is not None:
+    #     try:
+    #         wc_brain = _wc_brain_cls(event_bus=bus)
+    #         tg_commands.TG_STATE["wc_brain"] = wc_brain
+    #         tasks.append(_safe_run("WCBrain", wc_brain.run()))
+    #         logging.info("[ENGINE] WCBrain añadido al gather [WC2026+Copa+NBA | $15 budget]")
+    #     except Exception as e:
+    #         logging.warning(f"[ENGINE] WCBrain no pudo instanciar: {e}")
+
     await asyncio.gather(*tasks)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        logging.info("[ENGINE] Stopped by user (KeyboardInterrupt)")
+    except Exception as _fatal:
+        logging.critical(f"[ENGINE] FATAL CRASH: {_fatal}", exc_info=True)
+        sys.exit(1)
