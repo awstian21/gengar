@@ -145,6 +145,12 @@ WALLET = Account.from_key(CONFIG.poly_private_key).address
 #   rank450     → budget $12→$15 (performer verificado, genera señales reales)
 #   rank435     → budget $15→$18 (mejor WR del grupo, NBA + lower-leagues)
 LEADERS = [
+    # ── KS per-leader FORMULA (2026-04-24) ──────────────────────────────────
+    # daily_loss_limit = max(budget × 0.30, 2 × max_trade_usdc) salvo:
+    #   - experimentales (Lucky) → max 67% budget (dejar variance capture)
+    #   - mini leaders (≤$3 budget) → 50% budget (single bet kills otherwise)
+    # Global KS: CONFIG.max_daily_loss_usdc = $10/día (6% de $155 bankroll)
+    # Orden de aplicación: per-leader KS pausa ese leader; global KS detiene todo.
     # ── 2026-04-24 AUDITORÍA SURVIVORSHIP BIAS ──────────────────────────────
     # /closed-positions solo muestra top wins. Cross-reference con /activity
     # BUY + REDEEM reveló PnL real MUY diferente al claimed:
@@ -169,6 +175,7 @@ LEADERS = [
         "max_slippage": 0.18,
         "budget_override": 5.0,       # reducido $12→$5 post-audit
         "paper":       True,
+        "daily_loss_limit": 2.00,     # 40% del budget
     },
     # swisstony eliminado 2026-04-17: WR live -$5.16 neto, sustituido por GENGAR budget
     {
@@ -179,6 +186,7 @@ LEADERS = [
         "max_slippage": 0.15,
         "budget_override": 8.0,       # escalado $1.50→$8 | PAPER
         "paper":       True,
+        "daily_loss_limit": 2.50,     # 31% del budget
     },
     {
         "name":        "rank435",     # WR=97.6% | $32K PNL | NBA + EU lower-leagues
@@ -188,6 +196,7 @@ LEADERS = [
         "max_slippage": 0.15,
         "budget_override": 10.0,      # escalado $1.50→$10 | PAPER (mejor WR del grupo)
         "paper":       True,
+        "daily_loss_limit": 3.00,     # 30% del budget
     },
     # ── GENGAR top 7 wallets — budget 2x 2026-04-17 (validado +$71 en 46 trades) ──
     # Backtest GENGAR 100M trades: WR=1.00, Sharpe MC>51, Kelly>0.97, p_ruin=0
@@ -222,7 +231,8 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.20,
-        "budget_override": 2.00,  # real ROI -1.2% break-even — mantenemos mínimo
+        "budget_override": 2.00,       # real ROI -1.2% break-even — mantenemos mínimo
+        "daily_loss_limit": 1.00,      # 50% del budget (mini leader, KS conservador)
     },
     {
         "name":        "gengar_top3",  # ⭐ Audit 2026-04-24: ROI real +18.3%, PnL +$803 (único ganador sólido)
