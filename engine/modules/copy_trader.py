@@ -1261,9 +1261,20 @@ class CopyTrader:
         current_price = book_data["ask"]
         slippage = (current_price - leader_price) / max(leader_price, 0.01)
 
+        # Resolver rango efectivo: per-leader override (p.ej. Lucky [0.10, 0.95]) o global
+        _leader_range = leader.get("price_range_override")
+        if _leader_range:
+            _eff_min, _eff_max = _leader_range
+            # Extremos "resuelto" se amplían: 0.01 bajo min y 0.01 sobre max
+            _extreme_lo, _extreme_hi = max(0.01, _eff_min - 0.04), min(0.99, _eff_max + 0.04)
+        else:
+            _eff_min = self._leader_min_price(leader.get("name", "unknown"))
+            _eff_max = RISK["max_price"]
+            _extreme_lo, _extreme_hi = 0.05, 0.95
+
         # Detección rápida de mercado ya resuelto: precio extremo = evento terminado.
         # Cache 1h — no tiene sentido reintentar un partido que ya acabó.
-        if current_price > 0.95 or current_price < 0.05:
+        if current_price > _extreme_hi or current_price < _extreme_lo:
             self._stale_tokens[token_id] = now + 3600
             logging.info(
                 f"[GENGAR] SKIP precio extremo ask={current_price:.3f} "
@@ -1271,13 +1282,12 @@ class CopyTrader:
             )
             return False
 
-        # Precio actual fuera de rango → mercado casi resuelto, no entrar.
-        # Cachear por 90s — precio puede volver al rango rápido en sports/intraday.
-        leader_min = self._leader_min_price(leader.get("name", "unknown"))
-        if not (leader_min <= current_price <= RISK["max_price"]):
-            self._stale_tokens[token_id] = now + 45    # OPT-06: 90→45s faster re-eval (MFG003 price impact)
+        # Precio actual fuera de rango efectivo → no entrar.
+        # Cachear por 45s — precio puede volver al rango rápido en sports/intraday.
+        if not (_eff_min <= current_price <= _eff_max):
+            self._stale_tokens[token_id] = now + 45
             logging.info(
-                f"[GENGAR] SKIP precio actual={current_price:.3f} fuera de [{leader_min},{RISK['max_price']}] "
+                f"[GENGAR] SKIP precio actual={current_price:.3f} fuera de [{_eff_min},{_eff_max}] "
                 f"(lider={leader_price:.3f}) {title[:35]}"
             )
             return False
