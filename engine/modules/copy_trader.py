@@ -214,6 +214,7 @@ LEADERS = [
         "max_concurrent_override": 3,
         "price_range_override":    (0.10, 0.95),
         "daily_loss_limit":        4.00,
+        "poll_s_override":         0.5,   # LATENCY FIX #3: hot leader
     },
     {
         "name":        "gengar_top2",
@@ -236,6 +237,7 @@ LEADERS = [
         "max_concurrent_override": 4,
         "price_range_override":    (0.10, 0.95),
         "daily_loss_limit":        5.00,
+        "poll_s_override":         0.5,
     },
     {
         "name":        "gengar_top4",  # ✓ Audit 2026-04-24: ROI real +9.2%, latency-friendly (median 713s TTR)
@@ -250,6 +252,7 @@ LEADERS = [
         "max_concurrent_override": 3,
         "price_range_override":    (0.30, 0.65),  # gengar_top4 entra 0.40-0.55 avg (mean reversion 15m)
         "daily_loss_limit":        4.00,
+        "poll_s_override":         0.5,
     },
     {
         "name":        "gengar_top5",  # RE-AUDIT: ROI +84.2% real (agent dijo +9.5% INCORRECTO)
@@ -264,6 +267,7 @@ LEADERS = [
         "max_concurrent_override": 3,
         "price_range_override":    (0.10, 0.95),
         "daily_loss_limit":        4.00,
+        "poll_s_override":         0.5,
     },
     {
         "name":        "gengar_top6",  # RE-ACTIVADO: ROI +171% REAL (agent dijo negativo INCORRECTO)
@@ -278,6 +282,7 @@ LEADERS = [
         "max_concurrent_override": 3,
         "price_range_override":    (0.10, 0.95),
         "daily_loss_limit":        3.00,
+        "poll_s_override":         0.5,
     },
     {
         "name":        "gengar_top7",  # RE-AUDIT 2026-04-24: ROI +72.4% REAL (+$10,177 en 58 resolved)
@@ -292,6 +297,7 @@ LEADERS = [
         "max_concurrent_override": 5,
         "price_range_override":    (0.10, 0.95),
         "daily_loss_limit":        5.00,
+        "poll_s_override":         0.5,   # hot leader
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
     # ── LUCKY — EXPERIMENTAL 2026-04-24 (budget $3 después audit) ───────────
@@ -314,6 +320,7 @@ LEADERS = [
         "max_concurrent_override": 2,                # reducido de 3
         "price_range_override":    (0.15, 0.85),     # más estrecho vs (0.10, 0.95)
         "daily_loss_limit":        2.00,             # hard KS $2/día
+        "poll_s_override":         0.5,              # LATENCY FIX #3: hottest leader
     },
 ]
 
@@ -987,6 +994,7 @@ class CopyTrader:
                         continue
                     markets = await r.json()
                 new_tokens: list[str] = []
+                warmed_market_info = 0
                 for m in markets or []:
                     slug = (m.get("slug") or "").lower()
                     if not any(k in slug for k in target_slug_keys):
@@ -995,13 +1003,56 @@ class CopyTrader:
                     if isinstance(tokens, str):
                         try: tokens = _json.loads(tokens)
                         except Exception: tokens = []
-                    for tid in (tokens or []):
+                    if not tokens or not isinstance(tokens, list):
+                        continue
+                    for tid in tokens:
                         if isinstance(tid, str) and tid:
                             new_tokens.append(tid)
+
+                    # ── LATENCY FIX #4 (2026-04-24): pre-warm _market_cache ──
+                    # Gamma ya nos devolvió todo el metadata. En vez de que el
+                    # hot path haga otra llamada gamma (~200-400ms) cuando
+                    # evalúa una señal crypto, rellenamos el cache ahora.
+                    try:
+                        outcomes = m.get("outcomes", [])
+                        if isinstance(outcomes, str):
+                            try: outcomes = _json.loads(outcomes)
+                            except Exception: outcomes = []
+                        market_slug = m.get("marketSlug") or m.get("slug") or ""
+                        market_url = f"https://polymarket.com/event/{market_slug}" if market_slug else ""
+                        end_str = m.get("endDate") or m.get("end_date_iso") or ""
+                        days_to_expiry = 0.01
+                        if end_str:
+                            try:
+                                end_dt = datetime.fromisoformat(end_str.replace("Z", "+00:00"))
+                                now_dt = datetime.now(timezone.utc)
+                                days_to_expiry = max(0.01, (end_dt - now_dt).total_seconds() / 86400)
+                            except (ValueError, AttributeError):
+                                pass
+                        for idx, tid in enumerate(tokens):
+                            if not (isinstance(tid, str) and tid):
+                                continue
+                            opp_list = [t for t in tokens if t != tid]
+                            opp_tid = opp_list[0] if opp_list else ""
+                            side = outcomes[idx].upper() if (0 <= idx < len(outcomes) and isinstance(outcomes[idx], str)) else "YES"
+                            # Solo pre-warm si no hay entrada ya (no invalidamos
+                            # datos recientes del hot path).
+                            if tid not in self._market_cache:
+                                self._market_cache[tid] = {
+                                    "opp_token_id":   opp_tid,
+                                    "days_to_expiry": days_to_expiry,
+                                    "market_url":     market_url,
+                                    "side":           side,
+                                }
+                                warmed_market_info += 1
+                    except Exception as _we:
+                        logging.debug(f"[PREFETCH] market_cache warm skipped: {_we}")
+
                 if new_tokens:
                     book_cache.subscribe(new_tokens)
                     logging.info(
                         f"[PREFETCH] {len(new_tokens)} crypto-updown tokens → ClobBookCache"
+                        f" | market_cache warmed +{warmed_market_info}"
                     )
             except Exception as _e:
                 logging.debug(f"[PREFETCH] loop error: {_e}")
@@ -1105,33 +1156,73 @@ class CopyTrader:
     # ── Loop de copia (REST backup) ───────────────────────────────────────────
 
     async def _copy_loop(self, session: aiohttp.ClientSession):
-        _watchlist_tick = 0          # cuenta ciclos para el watchlist (cada 60s)
+        """
+        LATENCY FIX #2+#3 (2026-04-24): reemplaza el loop serial por N workers
+        paralelos (uno por leader) + watchlist worker + period tracker.
+
+        Antes: loop secuencial; 11 leaders × ~150ms = 1.6s por ciclo. poll_s
+        global de 2s → ciclo real ~3.6s.
+        Ahora: paralelo. Cada leader corre a su propio poll_s_override
+        (Lucky/GTOP7 = 0.5s, resto = 2s). Detección promedio Lucky ~250ms.
+        """
+        tasks = [
+            asyncio.create_task(self._period_tracker_worker()),
+            asyncio.create_task(self._watchlist_worker(session)),
+        ]
+        for leader in LEADERS:
+            tasks.append(asyncio.create_task(
+                self._leader_poll_worker(session, leader)
+            ))
+        logging.info(
+            f"[GENGAR] _copy_loop spawneados: {len(LEADERS)} leader workers "
+            f"+ watchlist + period-tracker (total {len(tasks)} tasks)"
+        )
+        # Ejecutar forever. Si uno falla, log y continua; un gather sin
+        # return_exceptions podría tirar todos, protegemos con wrappers.
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _leader_poll_worker(self, session: aiohttp.ClientSession, leader: dict):
+        """Worker dedicado a un único leader con su propio poll_s."""
+        poll_s = leader.get("poll_s_override", RISK["poll_s"])
+        name = leader.get("name", "unknown")
+        logging.info(f"[GENGAR] leader-worker {name} inicia (poll_s={poll_s}s)")
         while True:
             if self.ks.state.triggered:
                 await asyncio.sleep(10)
                 continue
-            current = self._current_period()
-            if current != self._last_period:
-                self._last_period = current
-                self._seen_tokens.clear()
-                logging.info(f"[GENGAR] Nuevo periodo {current}")
+            try:
+                await self._poll_leader(session, leader)
+            except Exception as e:
+                logging.error(f"[GENGAR] {name} poll error: {e}")
+            await asyncio.sleep(poll_s)
+
+    async def _watchlist_worker(self, session: aiohttp.ClientSession):
+        """Escanea posiciones abiertas de los líderes cada 60s."""
+        # Pequeño delay inicial para dejar que el startup_seed termine
+        await asyncio.sleep(20)
+        while True:
+            if self.ks.state.triggered:
+                await asyncio.sleep(10)
+                continue
             for leader in LEADERS:
                 try:
-                    await self._poll_leader(session, leader)
+                    await self._poll_positions_watchlist(session, leader)
                 except Exception as e:
-                    logging.error(f"[GENGAR] {leader['name']} poll error: {e}")
+                    logging.debug(f"[WATCHLIST] {leader.get('name','?')} error: {e}")
+            await asyncio.sleep(60)
 
-            # Watchlist de posiciones: cada ~60s (7–8 ciclos de 8s)
-            _watchlist_tick += 1
-            if _watchlist_tick >= 7:
-                _watchlist_tick = 0
-                for leader in LEADERS:
-                    try:
-                        await self._poll_positions_watchlist(session, leader)
-                    except Exception as e:
-                        logging.debug(f"[WATCHLIST] {leader['name']} error: {e}")
-
-            await asyncio.sleep(RISK["poll_s"])
+    async def _period_tracker_worker(self):
+        """Limpia _seen_tokens cuando cambia el periodo (5min boundary)."""
+        while True:
+            try:
+                current = self._current_period()
+                if current != self._last_period:
+                    self._last_period = current
+                    self._seen_tokens.clear()
+                    logging.info(f"[GENGAR] Nuevo periodo {current}")
+            except Exception as e:
+                logging.debug(f"[PERIOD] tracker error: {e}")
+            await asyncio.sleep(5)
 
     async def _poll_leader(self, session: aiohttp.ClientSession, leader: dict):
         budget    = self._effective_budget(leader)
@@ -1775,7 +1866,9 @@ class CopyTrader:
                 return
 
             order = OrderArgs(token_id=token_id, price=bid, size=size, side="BUY")
-            resp  = self.client.post_order(order, OrderType.FOK)
+            # LATENCY FIX #1: non-blocking
+            _loop = asyncio.get_event_loop()
+            resp  = await _loop.run_in_executor(None, lambda: self.client.post_order(order, OrderType.FOK))
             if resp and resp.get("success"):
                 self._open_usdc += pyramid_usdc
                 logging.info(
@@ -1814,8 +1907,13 @@ class CopyTrader:
         try:
             bid    = round(price + 0.001, 3)
             order  = OrderArgs(token_id=token_id, price=bid, size=size, side="BUY")
-            signed = self.client.create_order(order)
-            resp   = self.client.post_order(signed, OrderType.GTC)
+            # LATENCY FIX #1 (2026-04-24): ambos client.* son sync blocking.
+            # Antes bloqueaban el event loop 300-800ms → ningún otro leader
+            # podía ser polled. Ahora corren en executor thread (no async-IO
+            # pero al menos no bloquea).
+            loop   = asyncio.get_event_loop()
+            signed = await loop.run_in_executor(None, lambda: self.client.create_order(order))
+            resp   = await loop.run_in_executor(None, lambda: self.client.post_order(signed, OrderType.GTC))
 
             if resp.get("success"):
                 self._open_usdc             += actual_usdc
