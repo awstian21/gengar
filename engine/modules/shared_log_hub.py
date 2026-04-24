@@ -26,6 +26,10 @@ from core.config import derive_polygon_wss
 
 _CTF_EXCHANGE   = "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E"
 _ORDER_FILLED   = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfec0f6"
+# WSS hierarchy (2026-04-24 post-Alchemy): premium > dRPC > BlockPI > PublicNode
+# PublicNode tiene ~870ms latencia de bloque vs dRPC ~65ms → detección ~800ms más lenta
+_DRPC_WSS       = "wss://polygon.drpc.org"
+_BLOCKPI_WSS    = "wss://polygon.blockpi.network/v1/ws/public"
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
 LogHandler = Callable[[dict], Awaitable[None]]
@@ -49,6 +53,8 @@ class SharedLogHub:
         self._premium_wss = derive_polygon_wss()
         self._use_premium = bool(self._premium_wss)
         self._premium_retry_at: float = 0.0
+        self._drpc_disabled_until:    float = 0.0
+        self._blockpi_disabled_until: float = 0.0
         self._log_count: int = 0
 
     def register(self, handler: LogHandler) -> None:
@@ -67,8 +73,16 @@ class SharedLogHub:
         return self._log_count
 
     async def run(self):
+        # FIX 0b (apply_engine_fixes.py): wait for async handler registration.
+        # Modules register handlers inside their own run() coroutines, which start
+        # AFTER this run() is added to gather. Without waiting, hub gives up before
+        # handlers have a chance to register.
+        for _ in range(60):
+            if self._handlers:
+                break
+            await asyncio.sleep(0.5)
         if not self._handlers:
-            logging.warning("[LOG_HUB] Sin handlers registrados — no arranca")
+            logging.warning("[LOG_HUB] No handlers después de 30s — no arranca")
             return
 
         logging.info(
@@ -82,31 +96,58 @@ class SharedLogHub:
                 logging.info("[LOG_HUB] Reintentando premium WSS...")
                 self._use_premium = True
 
-            wss_url = (self._premium_wss if self._use_premium
-                       else _PUBLICNODE_WSS)
+            # WSS hierarchy: premium > dRPC > BlockPI > PublicNode
+            now = time.time()
+            if self._use_premium:
+                wss_url  = self._premium_wss
+                rpc_name = "Premium"
+            elif now < self._drpc_disabled_until:
+                if now < self._blockpi_disabled_until:
+                    wss_url  = _PUBLICNODE_WSS
+                    rpc_name = "PublicNode"
+                else:
+                    wss_url  = _BLOCKPI_WSS
+                    rpc_name = "BlockPI"
+            else:
+                wss_url  = _DRPC_WSS
+                rpc_name = "dRPC"
+
             try:
-                await self._subscribe(wss_url)
+                await self._subscribe(wss_url, rpc_name)
                 backoff = 1.0
             except Exception as e:
                 err_str = str(e)
-                if "429" in err_str and self._use_premium:
+                if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
                     logging.warning(
-                        "[LOG_HUB] Premium 429 → PublicNode fallback (5 min)"
+                        "[LOG_HUB] Premium auth error → dRPC fallback (5 min)"
                     )
                     self._use_premium = False
                     self._premium_retry_at = time.time() + 300
                     backoff = 1.0
+                elif rpc_name == "dRPC":
+                    logging.warning(
+                        f"[LOG_HUB] dRPC error → BlockPI fallback (5 min) — {e}"
+                    )
+                    self._drpc_disabled_until = time.time() + 300
+                    backoff = 1.0
+                elif rpc_name == "BlockPI":
+                    logging.warning(
+                        f"[LOG_HUB] BlockPI error → PublicNode fallback (5 min) — {e}"
+                    )
+                    self._blockpi_disabled_until = time.time() + 300
+                    backoff = 1.0
                 else:
-                    rpc = "Premium" if self._use_premium else "PublicNode"
                     wait = min(backoff, 30)
                     logging.warning(
                         f"[LOG_HUB] Reconectando en {wait:.0f}s "
-                        f"[{rpc}] — {e}"
+                        f"[{rpc_name}] — {e}"
                     )
-                await asyncio.sleep(min(backoff, 30))
-                backoff = min(backoff * 2, 30)
+                    await asyncio.sleep(wait)
+                    backoff = min(backoff * 2, 30)
 
-    async def _subscribe(self, wss_url: str):
+    async def _subscribe(self, wss_url: str, rpc_label: str = "?"):
+        # Max silence before forcing reconnect (PublicNode often silently stalls)
+        _RECV_TIMEOUT_S = 600  # 10 min — if no events, reconnect
         async with websockets.connect(
             wss_url, ping_interval=20, ping_timeout=10
         ) as ws:
@@ -122,14 +163,26 @@ class SharedLogHub:
             raw = await asyncio.wait_for(ws.recv(), timeout=5)
             resp = json.loads(raw)
             sub_id = resp.get("result", "?")
-            rpc_label = "Premium" if self._use_premium else "PublicNode"
             logging.info(
                 f"[LOG_HUB] Suscrito a OrderFilled [{rpc_label}] "
                 f"(sub={sub_id[:8]}...) → "
                 f"{len(self._handlers)} handlers"
             )
 
-            async for raw_msg in ws:
+            # Use explicit recv loop with timeout instead of async-for so we
+            # can detect a silent PublicNode subscription that stays alive
+            # (pings pass) but stops delivering events.
+            while True:
+                try:
+                    raw_msg = await asyncio.wait_for(
+                        ws.recv(), timeout=_RECV_TIMEOUT_S
+                    )
+                except asyncio.TimeoutError:
+                    logging.warning(
+                        f"[LOG_HUB] Sin eventos en {_RECV_TIMEOUT_S}s "
+                        f"[{rpc_label}] — forzando reconexión"
+                    )
+                    return  # exits _subscribe; run() will reconnect
                 try:
                     msg = json.loads(raw_msg)
                     if msg.get("method") != "eth_subscription":
