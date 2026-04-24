@@ -1253,11 +1253,15 @@ class CopyTrader:
                           title: str, leader: dict, market_type: str = "other") -> bool:
         """Returns True if order was placed, False if rejected at any stage."""
         # ── 0. Cache de tokens resueltos: evita HTTP /book si ya sabemos precio>0.90
+        # Leaders con allow_event_overlap (Lucky) bypass el cache global — siempre
+        # revisan el book fresh (evita que un scan previo del WATCHLIST contamine
+        # la ventana de Lucky con tokens cacheados a $0.99 heredados de otros flujos).
         now = time.time()
-        exp = self._stale_tokens.get(token_id, 0)
-        if exp > now:
-            logging.info(f"[GENGAR] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
-            return False
+        if not leader.get("allow_event_overlap", False):
+            exp = self._stale_tokens.get(token_id, 0)
+            if exp > now:
+                logging.info(f"[GENGAR] SKIP stale_cache (expira en {int(exp-now)}s) {title[:35]}")
+                return False
         # Limpiar entradas expiradas periódicamente (cada ~200 llamadas aprox)
         if len(self._stale_tokens) > 200:
             self._stale_tokens = {k: v for k, v in self._stale_tokens.items() if v > now}
