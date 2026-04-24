@@ -898,9 +898,16 @@ class CopyTrader:
         """Llamado por ChainWatcher cuando detecta un BUY on-chain de un líder."""
         if self.ks.state.triggered:
             return
-        if token_id in self._seen_tokens:
-            logging.info(f"[CHAIN] {leader_name} token ya procesado (seen): {token_id[:12]}")
-            return
+        # Leaders con allow_event_overlap (Lucky) usan dedup per-leader en vez del global
+        # (permite coexistir con AutoBTC o con otros leaders en el mismo token).
+        if leader.get("allow_event_overlap", False):
+            if token_id in self._leader_tokens.get(leader_name, set()):
+                logging.info(f"[CHAIN] {leader_name} token ya en este leader: {token_id[:12]}")
+                return
+        else:
+            if token_id in self._seen_tokens:
+                logging.info(f"[CHAIN] {leader_name} token ya procesado (seen): {token_id[:12]}")
+                return
         # Don't add to _seen_tokens yet — wait for _copy_trade result
         # to avoid blocking REST poll if chain signal evaluation fails
 
@@ -1055,7 +1062,8 @@ class CopyTrader:
                 continue
             if not asset or price <= 0:
                 continue
-            if asset in self._seen_tokens:
+            # Dedup: per-leader si allow_event_overlap (Lucky), global si no
+            if not leader.get("allow_event_overlap", False) and asset in self._seen_tokens:
                 continue
             # Un líder no puede entrar al mismo mercado dos veces en la misma sesión
             if asset in self._leader_tokens[leader["name"]]:
