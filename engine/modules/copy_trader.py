@@ -994,9 +994,16 @@ class CopyTrader:
         target_slug_keys = ("btc-updown", "eth-updown", "sol-updown", "xrp-updown", "doge-updown", "bnb-updown")
         while True:
             try:
+                # BUG FIX 2026-04-24: sin order=endDate, gamma devuelve los 500
+                # mercados más antiguos creados — los crypto-updown quedan fuera.
+                # Con order=endDate&ascending=true, el top-500 son los que
+                # resuelven pronto = justo los que queremos pre-warm.
                 async with session.get(
                     gamma_url,
-                    params={"closed": "false", "limit": 500, "active": "true"},
+                    params={
+                        "closed": "false", "limit": 500, "active": "true",
+                        "order": "endDate", "ascending": "true",
+                    },
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as r:
                     if r.status != 200:
@@ -1065,7 +1072,8 @@ class CopyTrader:
                         f" | market_cache warmed +{warmed_market_info}"
                     )
             except Exception as _e:
-                logging.debug(f"[PREFETCH] loop error: {_e}")
+                # WARNING en vez de DEBUG — silencio masked un bug por semanas
+                logging.warning(f"[PREFETCH] loop error: {_e}")
             await asyncio.sleep(45)
 
     # ── Callback on-chain (ChainWatcher) ─────────────────────────────────────
