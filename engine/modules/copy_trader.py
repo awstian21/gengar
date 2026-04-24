@@ -904,6 +904,7 @@ class CopyTrader:
                 tasks = [self._copy_loop(session), self._profit_monitor(session)]
                 if _book_cache is not None:
                     tasks.append(_book_cache.run())
+                    tasks.append(self._prefetch_crypto_books_loop(session, _book_cache))
                 await asyncio.gather(*tasks)
             else:
                 tasks = [
@@ -913,7 +914,58 @@ class CopyTrader:
                 ]
                 if _book_cache is not None:
                     tasks.append(_book_cache.run())
+                    tasks.append(self._prefetch_crypto_books_loop(session, _book_cache))
                 await asyncio.gather(*tasks)
+
+    async def _prefetch_crypto_books_loop(self, session: aiohttp.ClientSession, book_cache):
+        """
+        PERF Fase 2.5 — Pre-subscribe a mercados crypto-updown-5m/15m activos.
+
+        Objetivo: cuando Lucky/AutoBTC hagan BUY on-chain, el token ya está
+        en el WS cache → primera consulta = cache hit <1ms (sin fallback HTTP).
+
+        Loop cada 45s:
+          1. GET gamma /markets con filtro crypto-updown activos
+          2. Extract clobTokenIds (YES + NO por cada mercado)
+          3. Subscribe tokens nuevos al ClobBookCache
+          4. El cache maneja dedup — OK re-invocar subscribe()
+        """
+        import json as _json
+        gamma_url = f"{RISK['gamma_api']}/markets"
+        # Slugs que queremos pre-cargar (crypto Up/Down 5-min y 15-min = los
+        # mercados que Lucky y AutoBTC copian)
+        target_slug_keys = ("btc-updown", "eth-updown", "sol-updown", "xrp-updown", "doge-updown", "bnb-updown")
+        while True:
+            try:
+                async with session.get(
+                    gamma_url,
+                    params={"closed": "false", "limit": 500, "active": "true"},
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as r:
+                    if r.status != 200:
+                        await asyncio.sleep(45)
+                        continue
+                    markets = await r.json()
+                new_tokens: list[str] = []
+                for m in markets or []:
+                    slug = (m.get("slug") or "").lower()
+                    if not any(k in slug for k in target_slug_keys):
+                        continue
+                    tokens = m.get("clobTokenIds")
+                    if isinstance(tokens, str):
+                        try: tokens = _json.loads(tokens)
+                        except Exception: tokens = []
+                    for tid in (tokens or []):
+                        if isinstance(tid, str) and tid:
+                            new_tokens.append(tid)
+                if new_tokens:
+                    book_cache.subscribe(new_tokens)
+                    logging.info(
+                        f"[PREFETCH] {len(new_tokens)} crypto-updown tokens → ClobBookCache"
+                    )
+            except Exception as _e:
+                logging.debug(f"[PREFETCH] loop error: {_e}")
+            await asyncio.sleep(45)
 
     # ── Callback on-chain (ChainWatcher) ─────────────────────────────────────
 
