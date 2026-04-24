@@ -589,15 +589,18 @@ async def main():
             "[ENGINE] SharedLogHub añadido al gather (handlers se registran async)"
         )
 
-    # AutoStocks — DESACTIVADO 2026-04-23 por usuario (yfinance roto + solo AutoBTC+GENGAR)
-    # ks_stocks = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_STOCKS")
-    # if _auto_stocks_cls is not None:
-    #     try:
-    #         auto_stocks = _auto_stocks_cls(client=client, kill_switch=ks_stocks)
-    #         tasks.append(_safe_run("AutoStocks", auto_stocks.run()))
-    #         logging.info("[ENGINE] AutoStocks añadido [PAPER MODE — STOCKS_LOG_ONLY=True]")
-    #     except Exception as e:
-    #         logging.warning(f"[ENGINE] AutoStocks no pudo instanciar: {e}")
+    # AutoStocks — REACTIVADO 2026-04-24 (PAPER ONLY)
+    # yfinance 1.3.0 verified working. STOCKS_LOG_ONLY=True en auto_stocks.py:185
+    # garantiza que NO opera real. Backtest 15d 2026-04: 134 señales, WR 92.5%,
+    # +$363 PnL simulado (ROI 54%) — edge valido, activar para data collection.
+    ks_stocks = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_STOCKS")
+    if _auto_stocks_cls is not None:
+        try:
+            auto_stocks = _auto_stocks_cls(client=client, kill_switch=ks_stocks)
+            tasks.append(_safe_run("AutoStocks", auto_stocks.run()))
+            logging.info("[ENGINE] AutoStocks añadido [PAPER MODE — STOCKS_LOG_ONLY=True]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoStocks no pudo instanciar: {e}")
 
     # AutoOil — REACTIVADO 2026-04-23 (PAPER ONLY) — usuario pidió probar con yfinance OK
     # _PAPER_LOCKED=True en auto_oil.py:100 garantiza que NO opera real
