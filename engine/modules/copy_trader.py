@@ -264,12 +264,16 @@ LEADERS = [
         "only_asset":  None,
         "max_age_s":   60,              # 15-min markets: entrar rápido para tener runway
         "max_slippage": 0.25,
-        "budget_override": 5.00,
+        "budget_override": 10.00,       # 2026-04-23b: $5→$10 (simulación histórica +$63 en 22d con A4)
         # Overrides ESPECÍFICOS para Lucky:
-        "allowed_types_override": {"crypto_5m", "other"},  # permitir crypto_5m (BTC-updown-15m)
+        "allowed_types_override": {"crypto_5m", "other"},   # permitir crypto_5m (BTC-updown-15m)
         "allow_event_overlap":    True,                      # no bloquear si AutoBTC ya tiene pos
         "strategy_tag":           "COPY_LUCKY",              # label explícito para journal
         "max_concurrent_override": 3,                        # permitir 3 posiciones simultáneas (15-min mkts se solapan)
+        # Filtro A4 [0.10, 0.95]: elimina bucket $0.05-$0.10 (0W/3L histórico = dinero muerto)
+        # Simulación real 22d: +$63 vs A1 +$60 vs A2 +$55, Max DD $4, WR 72%
+        "price_range_override":   (0.10, 0.95),              # override sobre RISK[min/max_price]
+        "daily_loss_limit":       4.00,                      # KS diario $4 (peor día histórico 04-21)
     },
 ]
 
@@ -549,9 +553,15 @@ class CopyTrader:
              → MONEYLINE a precio 0.75-0.88 tiene WR=91-96% (golden zone)
           4. WR del lider en este tipo >= breakeven (si hay >= 10 trades)
         """
-        # Filtro de precio global
-        if not (self._MIN_COPY_PRICE <= price <= self._MAX_COPY_PRICE):
-            return False, f"precio {price:.2f} fuera de rango global"
+        # Filtro de precio — per-leader override (p.ej. Lucky usa [0.10, 0.95])
+        _price_range = leader.get("price_range_override")
+        if _price_range:
+            _min_p, _max_p = _price_range
+            if not (_min_p <= price <= _max_p):
+                return False, f"precio {price:.2f} fuera de rango leader [{_min_p:.2f}, {_max_p:.2f}]"
+        else:
+            if not (self._MIN_COPY_PRICE <= price <= self._MAX_COPY_PRICE):
+                return False, f"precio {price:.2f} fuera de rango global"
 
         mtype = classify_market(title)
 
