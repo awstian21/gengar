@@ -66,12 +66,12 @@ _SPORTS_KW  = ("win","score","goals","o/u","over/under","btts","both teams",
                # Top-N finisher markets (cycling, golf, etc.)
                "in the top","finish in the top")
 _POLITICS_KW = ("president","election","congress","senate","vote","democrat",
-                "republican","trump","biden","harris","minister","parliament",
+                "republican","trump","biden","harris","vance","minister","parliament",
                 "party","seats","coalition","referendum","gubernatorial",
                 # Geopolitics
                 "iran","israel","ukraine","russia","nato","nuclear",
                 "military","ceasefire","negotiations","invasion","war",
-                "sanctions","diplomat","prime minister","chancellor",
+                "sanctions","diplomat","diplomatic","diplomacy","prime minister","chancellor",
                 # Macro economy
                 "federal reserve","fed rate","interest rate","rate cut","rate hike",
                 "inflation","cpi","ppi","fomc","ecb","bce","boe",
@@ -107,17 +107,14 @@ _CLUB_SFX_RE = _re.compile(
 def classify_market(title: str) -> str:
     """
     Classifies a Polymarket title into one of:
-      crypto_5m | esports | sports | politics | other
+      crypto_5m | weather | esports | sports | politics | other
 
     Order is intentional (crypto and esports checked before sports to
     prevent 'win'/'major' keywords from false-matching).
 
-    v2 changes vs v1:
-      - Added MMA/combat, tennis events, cycling, in-game, top-N keywords
-      - Added NBA/NHL team name lists for bare-matchup titles
-      - Added club-suffix regex (CF, FK, SK, JK, etc.) for non-English clubs
-      - Added regex pattern: "X vs Y" without context -> sports
-      - Added politics keywords: party, seats, coalition, referendum
+    v3 changes vs v2 (2026-04-24):
+      - Added "weather" category for JoeTheMeteorologist shadow-copy
+        (temperature-in-city, celsius/fahrenheit markets)
     """
     t = title.lower()
 
@@ -128,6 +125,31 @@ def classify_market(title: str) -> str:
         return "crypto_5m"
     if any(_re.search(r'\b' + _re.escape(k) + r'\b', t) for k in _CRYPTO_KW_TOKEN):
         return "crypto_5m"
+
+    # 1a. Weather — checked before politics/sports. Markets like
+    #     "Will the highest temperature in London be 17°C on April 24?"
+    #     "Will Seoul be warmer than 22°C?"
+    # JoeTheMeteorologist is a specialist ($8.4K portfolio, +643% weather ROI real).
+    _WEATHER_KW = (
+        "temperature in ", "temperature be ", "highest temperature",
+        "lowest temperature", "warmer than", "colder than",
+        "celsius", "fahrenheit", "°c", "°f",
+        "will it rain ", "will it snow ", "rainfall",
+        "daily high", "daily low", "dew point",
+        "above freezing", "below freezing",
+    )
+    if any(k in t for k in _WEATHER_KW):
+        return "weather"
+
+    # 1b. Politics override: geopolitical/diplomatic titles trump sports patterns.
+    # Check strong political signals before the sports blob so that titles like
+    # "US × Iran diplomatic meeting" aren't mis-tagged as sports via vs./club regexes.
+    _STRONG_POLITICS = ("diplomat","iran","israel","ukraine","russia","nato",
+                        "trump","biden","harris","vance","president","election",
+                        "congress","senate","ceasefire","nuclear","military",
+                        "federal reserve","fed rate","interest rate","fomc")
+    if any(k in t for k in _STRONG_POLITICS):
+        return "politics"
 
     # 2. Esports (checked before sports: 'major'/'esl' overlap)
     if any(k in t for k in _ESPORTS_KW):
@@ -155,7 +177,7 @@ def classify_market(title: str) -> str:
     if _CLUB_SFX_RE.search(t):
         return "sports"
 
-    # 4. Politics
+    # 4. Politics (remaining keywords not in strong-politics override)
     if any(k in t for k in _POLITICS_KW):
         return "politics"
 
@@ -266,8 +288,12 @@ class TradeJournal:
         return sum(1 for e in recent if e.won) / len(recent)
 
     def count(self, leader: Optional[str] = None,
-              market_type: Optional[str] = None) -> int:
-        return len(self._filtered(leader, market_type))
+              market_type: Optional[str] = None,
+              won: Optional[bool] = None) -> int:
+        entries = self._filtered(leader, market_type)
+        if won is not None:
+            entries = [e for e in entries if e.won == won]
+        return len(entries)
 
     def leader_stats(self) -> dict:
         """Estadísticas completas por líder para /stats de Telegram."""
@@ -377,22 +403,82 @@ class TradeJournal:
         return 0.30
 
     def format_stats(self) -> str:
-        """Formatea stats para Telegram /stats."""
-        stats = self.leader_stats()
-        if not stats:
-            return "Sin trades registrados aún."
-        lines = ["📊 STATS DE RENDIMIENTO"]
-        lines.append("─" * 30)
-        for name, s in sorted(stats.items(), key=lambda x: x[1]["win_rate"], reverse=True):
+        """Formatea stats para Telegram /stats — dos secciones: estrategias propias + copy trading."""
+        leader_s = self.leader_stats()
+        strat_s  = self.strategy_stats()
+
+        if not leader_s and not strat_s:
+            return "Sin trades registrados aun."
+
+        lines: list[str] = []
+
+        # ── Sección 1: Estrategias propias ─────────────────────────────────────
+        lines.append("ESTRATEGIAS PROPIAS")
+        lines.append("─" * 32)
+
+        # Orden preferido de visualización
+        _STRAT_ORDER = [
+            "WEEKLY_CRYPTO", "DAILY_BTC", "AUTO_BTC", "AUTO_ETH",
+            "AUTO_SOL", "AUTO_XRP", "LAT_ARB", "WHALE", "ARB_SCAN",
+            "HAUNTER", "GENGAR", "GENGAR_ELITE",
+        ]
+        _OWN_STRATS = set(_STRAT_ORDER)
+        shown: set[str] = set()
+
+        def _strat_line(strat: str, s: dict) -> str:
             wr_pct = int(s["win_rate"] * 100)
-            by_type_str = " | ".join(
-                f"{t}: {int(w*100)}%"
-                for t, w in s["by_type"].items()
+            w, l   = s["wins"], s["losses"]
+            pnl    = s["pnl"]
+            sign   = "+" if pnl >= 0 else ""
+            size_s = f"  avg=${s['avg_size']:.2f}" if s.get("avg_size") else ""
+            return (
+                f"{strat:<14} {wr_pct:>3}% WR  "
+                f"P&L={sign}${abs(pnl):.2f}  "
+                f"({w}W/{l}L){size_s}"
             )
-            lines.append(
-                f"{name}: {wr_pct}% WR  P&L={s['pnl']:+.2f}  "
-                f"({s['trades']} trades)"
-            )
-            if by_type_str:
-                lines.append(f"  └ {by_type_str}")
+
+        any_own = False
+        for strat in _STRAT_ORDER:
+            if strat in strat_s:
+                lines.append(_strat_line(strat, strat_s[strat]))
+                shown.add(strat)
+                any_own = True
+
+        # Estrategias desconocidas o no en la lista predefinida
+        for strat, s in sorted(strat_s.items()):
+            if strat not in shown and strat not in ("unknown",):
+                lines.append(_strat_line(strat, s))
+                any_own = True
+
+        if not any_own:
+            lines.append("  Sin trades de estrategias propias aun.")
+
+        # ── Sección 2: Copy trading por líder ──────────────────────────────────
+        if leader_s:
+            # Solo mostrar líderes que no sean estrategias propias
+            copy_leaders = {
+                k: v for k, v in leader_s.items()
+                if k.upper() not in _OWN_STRATS
+            }
+            if copy_leaders:
+                lines.append("")
+                lines.append("COPY TRADING — LIDERES")
+                lines.append("─" * 32)
+                for name, s in sorted(
+                    copy_leaders.items(),
+                    key=lambda x: x[1]["win_rate"],
+                    reverse=True,
+                ):
+                    wr_pct = int(s["win_rate"] * 100)
+                    by_type_str = "  ".join(
+                        f"{t}:{int(w*100)}%"
+                        for t, w in s["by_type"].items()
+                    )
+                    lines.append(
+                        f"{name:<14} {wr_pct:>3}% WR  "
+                        f"P&L={s['pnl']:+.2f}  ({s['trades']} trades)"
+                    )
+                    if by_type_str:
+                        lines.append(f"  ↳ {by_type_str}")
+
         return "\n".join(lines)

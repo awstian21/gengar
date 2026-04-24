@@ -332,6 +332,28 @@ LEADERS = [
         "daily_loss_limit":        2.00,             # hard KS $2/día
         "poll_s_override":         0.5,              # LATENCY FIX #3: hottest leader
     },
+    # ── JoeTheMeteorologist — WEATHER SHADOW-COPY (2026-04-24) ──────────────
+    # Especialista weather con on-chain portfolio $8,441.24, 400/500 BUYs weather,
+    # avg ticket $1.55 (retail-friendly), ROI histórico weather sub-book +643% real.
+    # Ver research/shadow_watch_candidates.md + WALLET_ANALYSIS_KNOWLEDGE_BASE.md
+    # Restricción: allowed_types={"weather"} — solo weather sub-book, el resto
+    # de su actividad (earthquakes/health markets) requiere validación separada.
+    # Poll cada 30s (no hot leader — mercados weather resuelven en 24-48h).
+    {
+        "name":        "joemeteorologist",
+        "wallet":      "0x1838cca016850ac7185a9b149fe7d0bd2d6629b4",
+        "only_asset":  None,
+        "max_age_s":   7200,                         # 2h — weather es lento, ok copiar con delay
+        "max_slippage": 0.15,                        # tight slippage en weather
+        "budget_override": 3.00,                     # experimental, pequeño
+        "allowed_types_override":  {"weather"},      # SOLO weather, resto pendiente
+        "allow_event_overlap":     True,             # él escala en mismo mercado
+        "strategy_tag":            "COPY_JOEMET",    # tag para logs propios
+        "max_concurrent_override": 3,                # permite seguir su DCA pattern
+        "price_range_override":    (0.08, 0.92),     # él bet longshots Y favorites
+        "daily_loss_limit":        1.50,             # 50% budget (weather es volátil)
+        "poll_s_override":         30.0,             # slow poll — weather no es crypto 5m
+    },
 ]
 
 # ── Plan de capital ────────────────────────────────────────────────────────────
