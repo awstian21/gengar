@@ -655,6 +655,32 @@ async def main():
     except Exception as e:
         logging.warning(f"[ENGINE] SmartRedeemer no disponible: {e}")
 
+    # MilestoneAlerter — corre tools/lucky_milestone_alert.py cada 10 min
+    # Alerta Telegram cuando Lucky (o cualquier leader) alcance N=10, 20, 30, 50, 100
+    # Flags persistidos en logs/alerts/ — no re-alerta al mismo milestone
+    async def _milestone_loop():
+        import subprocess, os as _os
+        py_exe = sys.executable
+        script = _os.path.join(_os.path.dirname(__file__), "..", "tools", "lucky_milestone_alert.py")
+        script = _os.path.abspath(script)
+        await asyncio.sleep(300)   # delay 5 min al arrancar (evitar alert on startup)
+        while True:
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    py_exe, script,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                stdout, stderr = await proc.communicate()
+                out = stdout.decode(errors='replace').strip()
+                if out and "milestone alcanzado" in out.lower():
+                    logging.info(f"[MILESTONE] {out.splitlines()[0]}")
+            except Exception as _e:
+                logging.debug(f"[MILESTONE] alerter error: {_e}")
+            await asyncio.sleep(600)  # cada 10 min
+    tasks.append(_safe_run("MilestoneAlerter", _milestone_loop()))
+    logging.info("[ENGINE] MilestoneAlerter añadido [check cada 10min → Telegram]")
+
     # WCBrain — PAUSADO 2026-04-15 (reactivar en Junio cuando empiece WC2026)
     # Microservicio de 5 capas: fetcher→scout→tracker→brain→signal_gen
     # Budget propio $15, cooldown 1h por mercado, señales via Redis WC_SIGNAL
