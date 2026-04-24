@@ -388,6 +388,9 @@ class CopyTrader:
         # Capital tracking
         self._spent:          dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
         self._pnl_by_leader:  dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
+        # Daily PnL per-leader tracking — para enforce daily_loss_limit override (Lucky $4/día)
+        self._pnl_leader_today: dict[str, float] = {L["name"]: 0.0 for L in LEADERS}
+        self._pnl_leader_day:   str               = ""   # fecha YYYY-MM-DD del último reseteo
         self._trade_leader:   dict[str, str]   = self._load_trade_leader()  # token_id → leader name (persiste en disco)
         self._milestones_hit: int              = 0
         self._open_usdc:      float            = 0.0
@@ -570,6 +573,11 @@ class CopyTrader:
         if mtype not in allowed_types:
             return False, f"tipo '{mtype}' excluido [{title[:40]}]"
 
+        # Per-leader daily_loss_limit — pausa el leader si acumuló demasiada pérdida hoy
+        exceeded, loss_today = self._leader_daily_loss_exceeded(leader)
+        if exceeded:
+            return False, f"{leader['name']} daily_loss ${loss_today:.2f} >= ${leader['daily_loss_limit']:.0f} (pausado hoy)"
+
         # Caps por tipo: politics pierde ventaja a precios altos
         if mtype == "politics" and price > self._POLITICS_MAX_PRICE:
             return False, f"politics precio {price:.2f} > {self._POLITICS_MAX_PRICE} (WR=58% < breakeven)"
@@ -666,6 +674,30 @@ class CopyTrader:
                 return False, f"sports budget cap ${total_sports:.2f} >= ${SPORTS_MAX_BUDGET} (validacion)"
 
         return True, "ok"
+
+    def _update_leader_pnl(self, leader_name: str, pnl: float) -> None:
+        """Actualiza PnL cumulativo y diario por leader. Auto-reset al cambiar de día UTC."""
+        if not leader_name: return
+        from datetime import datetime, timezone
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if today != self._pnl_leader_day:
+            self._pnl_leader_today = {L["name"]: 0.0 for L in LEADERS}
+            self._pnl_leader_day   = today
+        self._pnl_by_leader[leader_name]    = self._pnl_by_leader.get(leader_name, 0.0) + pnl
+        self._pnl_leader_today[leader_name] = self._pnl_leader_today.get(leader_name, 0.0) + pnl
+
+    def _leader_daily_loss_exceeded(self, leader: dict) -> tuple[bool, float]:
+        """True si el leader tiene daily_loss_limit configurado Y lo ha excedido hoy."""
+        limit = leader.get("daily_loss_limit")
+        if not limit: return (False, 0.0)
+        from datetime import datetime, timezone
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if today != self._pnl_leader_day:
+            # Auto-reset si cambió el día sin que aún haya cerrado un trade
+            self._pnl_leader_today = {L["name"]: 0.0 for L in LEADERS}
+            self._pnl_leader_day   = today
+        loss_today = -self._pnl_leader_today.get(leader["name"], 0.0)  # loss en positivo
+        return (loss_today >= limit, loss_today)
 
     def _same_event_position_exists(self, title: str) -> bool:
         """Retorna True si ya tenemos posición en el mismo partido/evento.
@@ -1744,7 +1776,7 @@ class CopyTrader:
                 self._pnl_session += pnl
                 self._open_usdc    = max(0.0, self._open_usdc - cost)
                 if token_id in self._trade_leader:
-                    self._pnl_by_leader[self._trade_leader[token_id]] += pnl
+                    self._update_leader_pnl(self._trade_leader[token_id], pnl)
                 TG_STATE["open_positions"].pop(token_id, None)
                 TG_STATE["wins"] += 1
                 TG_STATE["pnl_session"] = self._pnl_session
@@ -1934,7 +1966,7 @@ class CopyTrader:
                 self._pnl_session += pnl
                 self._open_usdc    = max(0.0, self._open_usdc - cost)
                 if token_id in self._trade_leader:
-                    self._pnl_by_leader[self._trade_leader[token_id]] += pnl
+                    self._update_leader_pnl(self._trade_leader[token_id], pnl)
                 TG_STATE["open_positions"].pop(token_id, None)
                 TG_STATE["losses"] += 1
                 TG_STATE["pnl_session"] = self._pnl_session
@@ -2152,7 +2184,7 @@ class CopyTrader:
                 self._pnl_session += pnl
                 self._open_usdc    = max(0.0, self._open_usdc - cost)
                 if token_id in self._trade_leader:
-                    self._pnl_by_leader[self._trade_leader[token_id]] += pnl
+                    self._update_leader_pnl(self._trade_leader[token_id], pnl)
                 TG_STATE["losses"]      += 1
                 TG_STATE["pnl_session"]  = self._pnl_session
                 TG_STATE["closed"].append({"asset": title, "pnl_usdc": pnl, "exit_price": sell_price})
