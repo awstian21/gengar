@@ -326,8 +326,15 @@ class PatternTrader:
                     logging.warning(f"[PATTERN] Gamma API status {resp.status}")
                     return []
                 markets: list[dict] = await resp.json()
+        except asyncio.TimeoutError:
+            logging.warning("[PATTERN] Gamma timeout (12s)")
+            return []
+        except aiohttp.ClientError as exc:
+            logging.warning(f"[PATTERN] Gamma client error: {type(exc).__name__}: {exc}")
+            return []
         except Exception as exc:
-            logging.warning(f"[PATTERN] Error fetch Gamma: {exc}")
+            # Mensaje explícito aunque exc esté vacío
+            logging.warning(f"[PATTERN] Error fetch Gamma: {type(exc).__name__}: {exc or '(no message)'}")
             return []
 
         qualified: list[tuple[float, dict]] = []
