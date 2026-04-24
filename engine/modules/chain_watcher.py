@@ -31,9 +31,14 @@ _ORDER_FILLED  = "0xd0a08e8c493f9c94f29311604c9de1b4e8c8d4c06bd0c789af57f2d65bfe
 _USDC_ASSET_ID = 0
 
 
-# Jerarquía WSS: Alchemy (~50ms) > dRPC (~65ms, gratis) > PublicNode (~870ms, gratis)
+# Jerarquía WSS (2026-04-24 reorg tras expiración Alchemy premium):
+#   1. Alchemy (~50ms) SOLO si POLYGON_RPC_URL contiene key válida — legacy path
+#   2. dRPC (~65ms, gratis, sin auth) — primario tras Alchemy
+#   3. BlockPI (~100ms, gratis, sin auth) — segundo fallback
+#   4. PublicNode (~870ms, gratis, sin auth) — backup estable lento
 _PREMIUM_WSS    = ""          # se rellena desde .env via _derive_wss()
 _DRPC_WSS       = "wss://polygon.drpc.org"
+_BLOCKPI_WSS    = "wss://polygon.blockpi.network/v1/ws/public"
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
 def _derive_wss() -> str:
@@ -66,6 +71,7 @@ class ChainWatcher:
         self._use_premium          = bool(self._premium_wss)
         self._alchemy_retry_at:  float = 0.0
         self._drpc_disabled_until: float = 0.0
+        self._blockpi_disabled_until: float = 0.0
 
     async def run(self):
         logging.info(
@@ -79,12 +85,20 @@ class ChainWatcher:
                 logging.info("[CHAIN] Reintentando premium WSS...")
                 self._use_premium = True
 
+            # Orden de preferencia: Alchemy > dRPC > BlockPI > PublicNode
+            # 2026-04-24: Alchemy premium expiró. Si POLYGON_RPC_URL contiene
+            # key, se intenta igual (puede funcionar en free tier degradado).
+            now = time.time()
             if self._use_premium:
                 wss_url  = self._premium_wss
                 rpc_name = "Alchemy"
-            elif time.time() < self._drpc_disabled_until:
-                wss_url  = _PUBLICNODE_WSS
-                rpc_name = "PublicNode"
+            elif now < self._drpc_disabled_until:
+                if now < self._blockpi_disabled_until:
+                    wss_url  = _PUBLICNODE_WSS
+                    rpc_name = "PublicNode"
+                else:
+                    wss_url  = _BLOCKPI_WSS
+                    rpc_name = "BlockPI"
             else:
                 wss_url  = _DRPC_WSS
                 rpc_name = "dRPC"
@@ -95,13 +109,17 @@ class ChainWatcher:
             except Exception as e:
                 err_str = str(e)
                 if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
-                    logging.warning("[CHAIN] Premium auth error → dRPC fallback (5 min)")
+                    logging.warning("[CHAIN] Alchemy auth error → dRPC fallback (5 min)")
                     self._use_premium      = False
                     self._alchemy_retry_at = time.time() + 300
                     backoff = 1.0
                 elif rpc_name == "dRPC":
-                    logging.warning(f"[CHAIN] dRPC error → PublicNode fallback (5 min) — {e}")
+                    logging.warning(f"[CHAIN] dRPC error → BlockPI fallback (5 min) — {e}")
                     self._drpc_disabled_until = time.time() + 300
+                    backoff = 1.0
+                elif rpc_name == "BlockPI":
+                    logging.warning(f"[CHAIN] BlockPI error → PublicNode fallback (5 min) — {e}")
+                    self._blockpi_disabled_until = time.time() + 300
                     backoff = 1.0
                 else:
                     wait = min(backoff, 30)

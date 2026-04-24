@@ -1046,6 +1046,15 @@ class CopyTrader:
                                 days_to_expiry = max(0.01, (end_dt - now_dt).total_seconds() / 86400)
                             except (ValueError, AttributeError):
                                 pass
+                        # ── LATENCY FIX A1 (2026-04-24): pre-warm py_clob_client caches
+                        # Gamma también devuelve orderPriceMinTickSize y negRisk.
+                        # Normalmente client.create_order() haría 2 HTTP calls
+                        # la PRIMERA vez que ve un token (~200-400ms antes de
+                        # firmar). Populando aquí los dicts internos del
+                        # client (name-mangled: __tick_sizes / __neg_risk)
+                        # eliminamos esas llamadas del hot path.
+                        tick_size_raw = m.get("orderPriceMinTickSize")
+                        neg_risk_raw  = bool(m.get("negRisk", False))
                         for idx, tid in enumerate(tokens):
                             if not (isinstance(tid, str) and tid):
                                 continue
@@ -1062,6 +1071,18 @@ class CopyTrader:
                                     "side":           side,
                                 }
                                 warmed_market_info += 1
+                            # Pre-warm py_clob_client caches (name-mangled)
+                            try:
+                                if tick_size_raw is not None:
+                                    _ts = self.client._ClobClient__tick_sizes
+                                    if tid not in _ts:
+                                        _ts[tid] = str(tick_size_raw)
+                                _nr = self.client._ClobClient__neg_risk
+                                if tid not in _nr:
+                                    _nr[tid] = neg_risk_raw
+                            except AttributeError:
+                                # py_clob_client cambió su API interna — no es fatal
+                                pass
                     except Exception as _we:
                         logging.debug(f"[PREFETCH] market_cache warm skipped: {_we}")
 
@@ -1490,6 +1511,65 @@ class CopyTrader:
         # Limpiar entradas expiradas periódicamente (cada ~200 llamadas aprox)
         if len(self._stale_tokens) > 200:
             self._stale_tokens = {k: v for k, v in self._stale_tokens.items() if v > now}
+
+        # ── A2 SHORT-CIRCUIT FILTERS (LATENCY OPT 2026-04-24) ─────────────────
+        # Corre filtros baratos ANTES de HTTP book/market_info. Antes, estos
+        # checks solo aplicaban en _poll_leader (REST). _on_chain_signal y
+        # _poll_positions_watchlist saltaban los filtros → desperdiciaban
+        # ~300-500ms en HTTP para señales que luego rechazábamos.
+        # Ahora aplican universalmente. Coste del check: ~10-30µs.
+        leader_name = leader.get("name", "unknown")
+
+        # Daily KS per-leader
+        exceeded, loss_today = self._leader_daily_loss_exceeded(leader)
+        if exceeded:
+            logging.info(
+                f"[GENGAR] SKIP {leader_name} daily KS ${loss_today:.2f}/"
+                f"${leader.get('daily_loss_limit', 0):.0f} {title[:30]}"
+            )
+            return False
+
+        # Max positions per leader (override o default _MAX_PER_LEADER)
+        leader_open = sum(
+            1 for tid in TG_STATE.get("open_positions", {})
+            if self._trade_leader.get(tid) == leader_name
+        )
+        _max_per_leader = leader.get("max_concurrent_override", self._MAX_PER_LEADER)
+        if leader_open >= _max_per_leader:
+            logging.info(
+                f"[GENGAR] SKIP {leader_name} max_per_leader "
+                f"({leader_open}/{_max_per_leader}) {title[:30]}"
+            )
+            return False
+
+        # Deployable capital agotado
+        if self._open_usdc >= self._deployable():
+            logging.debug(
+                f"[GENGAR] SKIP {leader_name} deployable agotado "
+                f"${self._open_usdc:.1f}/${self._deployable():.1f}"
+            )
+            return False
+
+        # Same-event dedup (solo para markets NO crypto_5m y leaders sin overlap)
+        # Clasificamos market_type por título si caller no pasó uno explícito
+        _mtype_early = classify_market(title) if market_type == "other" else market_type
+        if _mtype_early != "crypto_5m" and not leader.get("allow_event_overlap", False):
+            if self._same_event_position_exists(title):
+                logging.info(
+                    f"[GENGAR] SKIP {leader_name} same_event: {title[:40]}"
+                )
+                return False
+
+        # Budget per-leader restante
+        _budget_ = self._effective_budget(leader)
+        _spent_  = self._spent.get(leader_name, 0.0)
+        if _budget_ - _spent_ < RISK["min_size"] * RISK["min_price"]:
+            logging.debug(
+                f"[GENGAR] SKIP {leader_name} budget restante "
+                f"${_budget_ - _spent_:.2f} insuficiente"
+            )
+            return False
+        # ── Fin A2 short-circuit ──────────────────────────────────────────────
 
         # ── 1. Precio actual + market_info en PARALELO (LATENCY OPT Fase 1) ─────
         # Antes: book_data (serial) → checks → market_info (serial) = ~500-700ms

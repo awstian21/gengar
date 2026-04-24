@@ -58,6 +58,23 @@ atexit.register(_remove_pid_lock)
 if sys.platform == "win32":
     import io
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+
+    # ── LATENCY FIX A3 (2026-04-24): Windows timer resolution ─────────────
+    # Default Windows timer granularity = 15.6ms. asyncio.sleep(0.5) se
+    # redondea a múltiplos de 15.6ms → los pollers calientes pueden dormir
+    # 0.5-0.516s. timeBeginPeriod(1) baja la granularidad a 1ms.
+    # Costo: mínimo consumo extra de CPU. Ganancia: ~7ms avg en cada sleep.
+    try:
+        import ctypes
+        _WINMM = ctypes.WinDLL("winmm", use_last_error=True)
+        if _WINMM.timeBeginPeriod(1) == 0:
+            # 0 = TIMERR_NOERROR. Registramos atexit para restaurar.
+            import atexit as _atexit
+            _atexit.register(lambda: _WINMM.timeEndPeriod(1))
+            print("[ENGINE] Windows timer resolution: 15.6ms -> 1ms (timeBeginPeriod)",
+                  file=sys.stderr)
+    except Exception as _e:
+        print(f"[ENGINE] timeBeginPeriod skipped: {_e}", file=sys.stderr)
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 logging.basicConfig(
