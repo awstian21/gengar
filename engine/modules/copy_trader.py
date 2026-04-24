@@ -888,19 +888,32 @@ class CopyTrader:
             TG_STATE["redeem_fn"] = _tg_redeem
 
             # If SharedLogHub provided, register ChainWatcher handler (no own WSS)
+            # PERF Fase 2: arrancar ClobBookCache WS para reducir latencia /book
+            # de ~320ms a ~1ms en cache hits. Auto-subscribe dinámico desde _get_book.
+            try:
+                from core.clob_book_cache import get_clob_book_cache
+                _book_cache = get_clob_book_cache()
+                logging.info("[GENGAR] ClobBookCache WS iniciando...")
+            except Exception as _e:
+                _book_cache = None
+                logging.warning(f"[GENGAR] ClobBookCache no disponible: {_e}")
+
             if self._log_hub is not None:
                 self._log_hub.register(watcher._handle_log)
                 logging.info("[GENGAR] ChainWatcher usando SharedLogHub (sin WSS propio)")
-                await asyncio.gather(
-                    self._copy_loop(session),       # REST backup cada 8s
-                    self._profit_monitor(session),
-                )
+                tasks = [self._copy_loop(session), self._profit_monitor(session)]
+                if _book_cache is not None:
+                    tasks.append(_book_cache.run())
+                await asyncio.gather(*tasks)
             else:
-                await asyncio.gather(
-                    watcher.run(),                  # on-chain WebSocket (rápido)
+                tasks = [
+                    watcher.run(),                  # on-chain WebSocket
                     self._copy_loop(session),       # REST backup cada 8s
                     self._profit_monitor(session),
-                )
+                ]
+                if _book_cache is not None:
+                    tasks.append(_book_cache.run())
+                await asyncio.gather(*tasks)
 
     # ── Callback on-chain (ChainWatcher) ─────────────────────────────────────
 
@@ -2442,8 +2455,26 @@ class CopyTrader:
     async def _get_book(self, token_id: str) -> Optional[dict]:
         """
         Retorna ask, bid y profundidad estimada en USDC del mejor nivel del book.
-        Usa el CLOB client (síncrono) ejecutado en executor.
+
+        PERF Fase 2 (WebSocket):
+          1. Intenta cache WS primero (~1ms si fresh <5s)
+          2. Auto-subscribe el token si no estaba suscrito (para siguientes consultas)
+          3. Fallback a py_clob_client HTTP sync (~320ms) si cache miss/stale
         """
+        # ── 1. Cache WS (cache hit = latencia ~1ms) ───────────────────────────
+        try:
+            from core.clob_book_cache import get_clob_book_cache
+            _cache = get_clob_book_cache()
+            if _cache.is_fresh(token_id, max_age_ms=5000):
+                b = _cache.get_book(token_id)
+                if b and 0.01 <= b["ask"] <= 0.99:
+                    return {"ask": b["ask"], "bid": b["bid"], "depth_usdc": b["depth_usdc"]}
+            # No está suscrito o stale → suscribir ahora para próximas consultas
+            _cache.subscribe([token_id])
+        except Exception as e:
+            logging.debug(f"[BOOK] WS cache unavailable: {e}")
+
+        # ── 2. Fallback HTTP (py_clob_client sync) ───────────────────────────
         try:
             loop = asyncio.get_event_loop()
             book = await loop.run_in_executor(
@@ -2455,12 +2486,11 @@ class CopyTrader:
             if not asks:
                 return None
 
-            # Mejor ask y su liquidez disponible
             best_ask   = float(asks[0].price)
             best_bid   = float(bids[0].price) if bids else best_ask - 0.01
             depth_usdc = sum(
                 float(a.price) * float(a.size)
-                for a in asks[:3]               # top 3 niveles de ask
+                for a in asks[:3]
                 if float(a.price) <= best_ask * 1.02
             )
 
