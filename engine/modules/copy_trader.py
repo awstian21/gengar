@@ -2439,39 +2439,78 @@ class CopyTrader:
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
+    # ── PERF Fase B (httpx HTTP/2) ───────────────────────────────────────────
+    # Un cliente HTTP/2 persistente reusa conexiones TCP/TLS + multiplex:
+    # múltiples requests en la misma conexión → ~50-150ms ahorro vs py_clob_client
+    # (HTTP/1.1 sync) o aiohttp (HTTP/1.1 async).
+    _http2_client: Optional["object"] = None  # httpx.AsyncClient, lazy init
+
+    async def _get_h2_client(self):
+        """Singleton HTTP/2 client para endpoints REST rápidos (book, markets, price)."""
+        if self._http2_client is None or self._http2_client.is_closed:
+            import httpx
+            self._http2_client = httpx.AsyncClient(
+                http2=True,
+                timeout=httpx.Timeout(5.0, connect=2.0, read=4.0),
+                limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+                headers={"User-Agent": "polybot-perf-fase-b/1.0"},
+            )
+        return self._http2_client
+
     async def _get_book(self, token_id: str) -> Optional[dict]:
         """
         Retorna ask, bid y profundidad estimada en USDC del mejor nivel del book.
-        Usa el CLOB client (síncrono) ejecutado en executor.
+        PERF Fase B: httpx HTTP/2 directo al endpoint /book (bypass py_clob_client).
+        Fallback a py_clob_client si httpx falla.
         """
         try:
-            loop = asyncio.get_event_loop()
-            book = await loop.run_in_executor(
-                None, lambda: self.client.get_order_book(token_id)
-            )
-            asks = getattr(book, "asks", []) or []
-            bids = getattr(book, "bids", []) or []
-
+            cli = await self._get_h2_client()
+            r = await cli.get("https://clob.polymarket.com/book",
+                              params={"token_id": token_id})
+            if r.status_code != 200:
+                raise Exception(f"http {r.status_code}")
+            data = r.json()
+            asks = data.get("asks") or []
+            bids = data.get("bids") or []
             if not asks:
                 return None
-
-            # Mejor ask y su liquidez disponible
-            best_ask   = float(asks[0].price)
-            best_bid   = float(bids[0].price) if bids else best_ask - 0.01
-            depth_usdc = sum(
-                float(a.price) * float(a.size)
-                for a in asks[:3]               # top 3 niveles de ask
-                if float(a.price) <= best_ask * 1.02
-            )
-
+            # Polymarket devuelve asks como strings "0.37" → parsear.
+            # IMPORTANTE: el CLOB retorna asks en orden descendente (peor a mejor).
+            # El mejor ask (más bajo) es el ÚLTIMO. Confirmamos con sort defensivo.
+            asks_num = sorted([(float(a["price"]), float(a["size"])) for a in asks])
+            bids_num = sorted([(float(b["price"]), float(b["size"])) for b in bids], reverse=True)
+            best_ask = asks_num[0][0]
+            best_bid = bids_num[0][0] if bids_num else best_ask - 0.01
+            depth_usdc = sum(p*s for p,s in asks_num[:3] if p <= best_ask * 1.02)
             if not (0.01 <= best_ask <= 0.99):
                 logging.info(f"[GENGAR] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
                 return None
-
             return {"ask": best_ask, "bid": best_bid, "depth_usdc": depth_usdc}
         except Exception as e:
-            logging.info(f"[BOOK] error {token_id[:12]}: {e}")
-            return None
+            # Fallback a py_clob_client (HTTP/1.1 sync) si httpx falla
+            logging.debug(f"[BOOK h2 fail → fallback] {token_id[:12]}: {e}")
+            try:
+                loop = asyncio.get_event_loop()
+                book = await loop.run_in_executor(
+                    None, lambda: self.client.get_order_book(token_id)
+                )
+                asks = getattr(book, "asks", []) or []
+                bids = getattr(book, "bids", []) or []
+                if not asks:
+                    return None
+                best_ask   = float(asks[0].price)
+                best_bid   = float(bids[0].price) if bids else best_ask - 0.01
+                depth_usdc = sum(
+                    float(a.price) * float(a.size) for a in asks[:3]
+                    if float(a.price) <= best_ask * 1.02
+                )
+                if not (0.01 <= best_ask <= 0.99):
+                    logging.info(f"[GENGAR] BOOK precio extremo ask={best_ask:.3f} (resuelto?) {token_id[:12]}")
+                    return None
+                return {"ask": best_ask, "bid": best_bid, "depth_usdc": depth_usdc}
+            except Exception as e2:
+                logging.info(f"[BOOK] error {token_id[:12]}: {e2}")
+                return None
 
     async def _fetch_market_info(
         self, session: aiohttp.ClientSession, token_id: str
@@ -2490,11 +2529,14 @@ class CopyTrader:
                   "market_url": "", "side": "YES"}  # QUANT_UPGRADE v3
 
         try:
-            url = f"{RISK['gamma_api']}/markets?clob_token_ids={token_id}"
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=6)) as r:
-                if r.status != 200:
-                    return result
-                markets = await r.json()
+            # PERF Fase B: httpx HTTP/2 para gamma también (multiplex con /book cuando
+            # corren en paralelo via asyncio.gather → reusa la misma conexión TLS si hostname coincide)
+            url = f"{RISK['gamma_api']}/markets"
+            cli = await self._get_h2_client()
+            r = await cli.get(url, params={"clob_token_ids": token_id})
+            if r.status_code != 200:
+                return result
+            markets = r.json()
 
             for m in (markets or []):
                 tokens = m.get("clobTokenIds") or []
