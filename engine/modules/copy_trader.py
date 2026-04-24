@@ -265,16 +265,27 @@ LEADERS = [
         # Full activity cross-reference: PnL real -$143 en 54 unique cids.
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
-    # ── LUCKY — DESACTIVADO 2026-04-24 ──────────────────────────────────────
-    # Auditoría post-survivorship: ROI real -45.6% ($ -8,608 PnL).
-    # La "simulación histórica +$63 / WR 72%" se basó en /closed-positions sesgado.
-    # Cross-reference con /activity reveló que Lucky PIERDE dinero netamente.
-    # No copiar. Reactivar solo tras validar patrón real en blueprint nativo.
-    # {
-    #     "name":        "lucky",
-    #     "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
-    #     "budget_override": 10.00,
-    # },
+    # ── LUCKY — EXPERIMENTAL 2026-04-24 (budget $3 después audit) ───────────
+    # Contradicción aparente:
+    #   - Histórico wallet (1000+ trades): ROI real -45.6% ($-8,608)
+    #   - Nuestros 5 trades hoy (muestra chica): 3W/2L, +$5.51, 60% WR
+    # Posible que nuestros filtros [0.15, 0.85] excluyan sus peores trades.
+    # Experimental: $3 budget + KS diario $2 para acumular 30+ trades y concluir.
+    # Si WR<50% o pérdidas en 30 trades → desactivar definitivamente.
+    {
+        "name":        "lucky",
+        "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
+        "only_asset":  None,
+        "max_age_s":   60,
+        "max_slippage": 0.20,                       # más estricto vs 0.25 previo
+        "budget_override": 3.00,                    # $10 → $3 (experimental)
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_LUCKY_EXP", # tag "experimental" distinto
+        "max_concurrent_override": 2,                # reducido de 3
+        "price_range_override":    (0.15, 0.85),     # más estrecho vs (0.10, 0.95)
+        "daily_loss_limit":        2.00,             # hard KS $2/día
+    },
 ]
 
 # ── Plan de capital ────────────────────────────────────────────────────────────
