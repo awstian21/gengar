@@ -1088,11 +1088,13 @@ class CopyTrader:
                     )
                 continue
 
-            if not (RISK["min_price"] <= price <= RISK["max_price"]):
+            # Filtro de precio — per-leader override (p.ej. Lucky [0.10, 0.95])
+            _lr = leader.get("price_range_override")
+            _lmin, _lmax = _lr if _lr else (RISK["min_price"], RISK["max_price"])
+            if not (_lmin <= price <= _lmax):
                 logging.info(
                     f"[GENGAR] SKIP precio líder {price:.3f} fuera de "
-                    f"[{RISK['min_price']},{RISK['max_price']}] "
-                    f"{leader['name']} {title[:35]}"
+                    f"[{_lmin},{_lmax}] {leader['name']} {title[:35]}"
                 )
                 continue
             if self._open_usdc >= self._deployable():
