@@ -100,13 +100,15 @@ except Exception as e:
     logging.warning(f"[ENGINE] ArbScanner no disponible: {e}")
 
 _pattern_trader_cls = None
-# PatternTrader — TUMBADO 2026-04-23 por usuario (2 trades live, -$0.44, muestra ínfima, sin edge)
-# try:
-#     from engine.modules.pattern_trader import PatternTrader
-#     _pattern_trader_cls = PatternTrader
-#     logging.info("[ENGINE] PatternTrader disponible")
-# except Exception as e:
-#     logging.warning(f"[ENGINE] PatternTrader no disponible: {e}")
+# PatternTrader — REACTIVADO PAPER 2026-04-24 por usuario
+# BACKTEST_MODE=True en pattern_trader.py:176 → solo loguea señales, no opera.
+# Objetivo: acumular datos de signals para validar si vale la pena reactivar live.
+try:
+    from engine.modules.pattern_trader import PatternTrader
+    _pattern_trader_cls = PatternTrader
+    logging.info("[ENGINE] PatternTrader disponible (PAPER via BACKTEST_MODE=True)")
+except Exception as e:
+    logging.warning(f"[ENGINE] PatternTrader no disponible: {e}")
 
 _elite_copy_trader_cls = None
 try:
@@ -449,10 +451,13 @@ async def main():
     #     except Exception as e:
     #         logging.warning(f"[ENGINE] TraderAnalyzer no pudo instanciar: {e}")
 
-    # PatternTrader — DESACTIVADO 2026-04-23 por usuario (solo AutoBTC+GENGAR; nunca tuvo journal propio)
-    # if _pattern_trader_cls is not None:
-    #     pattern_trader = _pattern_trader_cls(client=client, kill_switch=kill_switch)
-    #     tasks.append(_safe_run("PatternTrader", pattern_trader.run()))
+    # PatternTrader — PAPER 2026-04-24 (BACKTEST_MODE=True lockeado en módulo)
+    # Se añade al gather solo para LOGEAR señales, NO ejecuta órdenes reales.
+    # Acumula datos para análisis futuro de sus patterns detectados.
+    if _pattern_trader_cls is not None:
+        pattern_trader = _pattern_trader_cls(client=client, kill_switch=kill_switch)
+        tasks.append(_safe_run("PatternTrader", pattern_trader.run()))
+        logging.info("[ENGINE] PatternTrader añadido [PAPER — BACKTEST_MODE=True]")
 
     # EliteCopyTrader — DESACTIVADO (2026-04-12)
     # Razón: 1W/1L en sesión real, $26 capital fragmentado en 20 wallets a $1.30c/u.
