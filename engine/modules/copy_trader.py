@@ -1575,6 +1575,23 @@ class CopyTrader:
         # Same-event dedup (solo para markets NO crypto_5m y leaders sin overlap)
         # Clasificamos market_type por título si caller no pasó uno explícito
         _mtype_early = classify_market(title) if market_type == "other" else market_type
+
+        # ── SAFETY FIX (2026-04-24): allowed_types check universal ─────────
+        # Antes: solo _poll_leader (REST) aplicaba allowed_types via _should_copy.
+        # _poll_positions_watchlist y _on_chain_signal saltaban esta verificación.
+        # Joe detectó "Will 2026 be the hottest year on record?" en watchlist —
+        # clasificado "other" pero su allowed_types={"weather"}. Solo el filtro
+        # price-extreme lo salvó por coincidencia. Ahora allowed_types aplica
+        # universalmente en cualquier entrada a _copy_trade.
+        _allowed = leader.get("allowed_types_override", self._ALLOWED_TYPES)
+        if _mtype_early not in _allowed:
+            logging.info(
+                f"[GENGAR] SKIP {leader_name} mtype={_mtype_early} not in "
+                f"allowed={sorted(_allowed)} {title[:35]}"
+            )
+            return False
+        # ────────────────────────────────────────────────────────────────────
+
         if _mtype_early != "crypto_5m" and not leader.get("allow_event_overlap", False):
             if self._same_event_position_exists(title):
                 logging.info(

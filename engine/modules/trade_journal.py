@@ -128,15 +128,27 @@ def classify_market(title: str) -> str:
 
     # 1a. Weather — checked before politics/sports. Markets like
     #     "Will the highest temperature in London be 17°C on April 24?"
-    #     "Will Seoul be warmer than 22°C?"
+    #     "Will 2026 be the hottest year on record?"
     # JoeTheMeteorologist is a specialist ($8.4K portfolio, +643% weather ROI real).
     _WEATHER_KW = (
+        # Temperature specific
         "temperature in ", "temperature be ", "highest temperature",
         "lowest temperature", "warmer than", "colder than",
         "celsius", "fahrenheit", "°c", "°f",
-        "will it rain ", "will it snow ", "rainfall",
         "daily high", "daily low", "dew point",
         "above freezing", "below freezing",
+        # Climate / records
+        "hottest year", "coldest year", "hottest month",
+        "coldest month", "hottest day", "coldest day",
+        "record high", "record low", "heat wave",
+        "cold snap", "climate record",
+        # Precipitation
+        "will it rain ", "will it snow ", "rainfall",
+        "snowfall", "precipitation", "inches of rain",
+        "inches of snow", "millimeters of rain",
+        # Storms / extreme
+        "hurricane",  "tropical storm", "tornado",
+        "blizzard", "named storm",
     )
     if any(k in t for k in _WEATHER_KW):
         return "weather"
