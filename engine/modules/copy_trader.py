@@ -145,31 +145,29 @@ WALLET = Account.from_key(CONFIG.poly_private_key).address
 #   rank450     → budget $12→$15 (performer verificado, genera señales reales)
 #   rank435     → budget $15→$18 (mejor WR del grupo, NBA + lower-leagues)
 LEADERS = [
+    # ── 2026-04-24 AUDITORÍA SURVIVORSHIP BIAS ──────────────────────────────
+    # /closed-positions solo muestra top wins. Cross-reference con /activity
+    # BUY + REDEEM reveló PnL real MUY diferente al claimed:
+    #   rank146: REAL -$56,587 (ROI -39.2%)  ❌ — DESACTIVADO
+    #   rank89:  REAL -$19,264 (ROI -16.0%)  ❌ — DESACTIVADO
+    #   rank97:  REAL +$388 (ROI +6.0%)      ✓ — mantenido budget reducido
+    # {
+    #     "name":        "rank146",
+    #     "wallet":      "0x38807741f9f8a18dd257286e7539b3175be5ab7d",
+    #     "budget_override": 10.0,
+    # },
+    # {
+    #     "name":        "rank89",
+    #     "wallet":      "0x9902cc1ffb582e079c902380b655fdc3afb534b3",
+    #     "budget_override": 15.0,
+    # },
     {
-        "name":        "rank146",     # WR=100% | $44K PNL | Turkish Süper Lig + EPL | avg $224
-        "wallet":      "0x38807741f9f8a18dd257286e7539b3175be5ab7d",
-        "only_asset":  None,
-        "max_age_s":   1800,          # 30 min — mercados de partido en curso
-        "max_slippage": 0.18,
-        "budget_override": 10.0,      # escalado $1.50→$10 | PAPER: sin riesgo real
-        "paper":       True,          # PAPER MODE 2026-04-19 — cambiar False tras 10 trades
-    },
-    {
-        "name":        "rank89",      # WR=100% | $111K PNL | Champions League | avg $611
-        "wallet":      "0x9902cc1ffb582e079c902380b655fdc3afb534b3",
-        "only_asset":  None,
-        "max_age_s":   1800,
-        "max_slippage": 0.15,
-        "budget_override": 15.0,      # escalado $1.50→$15 | PAPER: mayor track record
-        "paper":       True,
-    },
-    {
-        "name":        "rank97",      # WR=100% | $95K PNL | Serie A + EPL | avg $228
+        "name":        "rank97",      # Audit 2026-04-24: ROI real +6.0% (marginal positivo)
         "wallet":      "0x5eeb2911bf927d7ded5fccf150293105ef7e01b2",
         "only_asset":  None,
         "max_age_s":   1800,
         "max_slippage": 0.18,
-        "budget_override": 12.0,      # escalado $1.50→$12 | PAPER
+        "budget_override": 5.0,       # reducido $12→$5 post-audit
         "paper":       True,
     },
     # swisstony eliminado 2026-04-17: WR live -$5.16 neto, sustituido por GENGAR budget
@@ -195,94 +193,88 @@ LEADERS = [
     # Backtest GENGAR 100M trades: WR=1.00, Sharpe MC>51, Kelly>0.97, p_ruin=0
     # Live audit: +$71.09 en 46 trades (WR 50%) — principal fuente de ganancia.
     # Budget subido $1→$2 (top1-6) y $1.5→$3 (top7 whale) tras milestone validado.
+    # 2026-04-24 AUDITORÍA POST-SURVIVORSHIP: PnL real según /activity cross-reference
+    # gengar_top1: ROI real -17.4% (-$212)  — comentado
+    # gengar_top2: ROI real -1.2% break-even — mínimo
+    # gengar_top3: ROI real +18.3% (+$803)  ⭐ ÚNICO winner sólido — boost a $15
+    # gengar_top4: ROI real +9.2% (+$526)   ✓ latency-friendly — boost a $10
+    # gengar_top5: ROI real +9.5% (+$264)   — marginal, $3
+    # gengar_top6: ROI real negativo — comentado
+    # {
+    #     "name":        "gengar_top1",
+    #     "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
+    #     "budget_override": 2.00,  # real ROI -17.4%
+    # },
     {
-        "name":        "gengar_top1",  # 0x2055b6a6 | Sharpe 58.9 | BTC/ETH 5m+15m | 531 trades/día
-        "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
-        "only_asset":  None,
-        "max_age_s":   600,
-        "max_slippage": 0.20,
-        "budget_override": 2.00,
-    },
-    {
-        "name":        "gengar_top2",  # 0xeafbd9f0 | Sharpe 55.8 | BTC/SOL 5m | 276/día
+        "name":        "gengar_top2",
         "wallet":      "0xeafbd9f06a2294a6ee33d13cc42d14f796c8f246",
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.20,
-        "budget_override": 2.00,
+        "budget_override": 2.00,  # real ROI -1.2% break-even — mantenemos mínimo
     },
     {
-        "name":        "gengar_top3",  # 0xaf2ebcdf | Sharpe 53.6 | BTC 5m | 830 trades/día (más activa)
+        "name":        "gengar_top3",  # ⭐ Audit 2026-04-24: ROI real +18.3%, PnL +$803 (único ganador sólido)
         "wallet":      "0xaf2ebcdfadc60f8c56549d2663ce05fc3d66dd28",
         "only_asset":  None,
-        "max_age_s":   600,
+        "max_age_s":   120,            # más estricto (crypto fresh)
         "max_slippage": 0.20,
-        "budget_override": 2.00,
+        "budget_override": 15.00,      # $2 → $15 (5× boost vs previo $2)
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP3",
+        "max_concurrent_override": 4,
+        "price_range_override":    (0.10, 0.95),
+        "daily_loss_limit":        5.00,
     },
     {
-        "name":        "gengar_top4",  # 0x636a7413 | Sharpe 54.1 | BTC 15m | avg $17.7
+        "name":        "gengar_top4",  # ✓ Audit 2026-04-24: ROI real +9.2%, latency-friendly (median 713s TTR)
         "wallet":      "0x636a7413ab8cee5e5689c038aeb5abc432e41140",
         "only_asset":  None,
-        "max_age_s":   1200,
+        "max_age_s":   180,             # menos estricto (15m markets, más tiempo)
         "max_slippage": 0.20,
-        "budget_override": 2.00,
+        "budget_override": 10.00,       # $2 → $10
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP4",
+        "max_concurrent_override": 3,
+        "price_range_override":    (0.30, 0.65),  # gengar_top4 entra 0.40-0.55 avg (mean reversion 15m)
+        "daily_loss_limit":        4.00,
     },
     {
-        "name":        "gengar_top5",  # 0x0a67dce5 | Sharpe 53.6 | BTC 5m | 609/día | avg $52.9
+        "name":        "gengar_top5",  # Audit: ROI real +9.5% marginal
         "wallet":      "0x0a67dce598eded48079fa02d3fa9745cd08988e2",
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.20,
-        "budget_override": 2.00,
+        "budget_override": 3.00,  # $2 → $3 bump modesto
     },
+    # {
+    #     "name":        "gengar_top6",
+    #     "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
+    #     # real ROI cerca de break-even, micro-size no justifica
+    # },
     {
-        "name":        "gengar_top6",  # 0x76db03e1 | Sharpe 58.1 | BTC 5m+15m | ROI 65%
-        "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
-        "only_asset":  None,
-        "max_age_s":   1200,
-        "max_slippage": 0.20,
-        "budget_override": 2.00,
-    },
-    {
-        "name":        "gengar_top7",  # 0x3d322396 | Sharpe 51.3 | BTC whale $227K PnL | avg $425
+        "name":        "gengar_top7",
         "wallet":      "0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7",
         "only_asset":  None,
-        "max_age_s":   90,              # 2026-04-24: 1200→90 (crypto 5/15m, señal fresh crítica)
-        "max_slippage": 0.20,
-        "budget_override": 15.00,       # 2026-04-24: $3→$15 (5× boost; WR 100% 50 trades, ROI +73.1%)
-        # Análisis 2026-04-24 de wallet: 50 closed positions, 100% WR, ROI +73%.
-        # Mismo tratamiento que Lucky pero con datos MÁS sólidos.
-        "allowed_types_override":  {"crypto_5m", "other"},    # opera crypto_updown_short
-        "allow_event_overlap":     True,                       # coexiste con Lucky y AutoBTC
-        "strategy_tag":            "COPY_GTOP7",               # label en journal
-        "max_concurrent_override": 5,                          # whale opera múltiples mercados simul
-        "price_range_override":    (0.05, 0.95),               # captura también tail [0.00-0.15) ROI +90%
-        "daily_loss_limit":        5.00,                       # KS diario, 1/3 del budget
+        "max_age_s":   1200,
+        "max_slippage": 0.18,
+        "budget_override": 3.00,       # 2026-04-24 REVERTED: audit ROI real -0.6% (break-even)
+        # Boost previo a $15 basado en /closed-positions sesgado.
+        # Full activity cross-reference: PnL real -$143 en 54 unique cids.
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
-    # ── StacyOnChain top wallet (reactivado 2026-04-23) ──────────────────────
-    # luckynumberthirteen: 100% btc-updown-15m mecánico, avg entry $0.49,
-    # tickets medios $4-6 (max $30). Hold-to-settle (0 sells en 978 trades).
-    # Estrategia: mechanical 15-min BTC — presumiblemente señal micro-estructural
-    # (order-book imbalance o mean reversion). Compatible con AutoBTC pero
-    # distinto tipo de edge. Label "COPY_LUCKY" para distinguir en journal.
-    {
-        "name":        "lucky",        # 0xd4253cf0 | StacyOnChain top #6 | $22K PNL
-        "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
-        "only_asset":  None,
-        "max_age_s":   60,              # 15-min markets: entrar rápido para tener runway
-        "max_slippage": 0.25,
-        "budget_override": 10.00,       # 2026-04-23b: $5→$10 (simulación histórica +$63 en 22d con A4)
-        # Overrides ESPECÍFICOS para Lucky:
-        "allowed_types_override": {"crypto_5m", "other"},   # permitir crypto_5m (BTC-updown-15m)
-        "allow_event_overlap":    True,                      # no bloquear si AutoBTC ya tiene pos
-        "strategy_tag":           "COPY_LUCKY",              # label explícito para journal
-        "max_concurrent_override": 3,                        # permitir 3 posiciones simultáneas (15-min mkts se solapan)
-        # Filtro A4 [0.10, 0.95]: elimina bucket $0.05-$0.10 (0W/3L histórico = dinero muerto)
-        # Simulación real 22d: +$63 vs A1 +$60 vs A2 +$55, Max DD $4, WR 72%
-        "price_range_override":   (0.10, 0.95),              # override sobre RISK[min/max_price]
-        "daily_loss_limit":       4.00,                      # KS diario $4 (peor día histórico 04-21)
-    },
+    # ── LUCKY — DESACTIVADO 2026-04-24 ──────────────────────────────────────
+    # Auditoría post-survivorship: ROI real -45.6% ($ -8,608 PnL).
+    # La "simulación histórica +$63 / WR 72%" se basó en /closed-positions sesgado.
+    # Cross-reference con /activity reveló que Lucky PIERDE dinero netamente.
+    # No copiar. Reactivar solo tras validar patrón real en blueprint nativo.
+    # {
+    #     "name":        "lucky",
+    #     "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
+    #     "budget_override": 10.00,
+    # },
 ]
 
 # ── Plan de capital ────────────────────────────────────────────────────────────

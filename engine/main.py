@@ -221,6 +221,15 @@ try:
 except Exception as e:
     logging.warning(f"[ENGINE] DailyBTC no disponible: {e}")
 
+# ── AutoBlueprint — native strategy PAPER ONLY (2026-04-24) ──────────────────
+_auto_blueprint_cls = None
+try:
+    from engine.modules.auto_blueprint import AutoBlueprint, _BLUEPRINT_PAPER_LOCKED
+    _auto_blueprint_cls = AutoBlueprint
+    logging.info(f"[ENGINE] AutoBlueprint disponible (PAPER={_BLUEPRINT_PAPER_LOCKED})")
+except Exception as e:
+    logging.warning(f"[ENGINE] AutoBlueprint no disponible: {e}")
+
 _vatic_sniper_cls = None
 try:
     from engine.modules.vatic_sniper import VaticSniper
@@ -538,6 +547,16 @@ async def main():
             logging.info("[ENGINE] DailyBTC añadido [LIVE bankroll=$10]")
         except Exception as e:
             logging.warning(f"[ENGINE] DailyBTC no disponible: {e}")
+
+    # AutoBlueprint — native strategy PAPER ONLY (extraído de gengar_top4 pattern)
+    # _BLUEPRINT_PAPER_LOCKED=True hardcoded. Solo loguea signals, no ejecuta.
+    if _auto_blueprint_cls is not None:
+        try:
+            auto_blueprint = _auto_blueprint_cls()
+            tasks.append(_safe_run("AutoBlueprint", auto_blueprint.run()))
+            logging.info("[ENGINE] AutoBlueprint añadido [PAPER_LOCKED=True]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AutoBlueprint no pudo instanciar: {e}")
 
     # SharedLogHub — ACTIVO: single WSS for OrderFilled → ChainWatcher + Whale + Bracket
     # FIX 0a (apply_engine_fixes.py): removed handler_count check (race condition).
