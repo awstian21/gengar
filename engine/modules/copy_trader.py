@@ -247,9 +247,17 @@ LEADERS = [
         "name":        "gengar_top7",  # 0x3d322396 | Sharpe 51.3 | BTC whale $227K PnL | avg $425
         "wallet":      "0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7",
         "only_asset":  None,
-        "max_age_s":   1200,
-        "max_slippage": 0.18,
-        "budget_override": 3.00,
+        "max_age_s":   90,              # 2026-04-24: 1200→90 (crypto 5/15m, señal fresh crítica)
+        "max_slippage": 0.20,
+        "budget_override": 15.00,       # 2026-04-24: $3→$15 (5× boost; WR 100% 50 trades, ROI +73.1%)
+        # Análisis 2026-04-24 de wallet: 50 closed positions, 100% WR, ROI +73%.
+        # Mismo tratamiento que Lucky pero con datos MÁS sólidos.
+        "allowed_types_override":  {"crypto_5m", "other"},    # opera crypto_updown_short
+        "allow_event_overlap":     True,                       # coexiste con Lucky y AutoBTC
+        "strategy_tag":            "COPY_GTOP7",               # label en journal
+        "max_concurrent_override": 5,                          # whale opera múltiples mercados simul
+        "price_range_override":    (0.05, 0.95),               # captura también tail [0.00-0.15) ROI +90%
+        "daily_loss_limit":        5.00,                       # KS diario, 1/3 del budget
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
     # ── StacyOnChain top wallet (reactivado 2026-04-23) ──────────────────────
