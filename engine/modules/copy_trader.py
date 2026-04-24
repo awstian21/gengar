@@ -193,18 +193,28 @@ LEADERS = [
     # Backtest GENGAR 100M trades: WR=1.00, Sharpe MC>51, Kelly>0.97, p_ruin=0
     # Live audit: +$71.09 en 46 trades (WR 50%) — principal fuente de ganancia.
     # Budget subido $1→$2 (top1-6) y $1.5→$3 (top7 whale) tras milestone validado.
-    # 2026-04-24 AUDITORÍA POST-SURVIVORSHIP: PnL real según /activity cross-reference
-    # gengar_top1: ROI real -17.4% (-$212)  — comentado
-    # gengar_top2: ROI real -1.2% break-even — mínimo
-    # gengar_top3: ROI real +18.3% (+$803)  ⭐ ÚNICO winner sólido — boost a $15
-    # gengar_top4: ROI real +9.2% (+$526)   ✓ latency-friendly — boost a $10
-    # gengar_top5: ROI real +9.5% (+$264)   — marginal, $3
-    # gengar_top6: ROI real negativo — comentado
-    # {
-    #     "name":        "gengar_top1",
-    #     "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
-    #     "budget_override": 2.00,  # real ROI -17.4%
-    # },
+    # 2026-04-24 RE-AUDIT — agent anterior tenía cálculo INCORRECTO.
+    # Método directo: sum(price×size de BUYs) vs sum(usdcSize de REDEEMs) por conditionId.
+    # gengar_top1: ROI +355% (+$789, 137 resolved, 1.5% hedge = DIRECCIONAL)  ⭐⭐⭐
+    # gengar_top3: ROI +28.5% (+$883, 251 resolved, 76% hedge)  ⭐
+    # gengar_top4: ROI +17.4% (+$820, 906 resolved, 78% hedge)  ✓
+    # gengar_top5: ROI +84.2% (+$1374, 157 resolved, 17% hedge) ⭐⭐
+    # gengar_top6: ROI +171% (+$667, 208 resolved, 3% hedge = DIRECCIONAL) ⭐⭐
+    # gengar_top7: ROI +72.4% (+$10K, 58 resolved, 19% hedge) ⭐⭐
+    {
+        "name":        "gengar_top1",  # RE-ACTIVADO 2026-04-24: ROI +355% REAL
+        "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
+        "only_asset":  None,
+        "max_age_s":   120,
+        "max_slippage": 0.20,
+        "budget_override": 10.00,      # desactivado estaba mal
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP1",
+        "max_concurrent_override": 3,
+        "price_range_override":    (0.10, 0.95),
+        "daily_loss_limit":        4.00,
+    },
     {
         "name":        "gengar_top2",
         "wallet":      "0xeafbd9f06a2294a6ee33d13cc42d14f796c8f246",
@@ -242,27 +252,46 @@ LEADERS = [
         "daily_loss_limit":        4.00,
     },
     {
-        "name":        "gengar_top5",  # Audit: ROI real +9.5% marginal
+        "name":        "gengar_top5",  # RE-AUDIT: ROI +84.2% real (agent dijo +9.5% INCORRECTO)
         "wallet":      "0x0a67dce598eded48079fa02d3fa9745cd08988e2",
         "only_asset":  None,
-        "max_age_s":   600,
+        "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 3.00,  # $2 → $3 bump modesto
+        "budget_override": 10.00,      # $3 → $10 post-re-audit
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP5",
+        "max_concurrent_override": 3,
+        "price_range_override":    (0.10, 0.95),
+        "daily_loss_limit":        4.00,
     },
-    # {
-    #     "name":        "gengar_top6",
-    #     "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
-    #     # real ROI cerca de break-even, micro-size no justifica
-    # },
     {
-        "name":        "gengar_top7",
+        "name":        "gengar_top6",  # RE-ACTIVADO: ROI +171% REAL (agent dijo negativo INCORRECTO)
+        "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
+        "only_asset":  None,
+        "max_age_s":   120,
+        "max_slippage": 0.20,
+        "budget_override": 8.00,
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP6",
+        "max_concurrent_override": 3,
+        "price_range_override":    (0.10, 0.95),
+        "daily_loss_limit":        3.00,
+    },
+    {
+        "name":        "gengar_top7",  # RE-AUDIT 2026-04-24: ROI +72.4% REAL (+$10,177 en 58 resolved)
         "wallet":      "0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7",
         "only_asset":  None,
-        "max_age_s":   1200,
-        "max_slippage": 0.18,
-        "budget_override": 3.00,       # 2026-04-24 REVERTED: audit ROI real -0.6% (break-even)
-        # Boost previo a $15 basado en /closed-positions sesgado.
-        # Full activity cross-reference: PnL real -$143 en 54 unique cids.
+        "max_age_s":   120,
+        "max_slippage": 0.20,
+        "budget_override": 15.00,      # revert del revert — agent reportó mal -0.6%
+        "allowed_types_override":  {"crypto_5m", "other"},
+        "allow_event_overlap":     True,
+        "strategy_tag":            "COPY_GTOP7",
+        "max_concurrent_override": 5,
+        "price_range_override":    (0.10, 0.95),
+        "daily_loss_limit":        5.00,
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
     # ── LUCKY — EXPERIMENTAL 2026-04-24 (budget $3 después audit) ───────────
@@ -328,7 +357,7 @@ CAPITAL_RULES = {
     "drawdown_pause":     0.15,   # pause if session PnL < -15% of copy budget — más estricto
     # Hard caps de gasto total (previene acumulación silenciosa)
     "max_daily_spend":    15.00,  # máx $15 gastado en nuevas posiciones por día
-    "max_total_deployed": 35.00,  # Opción B 2026-04-23: $30→$35 max deployed copy
+    "max_total_deployed": 55.00,  # 2026-04-24 re-audit: $35→$55 (más leaders confirmados ganadores)
 }
 
 # ── Parámetros de riesgo ──────────────────────────────────────────────────────
