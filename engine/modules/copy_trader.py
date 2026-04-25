@@ -295,19 +295,24 @@ LEADERS = [
         "poll_s_override":         0.5,
     },
     {
-        "name":        "gengar_top7",  # RE-AUDIT 2026-04-24: ROI +72.4% REAL (+$10,177 en 58 resolved)
+        # GTOP7 — DESACTIVADO 2026-04-25 tras 486 señales 0 fills:
+        # Patrón actual: bet contrarian DOWN @ 0.23 cuando market resuelve UP
+        # → 100% rejected por "precio extremo 0.99" (correctamente).
+        # Histórico +72.4% ROI ya no se materializa, edge parece decaído.
+        # Budget $0.01 = paper effective. Re-auditar en 30 días.
+        "name":        "gengar_top7",
         "wallet":      "0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 15.00,      # revert del revert — agent reportó mal -0.6%
+        "budget_override": 0.01,          # DESACTIVADO (era $15)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP7",
-        "max_concurrent_override": 5,
+        "max_concurrent_override": 1,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        5.00,
-        "poll_s_override":         0.5,   # hot leader
+        "daily_loss_limit":        0.05,  # KS instantáneo
+        "poll_s_override":         0.5,   # sigue logueando para data
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
     # ── LUCKY — EXPERIMENTAL 2026-04-24 (budget $3 después audit) ───────────
@@ -360,8 +365,10 @@ LEADERS = [
         "poll_s_override":         30.0,             # slow poll — weather no es crypto 5m
         # 2026-04-24 23:XX UTC — añadido tras Joe copió "hottest year 2026"
         # que resuelve diciembre (8 meses atascado). Solo copiar weather
-        # corto (diario/semanal). Ignora markets anuales.
-        "max_days_to_expiry":      3.0,              # máx 3 días hasta resolución
+        # corto. 2026-04-25: 3→7 días tras 670 SKIPs por max_days (97%
+        # señales rechazadas). 7 días captura weather diario+semanal sin
+        # quedarse en markets mensuales/anuales.
+        "max_days_to_expiry":      7.0,              # máx 7 días hasta resolución
     },
 ]
 
