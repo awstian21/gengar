@@ -1262,8 +1262,14 @@ class CopyTrader:
                 continue
             try:
                 await self._poll_leader(session, leader)
+            except asyncio.TimeoutError:
+                logging.warning(f"[GENGAR] {name} poll timeout (8s)")
+            except aiohttp.ClientError as e:
+                logging.warning(f"[GENGAR] {name} poll client error: {type(e).__name__}: {e}")
             except Exception as e:
-                logging.error(f"[GENGAR] {name} poll error: {e}")
+                # Antes: f'poll error: {e}' → mensaje vacío si exc no tiene str
+                # Ahora: type + repr para diagnóstico real
+                logging.error(f"[GENGAR] {name} poll error: {type(e).__name__}: {e or repr(e)}")
             await asyncio.sleep(poll_s)
 
     async def _watchlist_worker(self, session: aiohttp.ClientSession):
@@ -1278,7 +1284,7 @@ class CopyTrader:
                 try:
                     await self._poll_positions_watchlist(session, leader)
                 except Exception as e:
-                    logging.debug(f"[WATCHLIST] {leader.get('name','?')} error: {e}")
+                    logging.debug(f"[WATCHLIST] {leader.get('name','?')} error: {type(e).__name__}: {e or repr(e)}")
             await asyncio.sleep(60)
 
     async def _period_tracker_worker(self):
