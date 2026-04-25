@@ -1,6 +1,31 @@
 # Wallet Analysis — Knowledge Base
-_Updated: 2026-04-24 (session: eager-hellman-18faa9)_
+_Updated: 2026-04-24 (session: eager-hellman-18faa9 — added late_grammar)_
 _Purpose: Persistent learnings so next analysis doesn't redo prior work._
+
+## 🆕 2026-04-24 — Added late_grammar as Tier S winner
+
+- Wallet: `0x7347d3291b321d2ee8d43d24aff244e7fb8c3d35` ("Late-Grammar")
+- TRUE ROI **+41.6%** on N=487 resolved cids (PnL +$7,705 on $18,505 spent)
+- WR 70.6%, top-1 cid concentration 3.4%, $33K on-chain
+- Replaces gengar_top7 in LEADERS config
+- Discovery method: `data-api.polymarket.com/trades` firehose poll over 7min,
+  aggregated by `proxyWallet`, filtered for crypto-updown BUYs N>=10, then deep-audited
+  the top 8 via `/activity` 3000-event paginated dump.
+- Full report: `research/new_wallet_candidate.md`
+- Raw data: `research/_raw/_candidates/late_grammar/`
+
+### Lesson learned: lb-api.polymarket.com leaderboard endpoints
+- `lb-api.polymarket.com/profit?window=*` only accepts `window=All` (other values 400-error).
+- `period=` parameter is silently ignored — always returns all-time PnL.
+- Top wallets returned are $1M-$22M whales (Theo4, HorizonSplendidView) — not replicable.
+- For retail-sized candidates, use `/trades` firehose aggregation instead.
+
+### REDEEM event schema gotcha
+- REDEEM events have `outcomeIndex: 999` (placeholder, not real outcome).
+- Cannot match BUY (cid, oi) ↔ REDEEM (cid, oi) directly.
+- Use **net PnL by cid** (sum redeemed_usdc – sum spent_usdc per conditionId) as the
+  reliable metric. WR by cid: `pnl > 0`.
+
 
 ---
 
@@ -83,10 +108,11 @@ Raw data dumps: `research/_raw/<wallet>/{activity.json, closed.json, positions.j
 
 | Wallet | Address | TRUE ROI | Last Audit | Key Pattern |
 |---|---|---|---|---|
+| **late_grammar** ⭐ NEW | 0x7347d3291b321d2ee8d43d24aff244e7fb8c3d35 | **+41.6%** (N=487 res) | 2026-04-24 | 2510 BUYs, BTC 40% + ETH 45% + XRP 10%, **50/50 5m/15m**, balanced UP/DOWN 50.6%, $8.79 avg ticket. Top-1 cid = 3.4% (zero concentration). Proxy nonce=1, on-chain $33K USDC. **Replaces gengar_top7** |
 | **gengar_top3** | 0xaf2ebcdfadc60f8c56549d2663ce05fc3d66dd28 | **+18.3%** / **+28.5%** (re-audit) | 2026-04-24 | 2745 BUYs, BTC-5m 100%, avg $0.34 entry. EOA (nonce=2594) — may have external signal |
 | **gengar_top4** | 0x636a7413ab8cee5e5689c038aeb5abc432e41140 | **+9.2%** / **+17.4%** (re-audit) | 2026-04-24 | BTC-15m + ETH-15m (73/27), balanced UP/DOWN, early window entry (median 713s TTR). ⭐ **Best latency-insensitive wallet** — blueprint pattern source |
 | **gengar_top5** | 0x0a67dce598eded48079fa02d3fa9745cd08988e2 | **+9.5%** / **+84.2%** (re-audit) | 2026-04-24 | 2511 BUYs, 99% BTC-5m, flat $1.10 sizing (CV 0.06). 58% WR on 222 resolved |
-| **gengar_top7** | 0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7 | **-0.6%** / **+72.4%** (re-audit) | 2026-04-24 | 2777 BUYs, 100% BTC. **74% DOWN bias** (unusual). $14.8K balance on-chain. First audit said -0.6% but re-audit found +72.4% |
+| **gengar_top7** | 0x3d322396ab1447ffa9d2974f5c61f8d834caa2a7 | **-0.6%** / **+72.4%** (re-audit) → **DEACTIVATED 2026-04-25** (486 losing live signals; 74% DOWN bias failed in UP-trending market) | 2026-04-25 | Replaced by late_grammar |
 | **rank97** | 0x5eeb2911bf927d7ded5fccf150293105ef7e01b2 | **+6.0%** | 2026-04-24 | 2789 BUYs, 64% "other" + 35% sports, $2.30 avg. Standalone balance $2,834 |
 
 ### Tier B — BORDERLINE / SMALL (monitor, don't scale)

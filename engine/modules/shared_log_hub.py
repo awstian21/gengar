@@ -32,6 +32,11 @@ _DRPC_WSS       = "wss://polygon.drpc.org"
 _BLOCKPI_WSS    = "wss://polygon.blockpi.network/v1/ws/public"
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
+
+def _pad_topic_address(addr: str) -> str:
+    """Convierte address a topic 32-byte format (left-pad with 12 zero bytes)."""
+    return "0x" + addr.lower().lstrip("0x").rjust(64, "0")
+
 LogHandler = Callable[[dict], Awaitable[None]]
 
 
@@ -48,7 +53,13 @@ class SharedLogHub:
         await hub.run()  # runs forever, one WSS connection
     """
 
-    def __init__(self):
+    def __init__(self, leader_wallets: list[str] | None = None):
+        """
+        leader_wallets: lista de addresses para filtrar server-side.
+        Si None, suscribe a todos los OrderFilled (legacy, alto consumo CU).
+        Si list, suscribe SOLO eventos donde maker O taker está en la lista.
+        Reducción de CU típica: 99%+ (de ~200K events/día → ~50/día).
+        """
         self._handlers: list[LogHandler] = []
         self._premium_wss = derive_polygon_wss()
         self._use_premium = bool(self._premium_wss)
@@ -56,6 +67,19 @@ class SharedLogHub:
         self._drpc_disabled_until:    float = 0.0
         self._blockpi_disabled_until: float = 0.0
         self._log_count: int = 0
+        # Pre-compute padded topics para filter server-side
+        if leader_wallets:
+            self._padded_wallets = [_pad_topic_address(w) for w in leader_wallets]
+            logging.info(
+                f"[LOG_HUB] Filter ENABLED: {len(self._padded_wallets)} wallets "
+                f"(reducción esperada CU ~99%)"
+            )
+        else:
+            self._padded_wallets = []
+            logging.warning(
+                "[LOG_HUB] NO wallet filter — subscribed to ALL OrderFilled "
+                "(alto consumo CU, considera pasar leader_wallets)"
+            )
 
     def register(self, handler: LogHandler) -> None:
         """Register a coroutine handler that receives raw log dicts."""
@@ -151,23 +175,52 @@ class SharedLogHub:
         async with websockets.connect(
             wss_url, ping_interval=20, ping_timeout=10
         ) as ws:
-            await ws.send(json.dumps({
-                "jsonrpc": "2.0",
-                "id":      1,
-                "method":  "eth_subscribe",
-                "params":  ["logs", {
-                    "address": _CTF_EXCHANGE,
-                    "topics":  [_ORDER_FILLED],
-                }],
-            }))
-            raw = await asyncio.wait_for(ws.recv(), timeout=5)
-            resp = json.loads(raw)
-            sub_id = resp.get("result", "?")
-            logging.info(
-                f"[LOG_HUB] Suscrito a OrderFilled [{rpc_label}] "
-                f"(sub={sub_id[:8]}...) → "
-                f"{len(self._handlers)} handlers"
-            )
+            # CU OPTIMIZATION (2026-04-25): si tenemos wallet filter, usar 2 subs:
+            # - Sub A: topics=[sig, null, [leaders]]      → maker es leader
+            # - Sub B: topics=[sig, null, null, [leaders]] → taker es leader
+            # Server-side filter reduce traffic ~99% (de ~200K events/día → ~50)
+            # Sin filter → 1 sub legacy (toda la actividad de CTF Exchange)
+            if self._padded_wallets:
+                # Sub A: maker filter (topic[2])
+                await ws.send(json.dumps({
+                    "jsonrpc": "2.0", "id": 1, "method": "eth_subscribe",
+                    "params": ["logs", {
+                        "address": _CTF_EXCHANGE,
+                        "topics":  [_ORDER_FILLED, None, self._padded_wallets],
+                    }],
+                }))
+                raw_a = await asyncio.wait_for(ws.recv(), timeout=5)
+                sub_a = json.loads(raw_a).get("result", "?")
+                # Sub B: taker filter (topic[3])
+                await ws.send(json.dumps({
+                    "jsonrpc": "2.0", "id": 2, "method": "eth_subscribe",
+                    "params": ["logs", {
+                        "address": _CTF_EXCHANGE,
+                        "topics":  [_ORDER_FILLED, None, None, self._padded_wallets],
+                    }],
+                }))
+                raw_b = await asyncio.wait_for(ws.recv(), timeout=5)
+                sub_b = json.loads(raw_b).get("result", "?")
+                logging.info(
+                    f"[LOG_HUB] Filtered subs [{rpc_label}] → maker={sub_a[:8]} "
+                    f"taker={sub_b[:8]} ({len(self._padded_wallets)} wallets, "
+                    f"{len(self._handlers)} handlers)"
+                )
+            else:
+                # Legacy: subscribe to all OrderFilled
+                await ws.send(json.dumps({
+                    "jsonrpc": "2.0", "id": 1, "method": "eth_subscribe",
+                    "params":  ["logs", {
+                        "address": _CTF_EXCHANGE,
+                        "topics":  [_ORDER_FILLED],
+                    }],
+                }))
+                raw = await asyncio.wait_for(ws.recv(), timeout=5)
+                sub_id = json.loads(raw).get("result", "?")
+                logging.info(
+                    f"[LOG_HUB] Suscrito a OrderFilled [{rpc_label}] "
+                    f"(sub={sub_id[:8]}, NO filter) → {len(self._handlers)} handlers"
+                )
 
             # Use explicit recv loop with timeout instead of async-for so we
             # can detect a silent PublicNode subscription that stays alive

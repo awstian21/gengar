@@ -366,10 +366,20 @@ async def main():
     # ─────────────────────────────────────────────────────────────────────────────
 
     # SharedLogHub — single eth_subscribe for OrderFilled, shared by 3 consumers
+    # CU OPTIMIZATION (2026-04-25): pasar leader wallets para filter server-side.
+    # Reduce CU consumption ~99% (de ~200K events/día a ~50) en dRPC.
     log_hub = None
     if _shared_log_hub_cls is not None:
-        log_hub = _shared_log_hub_cls()
-        logging.info("[ENGINE] SharedLogHub creado — consolidando eth_subscribe")
+        try:
+            from engine.modules.copy_trader import LEADERS as _LEADERS
+            _leader_wallets = [L["wallet"] for L in _LEADERS if L.get("wallet")]
+        except Exception:
+            _leader_wallets = []
+        log_hub = _shared_log_hub_cls(leader_wallets=_leader_wallets)
+        logging.info(
+            f"[ENGINE] SharedLogHub creado — server-side filter: "
+            f"{len(_leader_wallets)} wallets"
+        )
 
     copy_trader  = CopyTrader(client=client, bankroll=bankroll_effective,
                               kill_switch=kill_switch, log_hub=log_hub)
