@@ -322,15 +322,20 @@ LEADERS = [
         "wallet":      "0xd4253cf046d1e7080c2bab443737710d55a9c0e4",
         "only_asset":  None,
         "max_age_s":   60,
-        "max_slippage": 0.20,                       # más estricto vs 0.25 previo
-        "budget_override": 3.00,                    # $10 → $3 (experimental)
+        "max_slippage": 0.20,
+        # 2026-04-24 23:XX UTC — DESACTIVADO tras 0W/3L consecutive
+        # (-$4.60 en últimos 3 trades hoy: ETH 12:19, SOL 20:31, SOL 21:48)
+        # Histórico wallet -45.6% ROI confirmando en nuestra muestra.
+        # Budget a $0.01 = paper effective. Seguimos logueando signals vía
+        # MilestoneAlerter. Re-activar cuando N=30 validation dispare.
+        "budget_override": 0.01,                    # DESACTIVADO (era $3)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
-        "strategy_tag":            "COPY_LUCKY_EXP", # tag "experimental" distinto
-        "max_concurrent_override": 2,                # reducido de 3
-        "price_range_override":    (0.15, 0.85),     # más estrecho vs (0.10, 0.95)
-        "daily_loss_limit":        2.00,             # hard KS $2/día
-        "poll_s_override":         0.5,              # LATENCY FIX #3: hottest leader
+        "strategy_tag":            "COPY_LUCKY_EXP",
+        "max_concurrent_override": 1,                # minimo (era 2)
+        "price_range_override":    (0.15, 0.85),
+        "daily_loss_limit":        0.05,             # stop at 5c (era $2)
+        "poll_s_override":         0.5,              # sigue detectando para data
     },
     # ── JoeTheMeteorologist — WEATHER SHADOW-COPY (2026-04-24) ──────────────
     # Especialista weather con on-chain portfolio $8,441.24, 400/500 BUYs weather,
@@ -353,6 +358,10 @@ LEADERS = [
         "price_range_override":    (0.08, 0.92),     # él bet longshots Y favorites
         "daily_loss_limit":        1.50,             # 50% budget (weather es volátil)
         "poll_s_override":         30.0,             # slow poll — weather no es crypto 5m
+        # 2026-04-24 23:XX UTC — añadido tras Joe copió "hottest year 2026"
+        # que resuelve diciembre (8 meses atascado). Solo copiar weather
+        # corto (diario/semanal). Ignora markets anuales.
+        "max_days_to_expiry":      3.0,              # máx 3 días hasta resolución
     },
 ]
 
@@ -1676,6 +1685,19 @@ class CopyTrader:
         days_to_exp = market_info.get("days_to_expiry", 0.35)  # ~8h si unknown
         opp_token   = market_info.get("opp_token_id", "")
         side        = market_info.get("side", "YES")  # QUANT_UPGRADE v3
+
+        # ── SAFETY FIX (2026-04-24): per-leader max_days_to_expiry ──────────
+        # Evita que Joe copie markets "hottest year 2026" (8 meses resolución).
+        # Aplicable a cualquier leader con max_days_to_expiry en config.
+        _max_days = leader.get("max_days_to_expiry")
+        if _max_days is not None and days_to_exp > _max_days:
+            logging.info(
+                f"[GENGAR] SKIP {leader.get('name','?')} days_to_exp={days_to_exp:.1f}d "
+                f"> max_days={_max_days:.1f}d {title[:35]}"
+            )
+            # Cache para no re-evaluar constantemente
+            self._stale_tokens[token_id] = now + 3600
+            return False
 
         # ── 2b. Sports filter universal (aplica a chain/whale/REST por igual) ──
         # Obtener título real del mercado (chain signals tienen title genérico)
