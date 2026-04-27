@@ -211,19 +211,23 @@ LEADERS = [
     # gengar_top6: ROI +171% (+$667, 208 resolved, 3% hedge = DIRECCIONAL) ⭐⭐
     # gengar_top7: ROI +72.4% (+$10K, 58 resolved, 19% hedge) ⭐⭐
     {
-        "name":        "gengar_top1",  # RE-ACTIVADO 2026-04-24: ROI +355% REAL
+        # 2026-04-26 AUDIT MATEMÁTICO: revertir RE-AUDIT inflado.
+        # Claimed +355% (re-audit con phantom redeems en 3000-event window).
+        # Deep-analysis cross-referenced TRUE ROI: -17.4% (NEGATIVE EV).
+        # Budget $10 → $0.01 paper effective. Mantenemos polling para data.
+        "name":        "gengar_top1",
         "wallet":      "0x2055b6a642839e86644d381c619aabc0afec1d9d",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 10.00,      # desactivado estaba mal
+        "budget_override": 0.01,       # PAPER (era $10, true ROI -17.4%)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP1",
-        "max_concurrent_override": 3,
+        "max_concurrent_override": 1,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        4.00,
-        "poll_s_override":         0.5,   # LATENCY FIX #3: hot leader
+        "daily_loss_limit":        0.05,  # KS instant
+        "poll_s_override":         0.5,
     },
     {
         "name":        "gengar_top2",
@@ -235,63 +239,78 @@ LEADERS = [
         "daily_loss_limit": 1.00,      # 50% del budget (mini leader, KS conservador)
     },
     {
-        "name":        "gengar_top3",  # ⭐ Audit 2026-04-24: ROI real +18.3%, PnL +$803 (único ganador sólido)
+        # 2026-04-26 AUDIT MATEMÁTICO: ajuste a deep-analysis.
+        # RE-AUDIT decía +28.5% pero deep-analysis cruzado N=2745 dice +18.3%.
+        # Sigue siendo +EV, mantenemos LIVE pero conservamos exposure.
+        # Budget $15 → $5 (3× reducción, alineado a true ROI).
+        "name":        "gengar_top3",
         "wallet":      "0xaf2ebcdfadc60f8c56549d2663ce05fc3d66dd28",
         "only_asset":  None,
-        "max_age_s":   120,            # más estricto (crypto fresh)
+        "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 15.00,      # $2 → $15 (5× boost vs previo $2)
+        "budget_override": 5.00,        # vuelta a deep-analysis (era $15)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP3",
-        "max_concurrent_override": 4,
+        "max_concurrent_override": 2,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        5.00,
+        "daily_loss_limit":        2.00,  # 40% de $5
         "poll_s_override":         0.5,
     },
     {
-        "name":        "gengar_top4",  # ✓ Audit 2026-04-24: ROI real +9.2%, latency-friendly (median 713s TTR)
+        # 2026-04-26 AUDIT MATEMÁTICO: deep-analysis confirma +9.2% ROI
+        # (este es el blueprint pattern source). Mantenemos LIVE pero
+        # alineamos budget con true ROI verified. $10 → $5.
+        "name":        "gengar_top4",
         "wallet":      "0x636a7413ab8cee5e5689c038aeb5abc432e41140",
         "only_asset":  None,
-        "max_age_s":   180,             # menos estricto (15m markets, más tiempo)
+        "max_age_s":   180,             # 15m markets, más tiempo
         "max_slippage": 0.20,
-        "budget_override": 10.00,       # $2 → $10
+        "budget_override": 5.00,        # alineado true ROI +9.2% (era $10)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP4",
-        "max_concurrent_override": 3,
-        "price_range_override":    (0.30, 0.65),  # gengar_top4 entra 0.40-0.55 avg (mean reversion 15m)
-        "daily_loss_limit":        4.00,
+        "max_concurrent_override": 2,
+        "price_range_override":    (0.30, 0.65),  # entra 0.40-0.55 avg (mean reversion 15m)
+        "daily_loss_limit":        2.00,  # 40% de $5
         "poll_s_override":         0.5,
     },
     {
-        "name":        "gengar_top5",  # RE-AUDIT: ROI +84.2% real (agent dijo +9.5% INCORRECTO)
+        # 2026-04-26 AUDIT MATEMÁTICO: revertir RE-AUDIT inflado.
+        # Claimed +84.2% era PHANTOM REDEEM (RE-AUDIT incorrecto).
+        # Deep-analysis cross-referenced TRUE ROI: +9.5% (real positivo, pequeño).
+        # Budget $10 → $3 (de vuelta al original deep-analysis).
+        "name":        "gengar_top5",
         "wallet":      "0x0a67dce598eded48079fa02d3fa9745cd08988e2",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 10.00,      # $3 → $10 post-re-audit
+        "budget_override": 3.00,        # vuelta a original (era $10 inflado)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP5",
-        "max_concurrent_override": 3,
+        "max_concurrent_override": 2,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        4.00,
+        "daily_loss_limit":        1.50,  # 50% de $3
         "poll_s_override":         0.5,
     },
     {
-        "name":        "gengar_top6",  # RE-ACTIVADO: ROI +171% REAL (agent dijo negativo INCORRECTO)
+        # 2026-04-26 AUDIT MATEMÁTICO: revertir RE-AUDIT inflado.
+        # Claimed +171% era PHANTOM REDEEM (RE-AUDIT incorrecto).
+        # Deep-analysis cross-referenced TRUE ROI: -1.3% (NEGATIVE/break-even).
+        # Budget $8 → $0.01 paper effective.
+        "name":        "gengar_top6",
         "wallet":      "0x76db03e1c6e8ef3da4704ebfe24c99e21c7149fc",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 8.00,
+        "budget_override": 0.01,        # PAPER (era $8, true ROI -1.3%)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP6",
-        "max_concurrent_override": 3,
+        "max_concurrent_override": 1,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        3.00,
+        "daily_loss_limit":        0.05,
         "poll_s_override":         0.5,
     },
     {
@@ -490,6 +509,11 @@ class CopyTrader:
         self._milestones_hit: int              = 0
         self._open_usdc:      float            = 0.0
         self._pnl_session:    float            = 0.0
+        # FIX 2026-04-26 (audit): asyncio lock para budget state
+        # Prevents race condition: 12 parallel leader workers reading
+        # self._open_usdc + self._spent without serialization. Worst-case
+        # double-spend was $12/cycle (8% bankroll). Lock cost: <1ms/trade.
+        self._budget_lock:    asyncio.Lock     = asyncio.Lock()
 
         self._session:        Optional[aiohttp.ClientSession] = None
         self._seen_trades:    set[str] = set()
@@ -1789,9 +1813,12 @@ class CopyTrader:
         )
 
         # B = profit si gana (1.0 - precio de compra, por share)
-        # L = stop loss fracción del capital arriesgado
+        # L = stake completo perdido si resuelve contra (binary hold-to-resolution)
+        # 2026-04-26 AUDIT FIX: era L = price × 0.50 (medio stake) lo cual oversize
+        # Kelly 5×. Polymarket binary markets resolve a 0 o 1 — no hay early exit
+        # parcial. Loss = full stake (price per share, $1 lost per losing share).
         B = 1.0 - current_price
-        L = current_price * RISK["stop_loss_fraction"]
+        L = current_price   # full stake lost per share (FIX 2026-04-26)
 
         p_win_range  = get_range_win_prob(current_price)   # parquet-backed WR
         kelly_result = compute_kelly(
@@ -2068,14 +2095,34 @@ class CopyTrader:
         p_win:       float = 0.0,   # QUANT_UPGRADE v2
         side:        str   = "YES", # "YES" or "NO" from market outcomes
     ) -> bool:
-        """Coloca una orden GTC. Retorna True si fue aceptada."""
+        """Coloca una orden GTC. Retorna True si fue aceptada.
+
+        AUDIT FIX 2026-04-26: budget reservation atómico.
+        Reservamos capital ANTES de placement (con lock), luego ejecutamos.
+        Si placement falla, devolvemos la reserva.
+        Esto previene race con 12 workers paralelos sin lock.
+        """
+        # ── ATOMIC BUDGET RESERVATION (audit fix) ─────────────────────────
+        async with self._budget_lock:
+            # Re-check deployable bajo lock (otros workers pueden haber gastado)
+            if self._open_usdc + actual_usdc > self._deployable():
+                logging.info(
+                    f"[GENGAR] SKIP {leader.get('name','?')} budget race-blocked: "
+                    f"reserve ${actual_usdc:.2f} excede deployable "
+                    f"${self._deployable() - self._open_usdc:.2f}"
+                )
+                return False
+            # Reservar
+            self._open_usdc             += actual_usdc
+            self._spent[leader["name"]] += actual_usdc
+
         if CONFIG.dry_run:
-            self._open_usdc                 += actual_usdc
-            self._spent[leader["name"]]     += actual_usdc
+            # DRY_RUN: ya se hizo la "reserva" arriba. Solo persistir.
             self._leader_tokens[leader["name"]].add(token_id)
             self._entry_prices[token_id]     = price   # registrar para pyramiding
             return True
 
+        order_placed = False
         try:
             bid    = round(price + 0.001, 3)
             order  = OrderArgs(token_id=token_id, price=bid, size=size, side="BUY")
@@ -2088,8 +2135,8 @@ class CopyTrader:
             resp   = await loop.run_in_executor(None, lambda: self.client.post_order(signed, OrderType.GTC))
 
             if resp.get("success"):
-                self._open_usdc             += actual_usdc
-                self._spent[leader["name"]] += actual_usdc
+                # Reserva ya hecha; solo confirmar el resto del state
+                order_placed = True
                 self._trade_leader[token_id] = leader["name"]
                 self._save_trade_leader()   # persistir para sobrevivir restarts
                 self._seen_tokens.add(token_id)        # bloquear mismo token este periodo
@@ -2144,9 +2191,18 @@ class CopyTrader:
                 return True
             else:
                 logging.warning(f"[GENGAR] Rechazada: {resp.get('errorMsg','?')}")
+                # AUDIT FIX 2026-04-26: refund la reserva si placement falla
+                async with self._budget_lock:
+                    self._open_usdc             -= actual_usdc
+                    self._spent[leader["name"]] -= actual_usdc
                 return False
         except Exception as e:
-            logging.error(f"[GENGAR] Error placing order: {e}")
+            logging.error(f"[GENGAR] Error placing order: {type(e).__name__}: {e}")
+            # AUDIT FIX 2026-04-26: refund la reserva en exception
+            if not order_placed:
+                async with self._budget_lock:
+                    self._open_usdc             -= actual_usdc
+                    self._spent[leader["name"]] -= actual_usdc
             return False
 
     # ── Monitor de profit / resolución ────────────────────────────────────────
