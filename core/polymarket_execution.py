@@ -1,0 +1,36 @@
+"""Small execution boundary for the official Polymarket Python SDK.
+
+Only AutoBTC calls this module in the live pilot. Keeping it here prevents an
+SDK migration from leaking into signal generation or the paper strategies.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def create_live_client(*, private_key: str, wallet: str | None) -> Any:
+    """Create the supported authenticated SDK client without exposing secrets."""
+    from polymarket import SecureClient
+
+    return SecureClient.create(private_key=private_key, wallet=wallet or None)
+
+
+def submit_fok_buy(
+    client: Any,
+    *,
+    token_id: str,
+    amount: float,
+    max_price: float,
+) -> tuple[bool, str, str]:
+    """Submit an exact-spend buy that either fills entirely or does not trade."""
+    response = client.place_market_order(
+        token_id=token_id,
+        side="BUY",
+        amount=f"{amount:.2f}",
+        max_price=f"{max_price:.2f}",
+        order_type="FOK",
+    )
+    if bool(getattr(response, "ok", False)):
+        return True, str(getattr(response, "order_id", "")), ""
+    return False, "", str(getattr(response, "message", getattr(response, "code", "rejected")))

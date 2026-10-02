@@ -12,6 +12,12 @@ CHANNELS = {
     "TRADE_CLOSED":  "bot:trade:closed",
     "KILL_SWITCH":   "bot:kill_switch",
     "ALERT":         "bot:alert",
+    # ── World Cup Intelligence channels ───────────────────────────────
+    "WC_MARKETS_UPDATED": "wc:markets:updated",   # wc_data_fetcher → wc_brain
+    "WC_EXPERTS_UPDATED": "wc:experts:updated",   # wc_wallet_scout → wc_brain
+    "WC_PRICE_SIGNAL":    "wc:price:signal",       # wc_odds_tracker → wc_brain
+    "WC_SIGNAL":          "wc:signal",             # wc_signal_gen   → EliteCopyTrader
+    "WC_BRAIN_UPDATED":   "wc:brain:updated",      # wc_brain        → all
 }
 
 class EventBus:

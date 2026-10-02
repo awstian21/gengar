@@ -86,8 +86,8 @@ logging.basicConfig(
     ],
 )
 
-from py_clob_client.client import ClobClient
 from core.config import CONFIG
+from core.polymarket_execution import create_live_client
 from core.event_bus import bus
 from core.block_monitor import block_monitor
 from core import live_bankroll
@@ -322,28 +322,41 @@ async def _safe_run(name: str, coro):
 
 
 async def main():
-    client = ClobClient(
-        "https://clob.polymarket.com",
-        key=CONFIG.poly_private_key,
-        chain_id=137,
-    )
-    client.set_api_creds(client.create_or_derive_api_creds())
+    auto_btc_only = os.environ.get("AUTO_BTC_ONLY", "false").lower() == "true"
+    if CONFIG.dry_run:
+        logging.critical("[DEMO_GUARD] AutoBTC is paper-only; no live client is created")
+        client = None
+    else:
+        client = create_live_client(
+            private_key=CONFIG.poly_private_key,
+            wallet=CONFIG.poly_funder_address or None,
+        )
+        logging.info("[ENGINE] Official Polymarket unified SDK ready")
 
     await bus.connect()
 
     # Live bankroll: query real on-chain value (CLOB cash + positions) before
     # any module initializes. Static CONFIG.bankroll_usdc from .env is only a
     # fallback for when all remote sources are unreachable.
-    live_snap = live_bankroll.refresh()
-    bankroll_effective = live_snap.total
-    logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
+    if CONFIG.dry_run:
+        bankroll_effective = CONFIG.bankroll_usdc
+        logging.info(f"[ENGINE] Bankroll source=demo ${bankroll_effective:.2f}")
+    else:
+        live_snap = live_bankroll.refresh()
+        bankroll_effective = live_snap.total
+        logging.info(f"[ENGINE] Bankroll source={live_snap.source} {live_snap}")
 
     # ── Kill switches ─────────────────────────────────────────────────────────
     # Distribución wallet ~$200:
     #   AUTO_BTC  → $120 mínimo garantizado (TOTAL_BUDGET en auto_btc.py)
     #   Resto $80 → distribuido abajo entre todos los demás módulos
     #   KS = límite de pérdida diaria por módulo (independientes entre sí)
-    kill_switch  = KillSwitch()   # alias para copy_trader y módulos legacy
+    if CONFIG.dry_run:
+        from core.demo_guard import DemoKillSwitch
+        kill_switch = DemoKillSwitch()
+        logging.info("[DEMO_GUARD] DemoKillSwitch activo; no altera controles LIVE")
+    else:
+        kill_switch = KillSwitch()   # alias para copy_trader y módulos legacy
     ks_btc = ModuleKillSwitch(kill_switch, max_daily_loss=40.0, module_name="AUTO_BTC")  # v17: 25→40 (budget 140→200)
     ks_sol = ModuleKillSwitch(kill_switch, max_daily_loss=6.0,  module_name="AUTO_SOL")
     ks_xrp = ModuleKillSwitch(kill_switch, max_daily_loss=6.0,  module_name="AUTO_XRP")
@@ -403,13 +416,17 @@ async def main():
     # exception to the gather and kills everything (root cause of 12:05 crash).
     tasks = [
         _safe_run("BlockMonitor", block_monitor.run()),
-        _safe_run("CopyTrader", copy_trader.run()),
         # market_maker.run(),      # INACTIVO: sin pares configurados
         # haunter.run(),           # INACTIVO: señales RSI pero nunca ejecuta
         _safe_run("TgCommands", tg_commands.run()),
         _safe_run("WSBroadcaster", ws_broadcaster.run()),  # Dashboard WebSocket ws://0.0.0.0:8000/ws/stream
-        _safe_run("LiveBankrollRefresh", live_bankroll.start_refresh_loop()),  # Auto-refresh bankroll every 5min
     ]
+    if auto_btc_only:
+        logging.info("[ENGINE] AUTO_BTC_ONLY=True — solo AutoBTC queda habilitado en LIVE")
+    else:
+        tasks.append(_safe_run("CopyTrader", copy_trader.run()))
+    if not CONFIG.dry_run:
+        tasks.append(_safe_run("LiveBankrollRefresh", live_bankroll.start_refresh_loop()))
 
     # MemoryAgent — DESACTIVADO (solo alimentaba haunter que está apagado)
     # Para reactivar: descomentar y descomentar haunter.run() en tasks
@@ -481,7 +498,7 @@ async def main():
     # PatternTrader — PAPER 2026-04-24 (BACKTEST_MODE=True lockeado en módulo)
     # Se añade al gather solo para LOGEAR señales, NO ejecuta órdenes reales.
     # Acumula datos para análisis futuro de sus patterns detectados.
-    if _pattern_trader_cls is not None:
+    if (not auto_btc_only) and _pattern_trader_cls is not None:
         pattern_trader = _pattern_trader_cls(client=client, kill_switch=kill_switch)
         tasks.append(_safe_run("PatternTrader", pattern_trader.run()))
         logging.info("[ENGINE] PatternTrader añadido [PAPER — BACKTEST_MODE=True]")
@@ -543,7 +560,7 @@ async def main():
     #         logging.warning(f"[ENGINE] AutoSOL no pudo instanciar: {e}")
 
     # AutoXRP — REACTIVADO 2026-04-23 (LIVE, budget $10) — 100% WR histórico (2W/0L decididos, +$8.36)
-    if _auto_xrp_cls is not None:
+    if (not auto_btc_only) and _auto_xrp_cls is not None:
         try:
             auto_xrp = _auto_xrp_cls(client=client, kill_switch=ks_xrp)
             tasks.append(_safe_run("AutoXRP", auto_xrp.run()))
@@ -561,7 +578,7 @@ async def main():
     #         logging.warning(f"[ENGINE] AutoETH no pudo instanciar: {e}")
 
     # WeeklyCryptoTrader — REACTIVADO 2026-04-23 (LIVE, budget $5 de reserva) — min EV 7% filtro nativo
-    if _weekly_crypto_cls is not None:
+    if (not auto_btc_only) and _weekly_crypto_cls is not None:
         try:
             from engine.modules.weekly_crypto_trader import _WEEKLY_CRYPTO_PAPER_LOCKED as _wc_locked
             weekly = _weekly_crypto_cls(client=client, bankroll=5.0)
@@ -572,7 +589,7 @@ async def main():
             logging.warning(f"[ENGINE] WeeklyCryptoTrader no pudo instanciar: {e}")
 
     # DailyBTC — REACTIVADO 2026-04-23 (LIVE, bankroll $10 de reserva) — DOWN signal Z=3.9 asymmetric edge
-    if _daily_btc_cls is not None:
+    if (not auto_btc_only) and _daily_btc_cls is not None:
         try:
             daily_btc = _daily_btc_cls(client=client, bankroll=10.0)
             tasks.append(_safe_run("DailyBTC", daily_btc.run()))
@@ -582,7 +599,7 @@ async def main():
 
     # AutoBlueprint — native strategy PAPER ONLY (extraído de gengar_top4 pattern)
     # _BLUEPRINT_PAPER_LOCKED=True hardcoded. Solo loguea signals, no ejecuta.
-    if _auto_blueprint_cls is not None:
+    if (not auto_btc_only) and _auto_blueprint_cls is not None:
         try:
             auto_blueprint = _auto_blueprint_cls()
             tasks.append(_safe_run("AutoBlueprint", auto_blueprint.run()))
@@ -593,7 +610,7 @@ async def main():
     # SharedLogHub — ACTIVO: single WSS for OrderFilled → ChainWatcher + Whale + Bracket
     # FIX 0a (apply_engine_fixes.py): removed handler_count check (race condition).
     # Hub waits for handlers internally now.
-    if log_hub is not None:
+    if (not auto_btc_only) and log_hub is not None:
         tasks.append(_safe_run("SharedLogHub", log_hub.run()))
         logging.info(
             "[ENGINE] SharedLogHub añadido al gather (handlers se registran async)"
@@ -604,7 +621,7 @@ async def main():
     # garantiza que NO opera real. Backtest 15d 2026-04: 134 señales, WR 92.5%,
     # +$363 PnL simulado (ROI 54%) — edge valido, activar para data collection.
     ks_stocks = ModuleKillSwitch(kill_switch, max_daily_loss=25.0, module_name="AUTO_STOCKS")
-    if _auto_stocks_cls is not None:
+    if (not auto_btc_only) and _auto_stocks_cls is not None:
         try:
             auto_stocks = _auto_stocks_cls(client=client, kill_switch=ks_stocks)
             tasks.append(_safe_run("AutoStocks", auto_stocks.run()))
@@ -615,7 +632,7 @@ async def main():
     # AutoOil — REACTIVADO 2026-04-23 (PAPER ONLY) — usuario pidió probar con yfinance OK
     # _PAPER_LOCKED=True en auto_oil.py:100 garantiza que NO opera real
     ks_oil = ModuleKillSwitch(kill_switch, max_daily_loss=15.0, module_name="AUTO_OIL")
-    if _auto_oil_cls is not None:
+    if (not auto_btc_only) and _auto_oil_cls is not None:
         try:
             auto_oil = _auto_oil_cls(client=client, kill_switch=ks_oil)
             tasks.append(_safe_run("AutoOil", auto_oil.run()))
@@ -626,7 +643,7 @@ async def main():
     # AutoGold — REACTIVADO 2026-04-23 (PAPER ONLY) — usuario pidió probar con yfinance OK
     # _PAPER_LOCKED=True en auto_gold.py:97 garantiza que NO opera real
     ks_gold = ModuleKillSwitch(kill_switch, max_daily_loss=5.0, module_name="AUTO_GOLD")
-    if _auto_gold_cls is not None:
+    if (not auto_btc_only) and _auto_gold_cls is not None:
         try:
             auto_gold = _auto_gold_cls(client=client, kill_switch=ks_gold)
             tasks.append(_safe_run("AutoGold", auto_gold.run()))
@@ -651,48 +668,55 @@ async def main():
     #         logging.warning(f"[ENGINE] VaticSniper no pudo instanciar: {e}")
 
     # AdaptiveEngine — ACTIVO: lee journal.jsonl cada 10min y ajusta kelly fractions
-    try:
-        from engine.modules.adaptive_engine import get_adaptive_engine
-        adaptive = get_adaptive_engine()
-        tasks.append(_safe_run("AdaptiveEngine", adaptive.run()))
-        logging.info("[ENGINE] AdaptiveEngine añadido al gather")
-    except Exception as e:
-        logging.warning(f"[ENGINE] AdaptiveEngine no disponible: {e}")
+    if not auto_btc_only:
+        try:
+            from engine.modules.adaptive_engine import get_adaptive_engine
+            adaptive = get_adaptive_engine()
+            tasks.append(_safe_run("AdaptiveEngine", adaptive.run()))
+            logging.info("[ENGINE] AdaptiveEngine añadido al gather")
+        except Exception as e:
+            logging.warning(f"[ENGINE] AdaptiveEngine no disponible: {e}")
 
     # SmartRedeemer — ACTIVO: batch-redeem posiciones ganadoras cuando hay 2+ en cola
-    try:
-        from engine.modules.smart_redeemer import SmartRedeemer
-        smart_redeemer = SmartRedeemer()
-        tasks.append(_safe_run("SmartRedeemer", smart_redeemer.run()))
-        logging.info("[ENGINE] SmartRedeemer añadido al gather [min_batch=2, poll=5min]")
-    except Exception as e:
-        logging.warning(f"[ENGINE] SmartRedeemer no disponible: {e}")
+    if CONFIG.dry_run:
+        logging.info("[ENGINE] SmartRedeemer desactivado por DEMO_GUARD")
+    elif auto_btc_only:
+        logging.info("[ENGINE] SmartRedeemer desactivado por AUTO_BTC_ONLY")
+    else:
+        try:
+            from engine.modules.smart_redeemer import SmartRedeemer
+            smart_redeemer = SmartRedeemer()
+            tasks.append(_safe_run("SmartRedeemer", smart_redeemer.run()))
+            logging.info("[ENGINE] SmartRedeemer añadido al gather [min_batch=2, poll=5min]")
+        except Exception as e:
+            logging.warning(f"[ENGINE] SmartRedeemer no disponible: {e}")
 
     # MilestoneAlerter — corre tools/lucky_milestone_alert.py cada 10 min
     # Alerta Telegram cuando Lucky (o cualquier leader) alcance N=10, 20, 30, 50, 100
     # Flags persistidos en logs/alerts/ — no re-alerta al mismo milestone
-    async def _milestone_loop():
-        import subprocess, os as _os
-        py_exe = sys.executable
-        script = _os.path.join(_os.path.dirname(__file__), "..", "tools", "lucky_milestone_alert.py")
-        script = _os.path.abspath(script)
-        await asyncio.sleep(300)   # delay 5 min al arrancar (evitar alert on startup)
-        while True:
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    py_exe, script,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                stdout, stderr = await proc.communicate()
-                out = stdout.decode(errors='replace').strip()
-                if out and "milestone alcanzado" in out.lower():
-                    logging.info(f"[MILESTONE] {out.splitlines()[0]}")
-            except Exception as _e:
-                logging.debug(f"[MILESTONE] alerter error: {_e}")
-            await asyncio.sleep(600)  # cada 10 min
-    tasks.append(_safe_run("MilestoneAlerter", _milestone_loop()))
-    logging.info("[ENGINE] MilestoneAlerter añadido [check cada 10min → Telegram]")
+    if not auto_btc_only:
+        async def _milestone_loop():
+            import subprocess, os as _os
+            py_exe = sys.executable
+            script = _os.path.join(_os.path.dirname(__file__), "..", "tools", "lucky_milestone_alert.py")
+            script = _os.path.abspath(script)
+            await asyncio.sleep(300)   # delay 5 min al arrancar (evitar alert on startup)
+            while True:
+                try:
+                    proc = await asyncio.create_subprocess_exec(
+                        py_exe, script,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                    stdout, stderr = await proc.communicate()
+                    out = stdout.decode(errors='replace').strip()
+                    if out and "milestone alcanzado" in out.lower():
+                        logging.info(f"[MILESTONE] {out.splitlines()[0]}")
+                except Exception as _e:
+                    logging.debug(f"[MILESTONE] alerter error: {_e}")
+                await asyncio.sleep(600)  # cada 10 min
+        tasks.append(_safe_run("MilestoneAlerter", _milestone_loop()))
+        logging.info("[ENGINE] MilestoneAlerter añadido [check cada 10min → Telegram]")
 
     # WCBrain — PAUSADO 2026-04-15 (reactivar en Junio cuando empiece WC2026)
     # Microservicio de 5 capas: fetcher→scout→tracker→brain→signal_gen

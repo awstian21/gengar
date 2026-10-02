@@ -1,0 +1,16 @@
+Guards verified: network, subprocesses, .env reads, original-tree writes
+Temporary run: C:\Users\Usuario\Documents\Codex\2026-10-02\gengar-polymarket\work\recovery\offline-7t82h7c7
+Syntax: 257 files, 0 errors
+...........................................                              [100%]
+============================== warnings summary ===============================
+core\clob_book_cache.py:146
+  C:\Users\Usuario\Documents\Codex\2026-10-02\gengar-polymarket\work\recovery\offline-7t82h7c7\source\core\clob_book_cache.py:146: DeprecationWarning: websockets.WebSocketClientProtocol is deprecated
+    async def _heartbeat(self, ws: websockets.WebSocketClientProtocol) -> None:
+
+..\..\venv\Lib\site-packages\websockets\legacy\__init__.py:6
+  C:\Users\Usuario\Documents\Codex\2026-10-02\gengar-polymarket\work\recovery\venv\Lib\site-packages\websockets\legacy\__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+43 passed, 2 warnings in 4.00s
+Original source files changed during tests: 0

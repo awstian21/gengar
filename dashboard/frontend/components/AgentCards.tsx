@@ -5,16 +5,11 @@ import type { ExecutionLog } from '@/hooks/useGengarWS';
 // ── Agent definitions ─────────────────────────────────────────────────────────
 
 const AGENTS = [
-  // ── LIVE — operando con dinero real ─────────────────────────────────────────
-  { id: 'copy_trader',   label: 'GENGAR',        icon: '↗', desc: '12 leaders | crypto_5m + sports | $35 cap',       status: 'live'  as const },
-  { id: 'auto_btc',      label: 'AutoBTC',       icon: '₿', desc: 'v13.MA multi-asset BTC+ETH+SOL | WR 82% | $90',    status: 'live'  as const },
-  { id: 'lucky',         label: 'Lucky',         icon: '🍀', desc: 'StacyOnChain wallet | BTC-updown-15m | $5 | COPY_LUCKY', status: 'live' as const },
-  { id: 'auto_xrp',      label: 'AutoXRP',       icon: '✦', desc: 'XRP v2.3 | asym DOWN | +$8.36 track | $10',        status: 'live'  as const },
-  { id: 'daily_btc',     label: 'DailyBTC',      icon: '🌙', desc: 'BB+StochRSI diario | DOWN Z=3.9 | $10',            status: 'live'  as const },
-  { id: 'weekly_crypto', label: 'WeeklyCrypto',  icon: '📅', desc: 'Log-normal prob | EV ≥ 7% | $5',                   status: 'live'  as const },
-  // ── PAPER — loguean, no operan real ─────────────────────────────────────────
-  { id: 'auto_oil',      label: 'AutoOIL',       icon: '🛢', desc: 'WTI CL=F | WR 93.5% backtest | PAPER',             status: 'paper' as const },
-  { id: 'auto_gold',     label: 'AutoGOLD',      icon: '🥇', desc: 'Gold GC=F | WR 98.5% backtest | PAPER',             status: 'paper' as const },
+  // ── LIVE — gengar-pro strategies ────────────────────────────────────────────
+  { id: 'gengar',        label: 'GENGAR',        icon: '↗', desc: 'Copy-trade rank435+rank450 | NBA+EU leagues | WR 97.6%', status: 'live'  as const },
+  { id: 'btc_sniper',   label: 'BTC_SNIPER',    icon: '₿', desc: 'Pyth feed | BTC-updown-15m | EV-filtered | $2/trade',   status: 'live'  as const },
+  // ── PAPER (disabled by default) ──────────────────────────────────────────────
+  { id: 'asym_harvest',  label: 'ASYM_HARV',     icon: '⚡', desc: 'Asymmetric harvester | Black-Scholes EV | PAPER',       status: 'paper' as const },
 ] as const;
 
 type AgentId = typeof AGENTS[number]['id'];
@@ -32,19 +27,16 @@ function deriveStats(logs: ExecutionLog[]): Record<string, AgentStats> {
   const stats: Record<string, AgentStats> = {};
 
   for (const log of logs) {
-    // Try to match agent from action_type or message
+    // Try to match agent from action_type or message (gengar-pro strategy names)
     const text = `${log.action_type ?? ''} ${log.message ?? ''}`.toLowerCase();
     let agentId: string | null = null;
 
-    // Lucky primero para diferenciar de CopyTrader genérico (COPY_LUCKY)
-    if (text.includes('copy_lucky') || text.includes('lucky señal') || text.includes('[gengar] lucky')) agentId = 'lucky';
-    else if (text.includes('[daily_btc]') || text.includes('daily_btc')) agentId = 'daily_btc';
-    else if (text.includes('[weekly_crypto]') || text.includes('weekly_crypto')) agentId = 'weekly_crypto';
-    else if (text.includes('copy_trader') || text.includes('copytrader') || text.includes('[gengar]')) agentId = 'copy_trader';
-    else if (text.includes('auto_btc') || text.includes('autobtc') || text.includes('[auto_btc]')) agentId = 'auto_btc';
-    else if (text.includes('auto_xrp') || text.includes('[auto_xrp]')) agentId = 'auto_xrp';
-    else if (text.includes('auto_gold') || text.includes('[gold]')) agentId = 'auto_gold';
-    else if (text.includes('auto_oil') || text.includes('[oil]')) agentId = 'auto_oil';
+    if (text.includes('btc_sniper') || text.includes('[btc_sniper]') || text.includes('btcsniper')) agentId = 'btc_sniper';
+    else if (text.includes('asym') || text.includes('[asym') || text.includes('asymmetric')) agentId = 'asym_harvest';
+    else if (
+      text.includes('gengar') || text.includes('copy_trader') || text.includes('copytrader') ||
+      text.includes('[gengar]') || text.includes('rank435') || text.includes('rank450') || text.includes('rank97')
+    ) agentId = 'gengar';
 
     if (!agentId) continue;
 

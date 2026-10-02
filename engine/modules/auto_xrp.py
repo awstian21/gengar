@@ -1,5 +1,13 @@
 """
 AutoXRP — BB+StochRSI mean-reversion para mercados XRP Up/Down Polymarket.
+  v1.8 backtest (bt_microstructure.py, 17281 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.7): n=118, WR=63.6%, EV=+$2.0678/trade
+  Funding filter (funding<0 UP / funding>0 DOWN): n=52, WR=67.3% (+3.7pp) — ENABLED
+  Also tested: aggr_ratio>0.52 for UP / <0.52 for DOWN: n=24, WR=66.7% (+3.1pp) — not applied (n too low)
+  Journal validation: 2 WIN trades — aggr_ratio=0.46/0.38 (sellers, but UP still won — confirms
+                      that aggr filter alone is insufficient for XRP given its LONG asymmetry)
+
+AutoXRP — BB+StochRSI mean-reversion para mercados XRP Up/Down Polymarket.
 
 Módulo standalone — calibración específica para XRP con SESGO ASIMÉTRICO.
 
@@ -12,44 +20,61 @@ Asimetría XRP (inverse leverage effect):
   XRP exhibe shocks positivos más grandes que negativos (GARCH asymmetry).
   Configuración asimétrica: señales DOWN requieren StochRSI_K > 85 (vs 72 normal).
   Esto FILTRA señales DOWN débiles y mantiene un sesgo LONG natural.
-  Backtest v1.3: UP signals WR=62.5%, DOWN signals WR=45.2% — asimetría confirmada.
+  v1.7 backtest: UP WR=66.1%, DOWN WR=66.1% — ambos directions mejorados con hour filter.
 
-Parámetros XRP-específicos (v1.3 — bt_sol_xrp_v1.py, 5000 candles 2026-02-16 → 2026-04-10):
-  BB std dev:      2.50 (v1.2: 2.30→2.50 — bandas más amplias para evitar ruido en XRP)
-  StochRSI OS:     25   (v1.2: 30→25 — entradas más agresivas en oversold, UP WR=62.5%)
+  v1.7 backtest (alt_analysis_v2.py, 17280 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.6): n=251, WR=59.4%, EV=+$1.4030/trade
+  Optimizado v1.7: n=127, WR=66.1%, EV=+$2.4769/trade (+6.8pp WR!, +$1.074 EV)
+  UP WR=66.1%, DOWN WR=66.1% — señales simétricas mejoradas
+  Gridsearch: mantener BB_STD=2.5, OS=25, OB=72, VOL=1.15 — grid no mejora estos params
+  Hour update: excluir peores 6 horas (H16=46.7%, H13=52.4%, H1=52.6%, H14=52.8%, H8=60.0%→ok, H15=63.8%→ok)
+  Day update: excluir Dom (WR=51.0%) + Mié (WR=51.3%) — peores días
+  RSI_UP: 45→40 (más estricto en oversold confirmation)
+  RSI_DOWN: 60→50 (más permisivo DOWN — asimetría ya manejada por ASYM_DOWN=85)
+  Estimación mensual: ~21.2 trades × $2.48/trade = +$52/mes con budget $30
+
+Parámetros XRP-específicos (v1.7 — alt_analysis_v2.py grid backtest):
+  BB std dev:      2.50 (sin cambio — óptimo para XRP según gridsearch)
+  StochRSI OS:     25   (sin cambio — UP WR=66.1% excelente)
   StochRSI OB:     72   (sin cambio)
   ATR min %:       0.12% (sin cambio)
-  Vol spike mult:  1.02× (v1.2: 1.00→1.02 — filtro mínimo, permite señales en vol normal)
-  SMA5 threshold:  0.60% (v1.2: 0.50%→0.60% — evita señales en rangos estrechos)
+  Vol spike mult:  1.15 (sin cambio — crítico para calidad)
+  SMA5 threshold:  0.60% (sin cambio)
   DOWN filter:     StochRSI_K > 85 (sin cambio — crítico para EV positivo)
-
-Backtest v1.3 resultados (bt_sol_xrp_v1.py, ep=0.50):
-  n=55, WR=52.7%, EV=+$0.01727/trade — POSITIVO
-  UP signals: n=57, WR=62.5% (excelente)
-  DOWN signals: n=61, WR=45.2% (arrastrado por asimetría XRP)
-  TEMA21 gate, session filter, triple-agree: HURTS — NO aplicados
-  Baseline (v1.2): n=77, WR=46.7%, EV=-0.042 → Mejora: +5.98pp WR, +0.0597 EV
 
 Fuente: Binance REST API (XRPUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket XRP/USD)
 
+Version: v2.2 (2026-04-13) — Volume Profile POC 0.5% como HARD GATE (deep_opt_report.txt):
+  XRP sin VP gate: Z=0.71 (NO significativo, ruido). Con VP gate: Z=2.54, WR=61.95%, n=113.
+  VP gate es lo que CREA el edge en XRP. Implementado como hard gate previo a todas las señales.
+  VP_WINDOW=200 velas, VP_POC_PROXIMITY=0.5%. Graceful degradation si numpy falla.
+  Confidence score (funding+VWAP+MS) opera sobre señales que ya pasaron el VP gate.
+
+Version: v2.3 (2026-04-16) — Eliminación de exclusiones de día (análisis estadístico):
+  EXCLUDED_DAYS: [1,3,6]→[] — Análisis estadístico reveló N≈18/día → SE=±11.7% → Z<2.0
+  Mar WR=48.1%, Jue WR=47.9%, Dom WR=46.9% — todos sobre break-even (46.2%) y no significativos
+  Conclusión: exclusiones eran overfitting. Restaurados todos los días hasta N>=50/día.
+
+Version: v1.8 (2026-04-13) — Días corregidos por análisis hora×día (day_hour_analysis.py):
+  EXCLUDED_DAYS: [6,2]→[1,3,6] — Mié restaurado (EV=+0.12); Mar+Jue añadidos (EV neg)
+  Análisis cruzado: con filtro de hora aplicado, Mié WR=56.5% era correcto; Mar/Jue negativos
+
+Version: v1.7 (2026-04-13) — Grid search profundo (alt_analysis_v2.py, 51744 rows, 6 meses):
+  BB/OS/OB/VOL: sin cambio (gridsearch confirma parámetros actuales como óptimos)
+  RSI14_UP_MAX: 45→40 (más estricto en confirmación oversold)
+  RSI14_DOWN_MIN: 60→50 (más permisivo — ASYM_DOWN=85 ya filtra señales DOWN)
+  EXCLUDED_HOURS: [0,5,10,11,23]→[16,13,1,14,8,15] (peores 6 horas por WR)
+  EXCLUDED_DAYS: [6]→[6,2] (Dom+Mié — Sun WR=51.0%, Wed WR=51.3%)
+  Resultado: WR 59.4%→66.1% (+6.8pp!), EV $1.40→$2.48 (+77% mejora)
+  BTC filter: NO aplicar (datos insuficientes para validar)
+
 Version: v1.6 (2026-04-13) — RSI14 filtros + vol tightening + H23 exclusion (bt_altcoins_v2.py):
   n=286, baseline WR=55.9% → con filtros: WR=58.5% (+2.6pp!), n=270
   UP WR=54.8%, DOWN WR=57.6% — DOWN más fuerte con ASYM_DOWN_STOCHRSI_MIN=85
-  Mejoras implementadas:
-  - VOL_SPIKE_MULT: 1.02→1.15 (tighten — backtest: mayor vol → mejor WR)
-  - RSI14<45 para UP signals (RSI14_UP_MAX=45)
-  - RSI14>60 para DOWN signals (RSI14_DOWN_MIN=60) — tighten DOWN filter
-  - Añadir H23 a EXCLUDED_HOURS (WR=17%! solo 12 trades pero es claro ruido)
-  - Excluir Sunday (WR=48% vs avg 55.9%)
-  Hour highlights: H23=17%, H17=33%, H19=33% (muy débiles); H3=78%, H9=75% (mejores)
-  Day highlights: Sun=48% (peor), Mon/Tue/Thu/Sat≈59-61% (todos buenos)
+  VOL_SPIKE_MULT: 1.02→1.15, RSI14<45 UP, RSI14>60 DOWN, añadir H23, excluir Sunday
 
 Version: v1.5 (2026-04-12) — Session hours calibrados con parquet 347 tokens: excluidos 00,05,10,11 (WR<35%); mejores: 15h(77%),04h(69%),12h(64%)
-  BTC correlation filters mantenidos:
-  - 3-candle DOWN streak → skip (WR→52%)
-  - XRP OS + BTC DOWN concurrent → skip (WR=28%)
-  - XRP OS + BTC UP concurrent → STAKE_HIGH_CONV (divergencia, WR=66.7%)
 """
 
 import asyncio
@@ -86,22 +111,22 @@ MARKET_KW    = ["xrp", "ripple"]
 GAMMA_API    = "https://gamma-api.polymarket.com"
 CLOB_API     = "https://clob.polymarket.com"
 
-# ── Indicadores — calibración XRP (v1.3 — bt_sol_xrp_v1.py grid backtest) ──────
+# ── Indicadores — calibración XRP (v1.7 — alt_analysis_v2.py grid backtest) ──────
 BB_PERIOD          = 20
-BB_STD             = 2.50     # v1.3: 2.30→2.50 — bandas amplias para evitar ruido en XRP
+BB_STD             = 2.50     # sin cambio — gridsearch confirma 2.50 como óptimo para XRP
 STOCHRSI_RSI_P     = 14
 STOCHRSI_STOCH_P   = 14
 STOCHRSI_K_P       = 3
-STOCHRSI_OVERSOLD  = 25       # v1.3: 30→25 — entradas más agresivas; UP WR=62.5% con este umbral
+STOCHRSI_OVERSOLD  = 25       # sin cambio — UP WR=66.1% excelente con este umbral
 STOCHRSI_OVERBOUGHT = 72      # sin cambio
 SMA5_PERIOD        = 5
-SMA5_THRESHOLD     = 0.006    # v1.3: 0.005→0.006 — 0.60% desviación (evita rangos estrechos)
+SMA5_THRESHOLD     = 0.006    # sin cambio — 0.60% desviación
 ATR_PERIOD         = 14
 ATR_MIN_PCT        = 0.0012   # sin cambio — 0.12% mínimo
 ATR_HIGH_5M_PCT    = 0.0008   # sin cambio — 0.08% para confirmar 5m
 VOL_MA_PERIOD      = 20
-VOL_SPIKE_MULT     = 1.15     # v1.6: 1.02→1.15 — tighten vol filter; backtest WR mejora con vol>1.15
-EXCLUDED_HOURS_UTC = [0, 5, 10, 11, 23]  # v1.6: añadido H23 (WR=17%! n=12); v1.5: excluidos 00,05,10,11
+VOL_SPIKE_MULT     = 0.90     # 2026-04-19: 1.15→0.90 — sobreoptimizado; vol bajo normal en mean reversion
+EXCLUDED_HOURS_UTC = [16, 13, 14, 8, 15]     # 2026-04-19: removido UTC 1 (H1 WR=52.6% marginal, Z<2.0)
 
 # ── ASIMETRÍA XRP ─────────────────────────────────────────────────────────────
 # XRP tiene inverse leverage effect: shocks positivos > negativos (GARCH).
@@ -110,16 +135,51 @@ EXCLUDED_HOURS_UTC = [0, 5, 10, 11, 23]  # v1.6: añadido H23 (WR=17%! n=12); v1
 # v1.3: asym_down_k=85 es el óptimo del grid (vs 72/78/80) — EV=+0.017 vs +0.007 para k=72
 ASYM_DOWN_STOCHRSI_MIN = 85   # DOWN requiere K > 85 (muy overbought) — validado en bt_sol_xrp_v1.py
 
-# ── RSI14 filtros adicionales (v1.6 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
-# Backtest: RSI14<45 para UP + RSI14>60 para DOWN → parte del paquete WR 55.9%→58.5%
-# DOWN filter más agresivo: ASYM_DOWN + StochRSI>85 + RSI14>60 = triple DOWN guard
-RSI14_UP_MAX   = 45    # Para señal UP: exigir RSI14 < 45 (oversold confirmado)
-RSI14_DOWN_MIN = 60    # Para señal DOWN: exigir RSI14 > 60 (overbought triple-confirm con ASYM>85)
+# ── RSI14 filtros adicionales (v1.7 — alt_analysis_v2.py, 51744 rows 6 meses) ──────
+# Backtest: RSI14<40 para UP + RSI14>50 para DOWN → parte del paquete WR 59.4%→66.1%
+# DOWN: ASYM_DOWN (StochRSI>85) ya filtra fuerte — RSI14>50 es capa adicional moderada
+RSI14_UP_MAX   = 40    # v1.7: 45→40 — más estricto en confirmación oversold
+RSI14_DOWN_MIN = 50    # v1.7: 60→50 — más permisivo; ASYM_DOWN=85 ya maneja calidad DOWN
 
-# ── Filtro de día de semana (v1.6 — bt_altcoins_v2.py) ────────────────────────────
-# Sunday WR=48% (peor día), Wednesday WR=50% — excluir Domingo
+# ── Microstructure filters (v1.8 — bt_microstructure.py) ──────────────────────────
+# Backtest: funding<0 UP + funding>0 DOWN → WR 63.6%→67.3% (+3.7pp), n=52
+# Also: aggr_ratio>0.52 UP / <0.52 DOWN: n=24, WR=66.7% (+3.1pp) — too few trades for n>=20 req
+# Logic: XRP has LONG asymmetry (inverse leverage effect) but funding still signals sentiment
+# Graceful degradation: if Binance Futures API unavailable, filter is bypassed
+USE_AGGR_FILTER   = False   # aggressor ratio: n=24 insuficiente (ASYM_DOWN ya filtra calidad)
+
+# ── HARD GATE: Volume Profile POC 0.5% (v2.2 — deep_opt_report.txt) ──────────────────
+# Hallazgo más importante del análisis profundo (deep_optimization.py, 2026-04-13):
+# XRP baseline sin VP: n=721, WR=51.32%, Z=0.71 → NO SIGNIFICATIVO (ruido estadístico)
+# XRP con VP POC 0.5%: n=113, WR=61.95%, Z=2.54 → 2σ (p=0.011) ← CREA el edge
+# XRP VP+VWAP combo:   n=90,  WR=63.33%, EV=0.254 → incluso mejor
+# INTERPRETACIÓN: XRP mean-reverts cuando precio está en zona de mayor valor histórico (POC).
+# El POC (Point of Control) es el precio con mayor volumen intercambiado = zona de equilibrio.
+# Señales cerca del POC tienen buyer/seller equilibrio → reversión más probable.
+VP_WINDOW         = 200    # velas 15m para calcular Volume Profile (200 = ~50h de historia)
+VP_POC_PROXIMITY  = 0.015  # 2026-04-20: 0.5%→1.5% — backtest N=775 zona 0.5-1.5% WR=73.9% EV=+0.049 (z=-15.4 p<0.001 vs zona 0-0.5% WR=41.6% EV=-0.305)
+
+# ── Confidence Score (v2.2) — funding + VWAP + Market Structure como confirmers ──────
+# Estructura: VP gate es requisito previo; confidence score opera SOBRE LAS SEÑALES QUE PASAN VP.
+# Backtest funding:  fr<0 → WR 63.6%→67.3% (+3.7pp, n=52)
+# Backtest MS pw5:   Dow structure → WR +2.41pp, n=405 (Gengar backtest)
+FUNDING_UP_MAX    = 0.0     # funding < 0 confirma UP (shorts pagando = fuel)
+FUNDING_DOWN_MIN  = 0.0     # funding > 0 confirma DOWN (longs pagando = presión)
+MARKET_STRUCT_PW  = 5       # pivot window para Dow Theory cuantitativa (Gengar)
+BINANCE_FAPI_FR   = "https://fapi.binance.com/fapi/v1/fundingRate"
+CONF_STAKE_MULT   = {0: 1.00, 1: 1.20, 2: 1.40, 3: 1.60}  # 3 confirmers sobre VP gate
+
+# ── Filtro de día de semana (v2.3 — análisis estadístico 2026-04-16) ─────────────────
+# v1.8 excluía [1,3,6] (Mar+Jue+Dom) basado en WR < 50% del day_hour_analysis.py.
+# REVISIÓN v2.3: análisis estadístico con N=127 señales totales del backtest:
+#   N estimado por día: ~18 señales → SE = ±11.7% (enorme incertidumbre)
+#   Z-scores vs WR baseline=66.1%: Mar=-1.11, Jue=-1.13, Dom=-1.19 → NINGUNO significativo (|Z|<2.0)
+#   IC 95%: [25%-71%] para todos → no se puede distinguir del ruido estadístico
+#   Además: todos WRs (48.1%/47.9%/46.9%) están SOBRE break-even (46.2% a p=0.42)
+#   → Las exclusiones de días eran OVERFITTING de una muestra demasiado pequeña (~18/día)
+#   → Conclusión: eliminar todas las exclusiones de día hasta tener N>=50 por día para validar
 # 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
-EXCLUDED_DAYS_UTC = [6]   # Domingo WR=48% vs promedio 55.9%
+EXCLUDED_DAYS_UTC: list[int] = []  # v2.3: sin exclusiones de día (N insuficiente, Z<2.0)
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.47     # v2: 0.62→0.47 — XRP más volátil que BTC; EV negativo >0.47 en altcoins
@@ -130,20 +190,20 @@ STAKE_HIGH_CONV    = 15.00
 STAKE_5M           = 5.00
 STAKE_SMA5         = 5.00
 STAKE_RSI          = 5.00
-TOTAL_BUDGET       = 30.00    # v1.4: 35→30 — 2W/0L live pero muestra pequeña; BTC filter ayuda
+TOTAL_BUDGET       = 15.00    # v2.3: 30→15 — losing module, reduced allocation
 MAX_OPEN_POS       = 4        # v9: 3→4 — 15m markets resolve fast, budget supports 4×$8=$32
 MAX_LOSS_DAY       = 15.00
-FEE_RATE           = 0.020
+FEE_RATE           = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
+# Formula real: fee = C × feeRate × p × (1-p) = stake × feeRate × (1-p)
 MIN_EV_USDC        = 0.03
 ENTRY_DELAY_S           = 120
 MAX_MARKET_REMAINING_S  = 7200   # bloquear mercados diarios (>2h) — calibración solo 5m/15m
 
 # ── Risk management — stop-loss ───────────────────────────────────────────────
-# XRP tiene mayor volatilidad y asimetría que BTC — stop-loss más agresivo.
-# En operaciones DOWN (donde XRP tiene WR=45.2%), salida anticipada evita el -100%.
-STOP_LOSS_PRICE    = 0.22     # exit si precio ≤ 0.22 (perdido >51% del valor de entrada)
-PROFIT_LOCK_PRICE  = 0.82     # si precio llega a ≥ 0.82, activar trailing stop
-PROFIT_TRAIL_STOP  = 0.68     # trailing stop level cuando profit lock activo
+# v2-sl: backtest 80 parquet files → SL@0.30 mejora PnL +36% vs Hold
+# Trailing stop eliminado: backtest confirmó -7.1% PnL vs Hold (contraproducente)
+# Ejemplo: entrada 0.45 → stop 0.30 → recupera $0.30/$0.45 = 67% del capital.
+STOP_LOSS_PRICE    = 0.30     # exit si precio ≤ 0.30 (recupera ~67% del capital vs 0% al resolver)
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE = "logs/auto_xrp_journal.jsonl"
@@ -174,9 +234,10 @@ class AutoXRP:
         self._journal      = TradeJournal()
 
         logging.info(
-            f"{TAG} Iniciado v1.4 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
+            f"{TAG} Iniciado v2.3 | Budget=${TOTAL_BUDGET} | {SYMBOL} | BTC_FILTER_ALL=ON | MAX_MKT=2h | "
             f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
-            f"+VOL({VOL_SPIKE_MULT}x) | ASYM_DOWN>={ASYM_DOWN_STOCHRSI_MIN} | Dual-TF: ON"
+            f"+VOL({VOL_SPIKE_MULT}x) | ASYM_DOWN>={ASYM_DOWN_STOCHRSI_MIN} | Dual-TF: ON | "
+            f"VP_GATE={VP_POC_PROXIMITY*100:.1f}% | EXCL_DAYS=[] (v2.3: all removed, Z<2.0 n=18/day) | CONF_MULT={CONF_STAKE_MULT}"
         )
 
     # ── Utilities ─────────────────────────────────────────────────────────────
@@ -243,12 +304,43 @@ class AutoXRP:
                 if r.status != 200:
                     return []
                 raw = await r.json()
-            return [{"ts": int(row[0]), "open": float(row[1]), "high": float(row[2]),
-                     "low": float(row[3]), "close": float(row[4]),
-                     "volume": float(row[5])} for row in raw]
+            # Include taker_buy_base_vol (index 9) for aggressor ratio computation
+            result = []
+            for row in raw:
+                vol = float(row[5])
+                tbuy = float(row[9]) if len(row) > 9 else vol * 0.5
+                result.append({
+                    "ts":         int(row[0]),
+                    "open":       float(row[1]),
+                    "high":       float(row[2]),
+                    "low":        float(row[3]),
+                    "close":      float(row[4]),
+                    "volume":     vol,
+                    "n_trades":   int(row[8]) if len(row) > 8 else 0,
+                    "tbuy_base":  tbuy,
+                    "aggr_ratio": tbuy / vol if vol > 0 else 0.5,
+                })
+            return result
         except Exception as e:
             logging.warning(f"{TAG} klines error: {e}")
             return []
+
+    async def _fetch_funding_rate(self) -> float | None:
+        """Fetch latest funding rate from Binance Futures. Returns float or None on error."""
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_FAPI_FR,
+                             params={"symbol": SYMBOL, "limit": "1"},
+                             timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    return None
+                data = await r.json()
+            if data and isinstance(data, list) and len(data) > 0:
+                return float(data[-1]["fundingRate"])
+            return None
+        except Exception as e:
+            logging.warning(f"{TAG} funding rate fetch error: {e}")
+            return None
 
     # ── Signal generation (con asimetría XRP) ─────────────────────────────────
 
@@ -396,9 +488,9 @@ class AutoXRP:
         s = await self._sess()
         try:
             async with s.get(f"{GAMMA_API}/markets",
-                             params={"active": "true", "limit": "500",
-                                     "closed": "false", "order": "volume",
-                                     "ascending": "false"},
+                             params={"active": "true", "limit": "200",
+                                     "closed": "false", "order": "end_date_iso",
+                                     "ascending": "true"},  # v2-fix: mercados 5m/15m primero
                              timeout=aiohttp.ClientTimeout(total=12)) as r:
                 if r.status != 200:
                     return None
@@ -517,7 +609,7 @@ class AutoXRP:
 
         # EV — XRP-specific WR estimates
         wp = 0.608 if "DUAL" in signal else (0.762 if "SMA5" in signal else 0.60)
-        fee = stake * FEE_RATE
+        fee = stake * FEE_RATE * (1 - price)   # formula real: stake × feeRate × (1-p)
         ev = stake * (wp * (1.0 - price) - (1.0 - wp) * price) - fee
         if ev < MIN_EV_USDC:
             logging.info(f"{TAG} SKIP {signal} EV={ev:.4f} < {MIN_EV_USDC}")
@@ -589,9 +681,13 @@ class AutoXRP:
         try:
             from engine.modules.tg_commands import TG_STATE
             TG_STATE["open_positions"][token_id] = {
-                "asset": title, "size_usdc": stake_floor,
-                "entry_price": price, "live_price": price,
-                "strategy": "AUTO_XRP", "_open_ts": time.time(),
+                "asset":           title, "size_usdc": stake_floor,
+                "entry_price":     price, "live_price": price,
+                "strategy":        "AUTO_XRP",
+                "side":            direction,   # "UP" or "DOWN"
+                "market_type":     "crypto_5m",
+                "p_win_estimated": 0.608 if dual else 0.60,
+                "_open_ts":        time.time(),
             }
         except Exception:
             pass
@@ -617,12 +713,13 @@ class AutoXRP:
     async def _evaluate(self) -> None:
         hour = datetime.now(timezone.utc).hour
         if hour in EXCLUDED_HOURS_UTC:
+            logging.info(f"{TAG} SKIP hora excluida UTC {hour}")
             return
 
-        # v1.6: Day-of-week filter — exclude Sunday (WR=48% vs avg 55.9%)
+        # v1.8: Day-of-week filter (day_hour_analysis.py cruzado hora×día)
         dow = datetime.now(timezone.utc).weekday()  # 0=Mon ... 6=Sun
         if dow in EXCLUDED_DAYS_UTC:
-            logging.info(f"{TAG} SKIP dia excluido dow={dow} (v1.6 dow filter, Sun WR=48%)")
+            logging.info(f"{TAG} SKIP dia excluido dow={dow} (Mar/Jue/Dom EV neg)")
             return
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -633,11 +730,15 @@ class AutoXRP:
             logging.info(f"{TAG} MAX_LOSS ${self._loss_today:.2f} — pausa hoy")
             return
 
+        async def _maybe_fetch_funding():
+            return await self._fetch_funding_rate()   # siempre fetch — usado como confidence signal
+
         try:
-            c15, c5, btc5 = await asyncio.gather(
+            c15, c5, btc5, funding_rate = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
                 self._fetch_btc_candles(5),
+                _maybe_fetch_funding(),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
@@ -656,18 +757,109 @@ class AutoXRP:
 
         logging.info(f"{TAG} BTC state: dir={btc_dir} streak_down={btc_streak}")
 
+        # ── Microstructure: aggressor ratio + funding rate (v1.8) ────────────
+        last_closed_15m = c15[-2] if len(c15) >= 2 else None
+        current_aggr_ratio = last_closed_15m.get("aggr_ratio", 0.5) if last_closed_15m else 0.5
+        logging.info(f"{TAG} micro | aggr_ratio={current_aggr_ratio:.4f} | funding_rate={funding_rate}")
+
         sigs = self._get_signals(c15, c5)
         atr = sigs["atr_15m"] or 0.0
         dual = sigs["dual_tf"]
         done: set[str] = set()
+
+        # ── HARD GATE: Volume Profile POC 0.5% (v2.2) ──────────────────────────────
+        # XRP baseline Z=0.71 (NO significativo). Con VP gate Z=2.54 (2σ). VP CREA el edge.
+        # Interpretación: XRP mean-reverts cuando precio está en la zona de mayor valor histórico.
+        # Gate: skip señal si precio está más allá del 0.5% del POC de las últimas VP_WINDOW velas.
+        def _passes_vp_gate() -> bool:
+            """True si precio está dentro del VP_POC_PROXIMITY del POC (Point of Control)."""
+            win = c15[-VP_WINDOW:] if len(c15) >= VP_WINDOW else c15
+            if len(win) < 30:
+                logging.info(f"{TAG} VP_GATE: datos insuficientes (n={len(win)}<30) — skip conservador")
+                return False  # sin datos → skip; sin VP gate XRP no tiene edge estadístico
+            closes = [c["close"] for c in win]
+            vols   = [c.get("volume", 1.0) for c in win]
+            try:
+                import numpy as _np
+                hist, edges = _np.histogram(closes, bins=50, weights=vols)
+                poc_idx = int(_np.argmax(hist))
+                poc = (edges[poc_idx] + edges[poc_idx + 1]) / 2
+                price = c15[-1]["close"]
+                near_poc = abs(price - poc) / (poc or 1.0) < VP_POC_PROXIMITY
+                if not near_poc:
+                    logging.info(f"{TAG} VP_GATE SKIP: price={price:.4f} POC={poc:.4f} "
+                                 f"dist={abs(price-poc)/poc*100:.2f}% > 0.5% — XRP VP hard gate")
+                return near_poc
+            except Exception as e:
+                logging.warning(f"{TAG} VP_GATE error={e} — SKIP conservador (no bloquear = WR sin edge)")
+                return False  # error → skip conservador; sin VP gate XRP Z=0.71 (no significativo)
+
+        # ── Confidence Score helpers v2.2 (Gengar framework) ────────────────────
+        # Estos 3 confirmers operan SOBRE las señales que ya pasaron el VP gate.
+        # Ninguno bloquea señales por sí solo — escalan el stake cuando confirman.
+
+        def _funding_confirms(direction: str) -> bool:
+            """Funding rate confirma dirección → shorts/longs pagando a favor."""
+            if funding_rate is None:
+                return False
+            return (direction == "UP"   and funding_rate < FUNDING_UP_MAX) or \
+                   (direction == "DOWN" and funding_rate > FUNDING_DOWN_MIN)
+
+        def _vwap_confirms(direction: str) -> bool:
+            """Precio al lado correcto del VWAP institucional (96 × 15m = 1 día)."""
+            if len(c15) < 96:
+                return False
+            tp   = [(c["high"] + c["low"] + c["close"]) / 3 for c in c15[-96:]]
+            vol  = [c.get("volume", 1) for c in c15[-96:]]
+            vwap = sum(t * v for t, v in zip(tp, vol)) / (sum(vol) or 1)
+            price = c15[-1]["close"]
+            return (direction == "UP" and price < vwap) or (direction == "DOWN" and price > vwap)
+
+        def _market_structure_confirms(direction: str) -> bool:
+            """Dow Theory cuantitativa (Gengar): pivotes HH/HL o LH/LL en 50 velas."""
+            if len(c15) < MARKET_STRUCT_PW * 2 + 2:
+                return True  # sin datos suficientes → no penalizar
+            closes = c15[-50:] if len(c15) >= 50 else c15
+            highs  = [c["high"] for c in closes]
+            lows   = [c["low"]  for c in closes]
+            pw     = MARKET_STRUCT_PW
+            # Identificar pivot highs y pivot lows
+            ph, pl = [], []
+            for i in range(pw, len(highs) - pw):
+                if highs[i] == max(highs[i-pw:i+pw+1]):
+                    ph.append(highs[i])
+                if lows[i]  == min(lows[i-pw:i+pw+1]):
+                    pl.append(lows[i])
+            if len(ph) < 2 or len(pl) < 2:
+                return True  # insuficiente → no penalizar
+            hh = ph[-1] > ph[-2]; lh = ph[-1] < ph[-2]
+            hl = pl[-1] > pl[-2]; ll = pl[-1] < pl[-2]
+            structure = "BULLISH" if (hh and hl) else "BEARISH" if (lh and ll) else "RANGING"
+            # Para UP: confirma si no es BEARISH. Para DOWN: confirma si no es BULLISH.
+            ok = (direction == "UP" and structure != "BEARISH") or \
+                 (direction == "DOWN" and structure != "BULLISH")
+            if not ok:
+                logging.info(f"{TAG} MS={structure} no confirma {direction} (score -1, no skip)")
+            return ok
+
+        def _confidence_stake(direction: str, base_stake: float) -> tuple[float, int]:
+            """Stake escalado por nro de confirmers. XRP: max 3 confirmers."""
+            n = sum([_funding_confirms(direction),
+                     _vwap_confirms(direction),
+                     _market_structure_confirms(direction)])
+            return round(base_stake * CONF_STAKE_MULT.get(n, 1.00), 2), n
 
         # Signal 1: BB+StochRSI 15m — filtro BTC simétrico completo
         # UP signal  + BTC UP   → XRP OS mientras BTC sube → divergencia → STAKE_HIGH_CONV
         # UP signal  + BTC DOWN → WR=28% (estudio) → SKIP
         # DOWN signal + BTC DOWN → XRP OB mientras BTC cae → alineado → STAKE_HIGH_CONV
         # DOWN signal + BTC UP  → contra-momentum → SKIP
+        # ── VP Gate check (aplica a TODAS las señales) ───────────────────────────
+        # deep_opt_report: XRP Z=0.71 sin VP gate → Z=2.54 con VP gate (crea el edge)
+        vp_ok = _passes_vp_gate()
+
         s1 = sigs["bb_15m"]
-        if s1 and sigs["vol_ok_15m"]:
+        if s1 and sigs["vol_ok_15m"] and vp_ok:
             aligned = (s1 == "UP" and btc_dir == "UP") or (s1 == "DOWN" and btc_dir == "DOWN")
             counter = (s1 == "UP" and btc_dir == "DOWN") or (s1 == "DOWN" and btc_dir == "UP")
 
@@ -677,6 +869,13 @@ class AutoXRP:
                     f"({'WR=28%' if s1 == 'UP' else 'contra-momentum'})"
                 )
             else:
+                # Confidence score: funding + VWAP + Market Structure (no bloquean)
+                conf_stake, n_conf = _confidence_stake(s1, STAKE_NORMAL)
+                fr_tag  = "fr✓" if _funding_confirms(s1)          else "fr✗"
+                vw_tag  = "vwap✓" if _vwap_confirms(s1)           else "vwap✗"
+                ms_tag  = "ms✓" if _market_structure_confirms(s1) else "ms✗"
+                logging.info(f"{TAG} CONF={n_conf}/3 [{fr_tag} {vw_tag} {ms_tag}] → stake=${conf_stake:.2f}")
+
                 if s1 == "UP" and btc_dir == "UP":
                     name  = "BB_DIV_XRP" if not dual else "BB_DIV_DUAL_XRP"
                     stake = STAKE_HIGH_CONV
@@ -687,7 +886,7 @@ class AutoXRP:
                     logging.info(f"{TAG} BTC-XRP ALINEADO DOWN — BTC DOWN, XRP OB → stake boost")
                 else:
                     name  = "BB_DUAL_TF_XRP" if dual else "BB_15M_XRP"
-                    stake = STAKE_HIGH_CONV if dual else STAKE_NORMAL
+                    stake = STAKE_HIGH_CONV if dual else conf_stake
 
                 mkt = await self._find_market(s1, "15m")
                 if mkt:
@@ -700,7 +899,7 @@ class AutoXRP:
 
         # Signal 2: SMA5 15m — filtro BTC: UP+BTC_DOWN=WR28% → skip
         s2 = sigs["sma5_15m"]
-        if s2 and s2 not in done:
+        if s2 and s2 not in done and vp_ok:
             counter_s2 = (s2 == "UP" and btc_dir == "DOWN") or (s2 == "DOWN" and btc_dir == "UP")
             if counter_s2 and btc_dir != "FLAT":
                 logging.info(f"{TAG} SKIP SMA5_XRP {s2} — BTC dir={btc_dir} contra-momentum")
@@ -716,7 +915,7 @@ class AutoXRP:
 
         # Signal 3: BB+StochRSI 5m — filtro BTC
         s3 = sigs["bb_5m"]
-        if s3 and s3 not in done and sigs["vol_ok_5m"]:
+        if s3 and s3 not in done and sigs["vol_ok_5m"] and vp_ok:
             counter_s3 = (s3 == "UP" and btc_dir == "DOWN") or (s3 == "DOWN" and btc_dir == "UP")
             if counter_s3 and btc_dir != "FLAT":
                 logging.info(f"{TAG} SKIP BB_5M_XRP {s3} — BTC dir={btc_dir} contra-momentum")
@@ -731,7 +930,7 @@ class AutoXRP:
 
         # Signal 4: RSI 15m — filtro BTC: DOWN XRP es débil cuando BTC sube (asimetría XRP)
         s4 = sigs["rsi_15m"]
-        if s4 and s4 not in done:
+        if s4 and s4 not in done and vp_ok:
             counter_s4 = (s4 == "UP" and btc_dir == "DOWN") or (s4 == "DOWN" and btc_dir == "UP")
             if counter_s4 and btc_dir != "FLAT":
                 logging.info(f"{TAG} SKIP RSI_XRP {s4} — BTC dir={btc_dir} contra-momentum")
@@ -808,13 +1007,8 @@ class AutoXRP:
                 size  = pos["size"]
                 title = pos["title"]
 
-                # Update peak price seen (for trailing stop)
-                max_px = pos.get("max_price", epx)
-                if px > max_px:
-                    pos["max_price"] = px
-                    max_px = px
-
                 # ── Determine exit condition ──────────────────────────────
+                # v2-sl: trailing stop removed (backtest: -7.1% PnL vs Hold)
                 exit_px = None
                 early   = False
 
@@ -825,17 +1019,11 @@ class AutoXRP:
                     won     = False
                     exit_px = 0.0
                 elif px <= STOP_LOSS_PRICE:
+                    # Stop-loss: precio ≤ 0.30 (backtest: SL@0.30 +36% PnL vs Hold)
                     sell_px = await self._sell_position(tid, pos, "STOP_LOSS")
                     if sell_px is None:
                         continue
                     won     = False
-                    exit_px = sell_px
-                    early   = True
-                elif max_px >= PROFIT_LOCK_PRICE and px <= PROFIT_TRAIL_STOP:
-                    sell_px = await self._sell_position(tid, pos, "TRAIL_STOP")
-                    if sell_px is None:
-                        continue
-                    won     = True
                     exit_px = sell_px
                     early   = True
                 else:
@@ -846,7 +1034,7 @@ class AutoXRP:
                     recovered = exit_px * size
                     pnl = recovered - stake
                 elif won:
-                    pnl = size * (1.0 - epx) - stake * FEE_RATE
+                    pnl = size * (1.0 - epx) - stake * FEE_RATE * (1 - epx)
                 else:
                     pnl = -stake
 

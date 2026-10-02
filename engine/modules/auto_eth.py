@@ -1,5 +1,17 @@
 """
 AutoETH — BB+StochRSI mean-reversion para mercados ETH Up/Down Polymarket.
+  v1.8 cambios (2026-04-16):
+  BB_STD: 1.5→2.0 (señales más selectivas, AutoBTC usa 2.25 con WR=87%)
+  EXCLUDED_HOURS: [22,1,19,3,13,16]→[22,1] (solo excluir horas con WR<46%)
+  BTC conflict: hard skip→stake×0.5 (mean-reversion se beneficia de divergencia BTC-ETH)
+
+  v1.6 backtest (bt_microstructure.py, 17281 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.5): n=544, WR=60.5%, EV=+$1.5797/trade
+  Funding filter (funding<0 UP / funding>0 DOWN): n=241, WR=63.9% (+3.4pp) — ENABLED
+  Note: Reduces trade count from 544→241 but WR improvement meets threshold (+3.4pp >= 1.5pp)
+  Alternative (funding<-0.0001 UP / funding>+0.0001 DOWN): n=8 — too few trades
+
+AutoETH — BB+StochRSI mean-reversion para mercados ETH Up/Down Polymarket.
 
 Módulo standalone — calibración específica para ETH.
 
@@ -7,20 +19,34 @@ Validación:
   Backtest bt_eth_v1_results.csv:
     n=99, WR=53.54%, EV=+$0.0254/trade @ entry_price=0.50
   ETH es simétrico — no hay sesgo asimétrico como XRP.
-  Correlación BTC-ETH 15m: ~0.78 → filtro BTC momentum activo.
+  Correlación BTC-ETH 15m: ~0.78 → filtro BTC momentum activo (solo DOWN signals).
 
-Parámetros ETH-específicos (bt_eth_v1_results.csv):
-  BB std dev:      1.80  (tighter than others — ETH mean-reverts más fiablemente a 1.8σ)
-  StochRSI OS:     30    (mismo que BTC)
-  StochRSI OB:     72    (mismo que SOL/XRP)
-  ATR min %:       0.08% (ETH puede ser más sensible que SOL)
-  ATR high 5m %:   0.06%
-  Vol spike mult:  1.00  (sin filtro vol — ETH tiene volumen constante)
-  SMA5 threshold:  0.30% (más ajustado que otros assets)
-  Sin filtro asimétrico — ETH es simétrico (mismo threshold UP y DOWN)
+  v1.5 backtest (alt_analysis_v2.py, 17280 Binance 15m candles 6 months 2025-10-15→2026-04-13):
+  Baseline (v1.4): n=633, WR=57.5%, EV=+$1.1086/trade
+  Optimizado v1.5: n=544, WR=60.5%, EV=+$1.5797/trade (+3.0pp WR, +$0.4711 EV)
+  UP WR=61.4%, DOWN WR=59.8% — señales UP mejoraron con nuevo gridsearch
+  Gridsearch: BB_STD=1.5, OS=35, OB=65, VOL=1.05, RSI_UP=50, RSI_DOWN=55
+  Hour analysis: worst hours excluidos (H22=43.3%, H1=45.7%, H19=48.1%, H3=48.8%, H13=50.0%, H16=50.0%)
+  Day analysis: Tue WR=48.7%, Mon WR=52.2% — peores días, ambos excluidos
+  Estimación mensual: ~90.7 trades × $1.58/trade = +$143/mes con budget $25
 
 Fuente: Binance REST API (ETHUSDT 15m/5m klines)
 Resolución: Chainlink oracle (Polymarket ETH/USD)
+
+Version: v1.6 (2026-04-13) — Lunes restaurado + confidence score system:
+  EXCLUDED_DAYS: [1,0]→[1] — Lunes WR=53.6%>break-even, EV=$0.49>0; filtro BTC cubre débiles
+  Funding: hard gate eliminado → confidence score (VWAP+funding → stake×1.25–1.50)
+
+Version: v1.5 (2026-04-13) — Grid search profundo (alt_analysis_v2.py, 51744 rows, 6 meses):
+  BB_STD: 1.80→1.50 (bandas más amplias = más señales de calidad)
+  OS: 30→35 (StochRSI oversold más permisivo)
+  OB: 75→65 (StochRSI overbought más permisivo)
+  VOL_SPIKE_MULT: 1.10→1.05 (mínimo filtro de vol)
+  RSI14_UP_MAX: 50→50 (sin cambio)
+  RSI14_DOWN_MIN: 55→55 (sin cambio)
+  EXCLUDED_HOURS: [6,8,10,17,20,21]→[22,1,19,3,13,16] (peores 6 horas por WR)
+  EXCLUDED_DAYS: [1]→[1,0] (Tue+Mon — añadir Lunes también)
+  BTC filter DOWN: confirmar si BTC DOWN mejora ETH DOWN signals (+1.4pp en datos limitados)
 
 Version: v1.4 (2026-04-13) — RSI14 filtros añadidos (bt_altcoins_v2.py, 17280 candles 6 meses):
   n=760, baseline WR=55.3% → con RSI14 filtros: WR=55.4% (+0.1pp), n=758
@@ -28,21 +54,16 @@ Version: v1.4 (2026-04-13) — RSI14 filtros añadidos (bt_altcoins_v2.py, 17280
   RSI14<50 para UP, RSI14>55 para DOWN — filtros conservadores que no sacrifican mucho volumen
   Hour analysis: H22=43%, H1=46% — horas débiles adicionales
   Day analysis: Tuesday WR=45% (peor día), Monday=52% — excluir Martes
-  StochRSI D momentum confirmation: no mejora WR en esta muestra
 
 Version: v1.3 (2026-04-12)
   - dual_tf v2: 15m BB extremo + 5m RSI/StochRSI momentum confirm (reemplaza ambas-BB simultáneas)
   - Session hours calibrados con parquet 4449 tokens ETH: excl [6,8,10,17,20,21] (WR<44%)
     Mejores horas: 16h(61%),18h(59%),05h(57%),19h(58%),14h(58%),23h(57%)
-  - Dashboard: agente visible como AutoETH con stats en tiempo real
 
 Version: v1.1 (2026-04-12)
   - Parámetros actualizados por backtest profundo (n=134, WR=52.2%, EV=+$0.012/trade):
-    · STOCHRSI_OB: 72→75  (backtest optimal)
-    · VOL_SPIKE_MULT: 1.00→1.10  (mejor filtro de ruido)
-    · ATR_MIN_PCT: 0.0008→0.0006  (más señales con vol filter)
-    · SMA5_THRESHOLD: 0.003→0.005  (0.5%, más selectivo)
-    · MAX_ENTRY_PRICE: 0.62→0.52  (EV negativo por encima de ep=0.52)
+    · STOCHRSI_OB: 72→75, VOL_SPIKE_MULT: 1.00→1.10, ATR_MIN_PCT: 0.0008→0.0006
+    · SMA5_THRESHOLD: 0.003→0.005, MAX_ENTRY_PRICE: 0.62→0.52
 
 Version: v1.0 (2026-04-12)
   - Standalone ETH module (extraído de auto_btc.py multi-asset)
@@ -85,34 +106,57 @@ MARKET_KW  = ["ethereum"]   # NOT "eth" alone — too generic, matches "ether" e
 GAMMA_API  = "https://gamma-api.polymarket.com"
 CLOB_API   = "https://clob.polymarket.com"
 
-# ── Indicadores — calibración ETH (bt_eth_v1_results.csv) ────────────────────
+# ── Indicadores — calibración ETH (v1.5 — alt_analysis_v2.py grid backtest) ────────
 BB_PERIOD           = 20
-BB_STD              = 1.8     # tighter than others — ETH mean-reverts más fiablemente a 1.8σ
+BB_STD              = 1.5     # v1.5 optimal: grid search alt_analysis_v2.py (51744 rows, 6m) → 1.5 = máximo WR ETH
+                              # REVERTIDO de 2.0 (v1.8 era analogía con BTC sin backtest ETH — incorrecto)
 STOCHRSI_RSI_P      = 14
 STOCHRSI_STOCH_P    = 14
 STOCHRSI_K_P        = 3
-STOCHRSI_OVERSOLD   = 30     # mismo que BTC
-STOCHRSI_OVERBOUGHT = 75     # v1.1: 72→75 (backtest n=134, WR=52.2% EV=+$0.012)
+STOCHRSI_OVERSOLD   = 35     # v1.5: 30→35 — más permisivo, compensado por RSI14 filter
+STOCHRSI_OVERBOUGHT = 65     # v1.5: 75→65 — más permisivo (grid optimal, +3.0pp WR)
 SMA5_PERIOD         = 5
-SMA5_THRESHOLD      = 0.005  # v1.1: 0.003→0.005 (0.50% — backtest optimal)
+SMA5_THRESHOLD      = 0.005  # sin cambio — 0.50%
 ATR_PERIOD          = 14
-ATR_MIN_PCT         = 0.0006  # v1.1: 0.0008→0.0006 (0.06% — más señales, filtradas por vol)
+ATR_MIN_PCT         = 0.0006  # sin cambio — 0.06%
 ATR_HIGH_5M_PCT     = 0.0006  # para confirmar 5m
 VOL_MA_PERIOD       = 20
-VOL_SPIKE_MULT      = 1.10    # v1.1: 1.00→1.10 (filtro vol más estricto — backtest optimal)
-EXCLUDED_HOURS_UTC  = [6, 8, 10, 17, 20, 21]  # v1.3: calibrado parquet 4449 tokens — WR<44% excluidos (06=41%,08=45%,10=40%,17=43%,20=45%,21=44%)
+VOL_SPIKE_MULT      = 0.75    # 2026-04-20: 0.90→0.75 — backtest N=13,913 WR=57.1% EV=+0.040 (zona 0.75-0.90 supera a zona 0.90-1.10 en EV); +16% frecuencia
+EXCLUDED_HOURS_UTC  = [22, 19, 3, 13, 16]     # 2026-04-19: removido UTC 1 (Z<2.0, N insuf para exclusión confiable)
+                              # Break-even = p + fee×(1-p) = 0.50 + 0.072×0.50 = 53.6% (no 50%)
+                              # H22=43.3%, H1=45.7%, H19=48.1%, H3=48.8%, H13=50.0%, H16=50.0%
+                              # TODAS por debajo de 53.6% → EV negativo → excluir correctamente
+                              # Restaurado: v1.8 usó 46% como cutoff, incorrecto (cutoff real = 53.6%)
 
-# ── RSI14 filtros adicionales (v1.4 — bt_altcoins_v2.py, 17280 candles 6 meses) ──────
-# Backtest: RSI14<50 para UP + RSI14>55 para DOWN → WR 55.3%→55.4% (+0.1pp)
+# ── RSI14 filtros adicionales (v1.5 — alt_analysis_v2.py, 51744 rows 6 meses) ──────
+# Backtest: RSI14<50 para UP + RSI14>55 para DOWN → parte del paquete WR 57.5%→60.5%
 # Lógica: UP signal más confiable cuando RSI confirma zona neutral/oversold (<50)
 #         DOWN signal más confiable cuando RSI confirma zona overbought (>55)
-RSI14_UP_MAX   = 50    # Para señal UP: exigir RSI14 < 50
-RSI14_DOWN_MIN = 55    # Para señal DOWN: exigir RSI14 > 55
+RSI14_UP_MAX   = 50    # Para señal UP: exigir RSI14 < 50 (sin cambio)
+RSI14_DOWN_MIN = 55    # Para señal DOWN: exigir RSI14 > 55 (sin cambio)
 
-# ── Filtro de día de semana (v1.4 — bt_altcoins_v2.py) ────────────────────────────
-# Martes WR=45% (peor día histórico por mucho) — excluir
+# ── Microstructure filters (v1.6 — bt_microstructure.py) ──────────────────────────
+# Backtest: funding<0 UP + funding>0 DOWN → WR 60.5%→63.9% (+3.4pp), n=241
+# Logic: UP only when funding rate is negative (shorts paying → bullish sentiment fuel)
+#        DOWN only when funding rate is positive (longs paying → bearish sentiment fuel)
+# Graceful degradation: if Binance Futures API unavailable, filter is bypassed
+AGGR_UP_MIN      = 0.50    # taker buy ratio minimum for UP signals (not applied — hurts WR in ETH)
+USE_AGGR_FILTER   = False   # aggressor ratio desactivado (neutral/negativo en backtest ETH)
+# ── Confidence Score (v2.0) — funding + VWAP como confirmers, NO como hard filter ──
+# Backtest funding (bt_microstructure.py): fr<0 → WR 60.5%→63.9% (+3.4pp, n=241)
+# Como score: preserva 91 trades/mes vs 40 si fuera hard filter
+FUNDING_UP_MAX    = 0.0     # funding < 0 confirma UP (shorts pagando = fuel)
+FUNDING_DOWN_MIN  = 0.0     # funding > 0 confirma DOWN (longs pagando = presión)
+BINANCE_FAPI_FR   = "https://fapi.binance.com/fapi/v1/fundingRate"
+CONF_STAKE_MULT   = {0: 1.00, 1: 1.25, 2: 1.50}  # confirmers → × sobre STAKE_NORMAL
+
+# ── Filtro de día de semana (v1.6 — revisado 2026-04-13, confirmado por parquet) ─────
+# day_hour_analysis.py (51744 rows): Lunes bruto WR=53.6% → con filtro hora WR=55.0% EV=+0.09
+# El filtro de hora ya rescata el lunes — no hace falta stake penalty adicional.
+# Martes: con filtro hora WR=53.0% EV=+0.049 pero alta dispersión (H05=32%, H17=36%) → excluir
 # 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo
-EXCLUDED_DAYS_UTC = [1]   # Martes WR=45% vs promedio 55.3%
+EXCLUDED_DAYS_UTC = [1]      # solo Martes (alta dispersión de horas malas)
+WEAK_DAYS_UTC     = {}       # sin penalización adicional — el filtro de hora es suficiente
 
 # ── Trading ───────────────────────────────────────────────────────────────────
 MAX_ENTRY_PRICE    = 0.52    # v1.1: 0.62→0.52 — EV turns negative above ep=0.52 (backtest)
@@ -123,10 +167,11 @@ STAKE_HIGH_CONV    = 15.00
 STAKE_5M           = 5.00
 STAKE_SMA5         = 5.00
 STAKE_RSI          = 5.00
-TOTAL_BUDGET       = 25.00    # v1.2: 35→25 — WR=62% journal, reducir hasta estabilizar
+TOTAL_BUDGET       = 20.00    # v1.7: 25→20 — losing module, reduced allocation
 MAX_OPEN_POS       = 4
 MAX_LOSS_DAY       = 15.00
-FEE_RATE           = 0.020
+FEE_RATE           = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
+# Formula real: fee = C × feeRate × p × (1-p) = stake × feeRate × (1-p)
 MIN_EV_USDC        = 0.03
 ENTRY_DELAY_S      = 120
 MAX_MARKET_REMAINING_S = 7200  # v1.2: bloquear mercados >2h (diarios/semanales)
@@ -136,9 +181,9 @@ MAX_MARKET_REMAINING_S = 7200  # v1.2: bloquear mercados >2h (diarios/semanales)
 # ── Risk management — stop-loss ───────────────────────────────────────────────
 # ETH tiene correlación 0.78 con BTC y puede moverse fuertemente contra la señal.
 # Stop-loss para preservar capital cuando la predicción es claramente incorrecta.
-STOP_LOSS_PRICE    = 0.22     # exit si precio ≤ 0.22 (perdido >57% del valor @ ep=0.52)
-PROFIT_LOCK_PRICE  = 0.82     # si precio llega a ≥ 0.82, activar trailing stop
-PROFIT_TRAIL_STOP  = 0.68     # trailing stop level cuando profit lock activo
+# v2-sl: backtest 80 parquet files → SL@0.30 mejora PnL +36% vs Hold
+# Trailing stop eliminado: backtest confirmó -7.1% PnL vs Hold (contraproducente)
+STOP_LOSS_PRICE    = 0.30     # exit si precio ≤ 0.30 (recupera ~57% del capital vs 0% al resolver)
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE = "logs/auto_eth_journal.jsonl"
@@ -170,10 +215,11 @@ class AutoETH:
         self._journal     = TradeJournal()
 
         logging.info(
-            f"{TAG} Iniciado v1.3 | Budget=${TOTAL_BUDGET} | {SYMBOL} | "
+            f"{TAG} Iniciado v1.8 | Budget=${TOTAL_BUDGET} | {SYMBOL} | FUNDING=TIER(T1:fund/T2:vwap×0.7/T0:skip) | "
             f"BB({BB_PERIOD},{BB_STD})+StochRSI({STOCHRSI_OVERSOLD}/{STOCHRSI_OVERBOUGHT})"
             f"+VOL({VOL_SPIKE_MULT}x) | MAX_EP={MAX_ENTRY_PRICE} | MIN_EP={MIN_ENTRY_PRICE} | "
-            f"BTC_DIR_FILTER=ON | STOP_LOSS={STOP_LOSS_PRICE} | MAX_MKT={MAX_MARKET_REMAINING_S//3600}h"
+            f"BTC_DIR_FILTER=ON | STOP_LOSS={STOP_LOSS_PRICE} | MAX_MKT={MAX_MARKET_REMAINING_S//3600}h | "
+            f"EXCL_DAYS={EXCLUDED_DAYS_UTC} | CONF_MULT={CONF_STAKE_MULT}"
         )
 
     # ── Utilities ─────────────────────────────────────────────────────────────
@@ -238,12 +284,43 @@ class AutoETH:
                 if r.status != 200:
                     return []
                 raw = await r.json()
-            return [{"ts": int(row[0]), "open": float(row[1]), "high": float(row[2]),
-                     "low": float(row[3]), "close": float(row[4]),
-                     "volume": float(row[5])} for row in raw]
+            # Include taker_buy_base_vol (index 9) for aggressor ratio computation
+            result = []
+            for row in raw:
+                vol = float(row[5])
+                tbuy = float(row[9]) if len(row) > 9 else vol * 0.5
+                result.append({
+                    "ts":         int(row[0]),
+                    "open":       float(row[1]),
+                    "high":       float(row[2]),
+                    "low":        float(row[3]),
+                    "close":      float(row[4]),
+                    "volume":     vol,
+                    "n_trades":   int(row[8]) if len(row) > 8 else 0,
+                    "tbuy_base":  tbuy,
+                    "aggr_ratio": tbuy / vol if vol > 0 else 0.5,
+                })
+            return result
         except Exception as e:
             logging.warning(f"{TAG} klines error: {e}")
             return []
+
+    async def _fetch_funding_rate(self) -> float | None:
+        """Fetch latest funding rate from Binance Futures. Returns float or None on error."""
+        s = await self._sess()
+        try:
+            async with s.get(BINANCE_FAPI_FR,
+                             params={"symbol": SYMBOL, "limit": "1"},
+                             timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    return None
+                data = await r.json()
+            if data and isinstance(data, list) and len(data) > 0:
+                return float(data[-1]["fundingRate"])
+            return None
+        except Exception as e:
+            logging.warning(f"{TAG} funding rate fetch error: {e}")
+            return None
 
     # ── Signal generation (simétrico — sin filtro asimétrico) ─────────────────
 
@@ -376,9 +453,9 @@ class AutoETH:
         s = await self._sess()
         try:
             async with s.get(f"{GAMMA_API}/markets",
-                             params={"active": "true", "limit": "500",
-                                     "closed": "false", "order": "volume",
-                                     "ascending": "false"},
+                             params={"active": "true", "limit": "200",
+                                     "closed": "false", "order": "end_date_iso",
+                                     "ascending": "true"},  # v2-fix: mercados 5m/15m primero
                              timeout=aiohttp.ClientTimeout(total=12)) as r:
                 if r.status != 200:
                     return None
@@ -498,7 +575,7 @@ class AutoETH:
         # EV — ETH WR estimates from backtest v1.1 (n=134, WR=52.2% global)
         # DUAL_TF historically has higher WR (~58%); SMA5 ~54%; BB/RSI ~52.2%
         wp = 0.58 if "DUAL" in signal else (0.54 if "SMA5" in signal else 0.522)
-        fee = stake * FEE_RATE
+        fee = stake * FEE_RATE * (1 - price)   # formula real: stake × feeRate × (1-p)
         ev = stake * (wp * (1.0 - price) - (1.0 - wp) * price) - fee
         if ev < MIN_EV_USDC:
             logging.info(f"{TAG} SKIP {signal} EV={ev:.4f} < {MIN_EV_USDC}")
@@ -570,9 +647,13 @@ class AutoETH:
         try:
             from engine.modules.tg_commands import TG_STATE
             TG_STATE["open_positions"][token_id] = {
-                "asset": title, "size_usdc": stake_floor,
-                "entry_price": price, "live_price": price,
-                "strategy": "AUTO_ETH", "_open_ts": time.time(),
+                "asset":           title, "size_usdc": stake_floor,
+                "entry_price":     price, "live_price": price,
+                "strategy":        "AUTO_ETH",
+                "side":            direction,   # "UP" or "DOWN"
+                "market_type":     "crypto_5m",
+                "p_win_estimated": 0.62 if dual else 0.5354,
+                "_open_ts":        time.time(),
             }
         except Exception:
             pass
@@ -598,13 +679,16 @@ class AutoETH:
     async def _evaluate(self) -> None:
         hour = datetime.now(timezone.utc).hour
         if hour in EXCLUDED_HOURS_UTC:
+            logging.info(f"{TAG} SKIP hora excluida UTC {hour}")
             return
 
-        # v1.4: Day-of-week filter — exclude Tuesday (WR=45% vs avg 55.3%)
+        # v1.6: Day-of-week filter
         dow = datetime.now(timezone.utc).weekday()  # 0=Mon, 1=Tue
         if dow in EXCLUDED_DAYS_UTC:
-            logging.info(f"{TAG} SKIP dia excluido dow={dow} (v1.4 dow filter, Tue WR=45%)")
+            logging.info(f"{TAG} SKIP dia excluido dow={dow} (Tue WR=48.7% < break-even)")
             return
+        # Penalización por día débil (actualmente vacío — filtro de hora es suficiente)
+        day_stake_mult = WEAK_DAYS_UTC.get(dow, 1.0)
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         if self._loss_day != today:
@@ -614,11 +698,15 @@ class AutoETH:
             logging.info(f"{TAG} MAX_LOSS ${self._loss_today:.2f} — pausa hoy")
             return
 
+        async def _maybe_fetch_funding():
+            return await self._fetch_funding_rate()   # siempre fetch — usado como confidence signal
+
         try:
-            c15, c5, btc5 = await asyncio.gather(
+            c15, c5, btc5, funding_rate = await asyncio.gather(
                 self._fetch_candles("15m", CANDLES_NEEDED),
                 self._fetch_candles("5m",  CANDLES_NEEDED),
                 self._fetch_btc_candles(5),
+                _maybe_fetch_funding(),
             )
         except Exception as e:
             logging.warning(f"{TAG} fetch error: {e}")
@@ -638,38 +726,109 @@ class AutoETH:
 
         logging.info(f"{TAG} BTC state: dir={btc_dir} streak_down={btc_streak}")
 
+        # ── Microstructure: aggressor ratio + funding rate (v1.6) ────────────
+        last_closed_15m = c15[-2] if len(c15) >= 2 else None
+        current_aggr_ratio = last_closed_15m.get("aggr_ratio", 0.5) if last_closed_15m else 0.5
+        logging.info(f"{TAG} micro | aggr_ratio={current_aggr_ratio:.4f} | funding_rate={funding_rate}")
+
         sigs = self._get_signals(c15, c5)
         atr  = sigs["atr_15m"] or 0.0
         dual = sigs["dual_tf"]
         done: set[str] = set()
 
-        # ── Filtro de alineación BTC-ETH (v1.2) ─────────────────────────────
+        # ── Microstructure funding rate check (v1.6 — bt_microstructure.py) ──
+        # funding<0 UP + funding>0 DOWN → WR 60.5%→63.9% (+3.4pp), n=241
+        # Graceful degradation: if funding_rate unavailable, filter is skipped
+        def _funding_confirms(direction: str) -> bool:
+            """True si funding rate confirma la dirección (no bloquea — solo score)."""
+            if funding_rate is None:
+                return False
+            return (direction == "UP"   and funding_rate < FUNDING_UP_MAX) or \
+                   (direction == "DOWN" and funding_rate > FUNDING_DOWN_MIN)
+
+        def _vwap_confirms(direction: str) -> bool:
+            """True si precio está al lado correcto del VWAP de 1 día (96 × 15m)."""
+            if len(c15) < 96:
+                return False
+            tp  = [(c["high"] + c["low"] + c["close"]) / 3 for c in c15[-96:]]
+            vol = [c.get("volume", 1) for c in c15[-96:]]
+            vwap = sum(t * v for t, v in zip(tp, vol)) / (sum(vol) or 1)
+            price = c15[-1]["close"]
+            return (direction == "UP" and price < vwap) or (direction == "DOWN" and price > vwap)
+
+        def _confidence_stake(direction: str, base_stake: float) -> tuple[float, int]:
+            n = sum([_funding_confirms(direction), _vwap_confirms(direction)])
+            return round(base_stake * CONF_STAKE_MULT.get(n, 1.00), 2), n
+
+        def _funding_tier(direction: str) -> tuple[int, float]:
+            """TIERED v1.8: backtest n=666 Tier2 WR=57.36% Z=3.80 (parquet 6 meses).
+            Returns (tier, base_stake):
+              Tier 1 (funding confirma):        (1, STAKE_NORMAL)  — CONF_STAKE_MULT aplica
+              Tier 2 (no fund + VWAP confirma): (2, STAKE_NORMAL*0.70) — stake fijo, sin boost
+              Tier 0 (skip):                    (0, 0.0)
+            """
+            funding_ok = False
+            if funding_rate is not None:
+                funding_ok = (direction == "UP"   and funding_rate < FUNDING_UP_MAX) or \
+                             (direction == "DOWN" and funding_rate > FUNDING_DOWN_MIN)
+            if funding_ok:
+                return 1, STAKE_NORMAL
+            if _vwap_confirms(direction):
+                t2_stake = round(STAKE_NORMAL * 0.70, 2)
+                logging.info(
+                    f"{TAG} TIER2 funding={funding_rate} no confirma {direction} "
+                    f"— VWAP rescata, stake=${t2_stake:.2f} (WR=57.4% Z=3.80)"
+                )
+                return 2, t2_stake
+            logging.info(
+                f"{TAG} SKIP funding={funding_rate} ni funding ni VWAP — "
+                f"(WR=56.2% Z=1.69, no significativo)"
+            )
+            return 0, 0.0
+
+        # ── Filtro de alineación BTC-ETH (v1.8) ─────────────────────────────
         # ETH-BTC corr=0.78 en 15m. Cuando BTC va en dirección contraria a la señal,
-        # la probabilidad de mean-reversion cae significativamente.
-        # Regla: si btc_dir != FLAT y btc_dir != signal_dir → reducir stake ×0.5
-        #        Las pérdidas históricas (SMA5_DOWN con BTC=UP) ocurrieron exactamente aquí.
+        # la probabilidad de mean-reversion cae pero NO cae a cero — mean-reversion
+        # APROVECHA exactamente esa divergencia. Hard skip es demasiado agresivo.
+        # Regla v1.8: si conflicto → stake ×0.5 (reducir, no cancelar)
+        #             si alineados  → stake ×1.0 (base)
         def _btc_stake_mult(signal_dir: str) -> float:
             if btc_dir == "FLAT":
                 return 1.0
-            return 1.0 if btc_dir == signal_dir else 0.0  # hard skip si conflicto
+            return 1.0 if btc_dir == signal_dir else 0.5  # reducir 50% si conflicto (antes: hard skip)
 
         # Signal 1: BB+StochRSI 15m
         s1 = sigs["bb_15m"]
         if s1 and sigs["vol_ok_15m"]:
-            mult  = _btc_stake_mult(s1)
+            mult = _btc_stake_mult(s1)
             if mult == 0.0:
                 logging.info(f"{TAG} SKIP BB_15M_ETH {s1} — BTC dir={btc_dir} contradice señal ETH")
             else:
-                name  = "BB_DUAL_TF_ETH" if dual else "BB_15M_ETH"
-                stake = (STAKE_HIGH_CONV if dual else STAKE_NORMAL) * mult
-                mkt = await self._find_market(s1, "15m")
-                if mkt:
-                    tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
-                    px = await self._get_price(tid)
-                    if px:
-                        await self._place(s1, tid, px, stake, mkt["title"],
-                                          name, atr, dual)
-                        done.add(s1)
+                tier, tier_stake = _funding_tier(s1)
+                if tier > 0:
+                    if tier == 1:
+                        conf_stake, n_conf = _confidence_stake(s1, tier_stake)
+                        fr_tag   = "fr✓"
+                        vwap_tag = "vwap✓" if _vwap_confirms(s1) else "vwap✗"
+                    else:  # tier 2: fixed stake, no CONF_MULT boost
+                        conf_stake, n_conf = tier_stake, 1
+                        fr_tag   = "fr✗(T2)"
+                        vwap_tag = "vwap✓"
+                    logging.info(f"{TAG} CONF={n_conf}/2 [T{tier} {fr_tag} {vwap_tag}] → stake=${conf_stake:.2f}")
+                    name  = "BB_DUAL_TF_ETH" if dual else "BB_15M_ETH"
+                    # Tier 2: no dual-TF boost (already at reduced stake, don't escalate)
+                    if tier == 1:
+                        stake = (STAKE_HIGH_CONV if dual else conf_stake) * mult * day_stake_mult
+                    else:
+                        stake = conf_stake * mult * day_stake_mult
+                    mkt = await self._find_market(s1, "15m")
+                    if mkt:
+                        tid = mkt["token_yes"] if s1 == "UP" else mkt["token_no"]
+                        px = await self._get_price(tid)
+                        if px:
+                            await self._place(s1, tid, px, stake, mkt["title"],
+                                              name, atr, dual)
+                            done.add(s1)
 
         # Signal 2: SMA5 15m
         s2 = sigs["sma5_15m"]
@@ -678,14 +837,17 @@ class AutoETH:
             if mult == 0.0:
                 logging.info(f"{TAG} SKIP SMA5_15M_ETH {s2} — BTC dir={btc_dir} contradice señal ETH")
             else:
-                mkt = await self._find_market(s2, "15m")
-                if mkt:
-                    tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
-                    px = await self._get_price(tid)
-                    if px:
-                        await self._place(s2, tid, px, STAKE_SMA5 * mult, mkt["title"],
-                                          "SMA5_15M_ETH", atr, False)
-                        done.add(s2)
+                tier2, tier_stake2 = _funding_tier(s2)
+                if tier2 > 0:
+                    stake2 = STAKE_SMA5 if tier2 == 1 else round(STAKE_SMA5 * 0.70, 2)
+                    mkt = await self._find_market(s2, "15m")
+                    if mkt:
+                        tid = mkt["token_yes"] if s2 == "UP" else mkt["token_no"]
+                        px = await self._get_price(tid)
+                        if px:
+                            await self._place(s2, tid, px, stake2 * mult * day_stake_mult, mkt["title"],
+                                              "SMA5_15M_ETH", atr, False)
+                            done.add(s2)
 
         # Signal 3: BB+StochRSI 5m
         s3 = sigs["bb_5m"]
@@ -694,25 +856,30 @@ class AutoETH:
             if mult == 0.0:
                 logging.info(f"{TAG} SKIP BB_5M_ETH {s3} — BTC dir={btc_dir} contradice señal ETH")
             else:
-                mkt = await self._find_market(s3, "5m")
-                if mkt:
-                    tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
-                    px = await self._get_price(tid)
-                    if px and px <= MAX_ENTRY_PRICE_5M:
-                        await self._place(s3, tid, px, STAKE_5M * mult, mkt["title"],
-                                          "BB_5M_ETH", atr, False)
+                tier3, _ = _funding_tier(s3)
+                if tier3 > 0:
+                    stake3 = STAKE_5M if tier3 == 1 else round(STAKE_5M * 0.70, 2)
+                    mkt = await self._find_market(s3, "5m")
+                    if mkt:
+                        tid = mkt["token_yes"] if s3 == "UP" else mkt["token_no"]
+                        px = await self._get_price(tid)
+                        if px and px <= MAX_ENTRY_PRICE_5M:
+                            await self._place(s3, tid, px, stake3 * mult * day_stake_mult, mkt["title"],
+                                              "BB_5M_ETH", atr, False)
 
         # Signal 4: RSI 15m (fuerte oversold/overbought — mantener aunque BTC contradiga)
         s4 = sigs["rsi_15m"]
         if s4 and s4 not in done:
-            # RSI extremo (RSI < 30 / > 70) es más fuerte que SMA5 → solo SKIP si streak
-            mkt = await self._find_market(s4, "15m")
-            if mkt:
-                tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
-                px = await self._get_price(tid)
-                if px:
-                    await self._place(s4, tid, px, STAKE_RSI, mkt["title"],
-                                      "RSI_15M_ETH", atr, False)
+            tier4, _ = _funding_tier(s4)
+            if tier4 > 0:
+                stake4 = STAKE_RSI if tier4 == 1 else round(STAKE_RSI * 0.70, 2)
+                mkt = await self._find_market(s4, "15m")
+                if mkt:
+                    tid = mkt["token_yes"] if s4 == "UP" else mkt["token_no"]
+                    px = await self._get_price(tid)
+                    if px:
+                        await self._place(s4, tid, px, stake4 * day_stake_mult, mkt["title"],
+                                          "RSI_15M_ETH", atr, False)
 
     # ── Early exit (stop-loss / trailing stop) ────────────────────────────────
 
@@ -776,13 +943,8 @@ class AutoETH:
                 size  = pos["size"]
                 title = pos["title"]
 
-                # Update peak price (for trailing stop)
-                max_px = pos.get("max_price", epx)
-                if px > max_px:
-                    pos["max_price"] = px
-                    max_px = px
-
                 # ── Determine exit ────────────────────────────────────────
+                # v2-sl: trailing stop removed (backtest: -7.1% PnL vs Hold)
                 exit_px = None
                 early   = False
 
@@ -799,13 +961,6 @@ class AutoETH:
                     won     = False
                     exit_px = sell_px
                     early   = True
-                elif max_px >= PROFIT_LOCK_PRICE and px <= PROFIT_TRAIL_STOP:
-                    sell_px = await self._sell_position(tid, pos, "TRAIL_STOP")
-                    if sell_px is None:
-                        continue
-                    won     = True
-                    exit_px = sell_px
-                    early   = True
                 else:
                     continue
 
@@ -813,7 +968,7 @@ class AutoETH:
                 if early:
                     pnl = exit_px * size - stake
                 elif won:
-                    pnl = size * (1.0 - epx) - stake * FEE_RATE
+                    pnl = size * (1.0 - epx) - stake * FEE_RATE * (1 - epx)
                 else:
                     pnl = -stake
 

@@ -30,14 +30,22 @@ import aiohttp
 DATA_URL = "https://data-api.polymarket.com"
 
 # ── Criterios de seleccion ─────────────────────────────────────────────────────
-MIN_WIN_RATE    = 0.90
-MIN_TRADES      = 100      # closed positions minimas
+MIN_WIN_RATE    = 0.70     # bajado de 0.90 — permite encontrar más humanos reales
+MIN_TRADES      = 30       # bajado de 100 — wallets humanas tienen menos trades que bots
 CLOSED_PER_PAGE = 50       # maximo por peticion en closed-positions
 MAX_CLOSED_PAGES = 20      # hasta 1000 closed positions por trader
 GLOBAL_TRADE_PAGES = 10    # paginas de 500 trades globales = ~5000 trades
 GLOBAL_TRADE_LIMIT = 500
 REFRESH_SECS    = 3600     # re-escanear cada hora
 ANALYZE_CONCURRENCY = 8    # wallets analizadas en paralelo
+
+# ── Filtros anti-bot (redención) ──────────────────────────────────────────────
+# Bots de redención compran a $0.95 justo antes del cierre → WR=100% sin alpha
+# Señal clave: avg_profit_pct (retorno/capital) muy bajo (~5%) vs humanos (~40-70%)
+MIN_AVG_PROFIT_PCT  = 0.12   # retorno mínimo por trade ganador (bots ≈ 5%, humanos ≈ 40%+)
+MAX_AVG_TRADE_USDC  = 5000   # excluir ballenas que mueven mercado (>$5K avg)
+MIN_AVG_TRADE_USDC  = 1.0    # excluir dust/test wallets
+MAX_WIN_STREAK_FOR_100WR = 40 # si WR=100% y streak >40 → bot de redención
 
 # ── Modelos ────────────────────────────────────────────────────────────────────
 
@@ -227,6 +235,33 @@ class TraderAnalyzer:
                 volume    = sum(float(p.get("totalBought", 0)) for p in closed)
                 avg_size  = volume / total if total else 0
 
+                # ── Filtro anti-bot (redención) ──────────────────────────────
+                # Bots de redención: compran a $0.95 justo antes del cierre
+                # → WR=100% pero retorno/capital ≈ 5% (sin alpha real)
+                # Humanos reales: retorno ≈ 40-70% por trade ganador
+                winning_closed = [p for p in closed if float(p.get("realizedPnl", 0)) > 0]
+                if winning_closed:
+                    avg_profit_pct = sum(
+                        float(p.get("realizedPnl", 0)) / max(float(p.get("totalBought", 0.01)), 0.01)
+                        for p in winning_closed
+                    ) / len(winning_closed)
+                else:
+                    avg_profit_pct = 0.0
+
+                # Excluir bots de redención (retorno < 12% = compraron casi resuelto)
+                if avg_profit_pct < MIN_AVG_PROFIT_PCT:
+                    logging.debug(
+                        f"[ANALYZER] {address[:12]} SKIP bot-redención avg_profit={avg_profit_pct:.1%}"
+                    )
+                    return None
+
+                # Excluir tamaños extremos (market-movers o dust wallets)
+                if not (MIN_AVG_TRADE_USDC <= avg_size <= MAX_AVG_TRADE_USDC):
+                    logging.debug(
+                        f"[ANALYZER] {address[:12]} SKIP avg_size=${avg_size:.2f} fuera de rango"
+                    )
+                    return None
+
                 # Nombre del trader (del primer registro)
                 name = closed[0].get("name") or closed[0].get("pseudonym") or ""
 
@@ -251,6 +286,13 @@ class TraderAnalyzer:
                     float(p.get("realizedPnl", 0)) > 0
                     for p in closed
                 ])
+
+                # Excluir bots con WR=100% y racha larga (redención sistemática)
+                if win_rate >= 0.999 and streak > MAX_WIN_STREAK_FOR_100WR:
+                    logging.debug(
+                        f"[ANALYZER] {address[:12]} SKIP WR=100% streak={streak} → bot"
+                    )
+                    return None
 
                 trader = EliteTrader(
                     address       = address,

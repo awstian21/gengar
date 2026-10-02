@@ -19,6 +19,8 @@ class BotConfig:
     poly_api_secret:     str
     poly_api_passphrase: str
     poly_private_key:    str
+    poly_funder_address: str
+    poly_signature_type: int
     polygon_rpc_url:     str
     telegram_token:      str
     telegram_chat_id:    str
@@ -34,6 +36,8 @@ def load_config() -> BotConfig:
         poly_api_secret     = _require("POLY_API_SECRET"),
         poly_api_passphrase = _require("POLY_API_PASSPHRASE"),
         poly_private_key    = _require("POLY_PRIVATE_KEY"),
+        poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
+        poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
         polygon_rpc_url     = _optional("POLYGON_RPC_URL", "https://polygon-rpc.com"),
         telegram_token      = _require("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id    = _require("TELEGRAM_CHAT_ID"),

@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import time
+from datetime import datetime, timezone
 from typing import Optional
 
 import aiohttp
@@ -30,11 +32,19 @@ _USDC_ASSET_ID = 0
 MIN_WHALE_USDC  = 15.0    # OPT-03: backtest WR=89.2% EV=$1.001 N=20567 (+20% signals)
 MIN_PRICE       = 0.50    # widened range — $0.50 still has edge per backtest
 MAX_PRICE       = 0.90    # near-certain cutoff
-MAX_COPY_USDC = 3.00    # $3 per whale trade
+MAX_COPY_USDC   = 5.00    # max stake for mega whales
 COOLDOWN_S      = 120     # segundos de cooldown por token después de copiar
 GAMMA_API       = "https://gamma-api.polymarket.com"
 CLOB_API        = "https://clob.polymarket.com"
 
+# ── Fallback REST polling ─────────────────────────────────────────────────────
+FALLBACK_POLL_INTERVAL_S    = 120   # cada 2 min si WSS silente
+FALLBACK_SILENCE_THRESHOLD_S = 300  # activar REST si sin eventos en 5 min
+
+# ── Hot token window ──────────────────────────────────────────────────────────
+HOT_TOKEN_WINDOW_S  = 300   # 5 min
+HOT_TOKEN_THRESHOLD = 2     # 2+ detecciones = hot
+HOT_TOKEN_BOOST     = 2.00  # stake adicional para hot tokens
 
 _PUBLICNODE_WSS = "wss://polygon-bor-rpc.publicnode.com"
 
@@ -44,12 +54,140 @@ def _derive_wss() -> str:
     return derive_polygon_wss()
 
 
+def price_impact_estimate(
+    whale_usdc: float,
+    current_ask: float,
+    daily_volume_usdc: float = 50_000.0,
+) -> float:
+    """
+    Sato-Kanazawa (2025, arXiv:2502.17906) square-root market impact law.
+
+    Institutional investors fragment large orders (metaorders) to minimise
+    market impact. Even fragmented, the aggregate price drift follows:
+
+        ΔP ≈ λ × sign(order) × √(Q / V_daily)
+
+    where:
+        Q          = order size in USDC (whale's total buy)
+        V_daily    = daily volume of the token in USDC
+        λ          = market-impact coefficient ≈ 0.1 (calibrated from LOB data)
+        sign(order)= +1 for buys (we only copy whale BUYS)
+
+    The square-root form (Lillo-Mike-Farmer model) arises because institutional
+    order flow is persistent and auto-correlated: each child order imbalances the
+    book, and the next child must pay a slightly higher price. The aggregate drift
+    is sub-linear in Q (square-root, not linear).
+
+    Practical implication for GENGAR: by the time our WSS fires and we reach the
+    CLOB, the whale has already sent the first child orders. We must estimate how
+    much the ask has moved BEFORE our fill executes.
+
+    Key insight from Sato-Kanazawa: returns below Q ≈ $50 have diminishing returns
+    on impact prediction — noise dominates signal below that threshold. This
+    justifies MIN_WHALE_USDC ≈ $50 as the minimum actionable whale size.
+
+    Args:
+        whale_usdc:        Total order size detected for this whale (USDC).
+        current_ask:       Ask price at time of detection (e.g. 0.72).
+        daily_volume_usdc: Estimated daily traded volume for this token (USDC).
+                           Default 50,000 USDC is a conservative estimate for
+                           mid-cap Polymarket crypto resolution markets.
+
+    Returns:
+        delta_p: Estimated upward price drift from whale impact (float ≥ 0).
+                 Add to current_ask to get the expected fill price.
+
+    Example:
+        whale_usdc=500, current_ask=0.70, daily_volume=50000
+        → ΔP = 0.1 × √(500/50000) = 0.1 × √(0.01) = 0.1 × 0.1 = 0.010
+        → Expected fill price = 0.70 + 0.010 = 0.710
+
+        whale_usdc=2000, current_ask=0.70
+        → ΔP = 0.1 × √(2000/50000) = 0.1 × 0.2 = 0.020
+        → Expected fill price = 0.720 — already close to MAX_PRICE=0.90?
+          No, still fine. But at whale=$20000: ΔP=0.063 → fills at 0.763.
+    """
+    _LAMBDA = 0.1   # empirical LOB calibration (Sato-Kanazawa / Almgren-Chriss)
+    if daily_volume_usdc <= 0:
+        daily_volume_usdc = 50_000.0
+    ratio = max(0.0, whale_usdc / daily_volume_usdc)
+    delta_p = _LAMBDA * math.sqrt(ratio)
+    # Cap at 0.20 absolute price units — above this the model is out-of-sample
+    return min(delta_p, 0.20)
+
+
+def _stake_for_whale(
+    whale_usdc: float,
+    current_price: float = 0.70,
+    daily_volume_usdc: float = 50_000.0,
+) -> float:
+    """
+    Impact-adjusted whale stake sizing (Sato-Kanazawa 2025).
+
+    Replaces the naive tier-based sizing with a model that accounts for the
+    post-impact fill price. A large whale moves the price upward before we can
+    fill, reducing our effective headroom to MAX_PRICE.
+
+    Algorithm:
+        1. Estimate price impact ΔP from the square-root law.
+        2. Compute post-impact fill price = current_price + ΔP.
+        3. If post-impact price > MAX_PRICE → skip (no headroom left).
+        4. Compute headroom fraction = (MAX_PRICE - post_price) / (MAX_PRICE - MIN_PRICE).
+        5. Scale the tier-based stake by headroom fraction.
+
+    This means a $500 whale at price=0.88 with MAX_PRICE=0.90 would get stake=0
+    because the post-impact price would exceed our ceiling.
+
+    Args:
+        whale_usdc:        Whale order size in USDC.
+        current_price:     Current ask price at detection time.
+        daily_volume_usdc: Daily volume estimate for impact model.
+
+    Returns:
+        stake: USDC to stake on this copy trade. 0.0 = skip.
+    """
+    # 1. Compute impact and post-fill price
+    impact = price_impact_estimate(whale_usdc, current_price, daily_volume_usdc)
+    post_impact_price = current_price + impact
+
+    # 2. Gate: skip if post-impact price exceeds ceiling
+    if post_impact_price >= MAX_PRICE:
+        return 0.0
+
+    # 3. Headroom fraction — how much runway remains between fill price and ceiling
+    price_range = MAX_PRICE - MIN_PRICE
+    if price_range <= 0:
+        return 0.0
+    headroom = (MAX_PRICE - post_impact_price) / price_range
+    headroom = max(0.0, min(1.0, headroom))
+
+    # 4. Tier-based base stake (same tiers as before)
+    if whale_usdc >= 500:
+        base = 5.00   # mega whale
+    elif whale_usdc >= 200:
+        base = 3.00   # large whale
+    elif whale_usdc >= 50:
+        base = 2.50   # medium whale
+    else:
+        base = 1.50   # small whale ($15–$49)
+
+    # 5. Scale by headroom (full stake when price is far from ceiling)
+    #    Minimum 0.50 to keep above CLOB executable floor, else return 0
+    scaled = round(base * headroom, 2)
+    if scaled < 0.50:
+        return 0.0
+    return min(scaled, MAX_COPY_USDC)
+
+
 class WhaleDetector:
     """
     Suscribe a TODOS los OrderFilled sin filtro por wallet.
     Cuando detecta una compra >= MIN_WHALE_USDC en rango [MIN_PRICE, MAX_PRICE],
-    ejecuta una orden FOK de MAX_COPY_USDC inmediatamente.
+    ejecuta una orden FOK de stake dinámico inmediatamente.
     """
+
+    # Contador de clase para eventos del hub
+    _events_received: int = 0
 
     def __init__(self, client, kill_switch: KillSwitch, log_hub=None):
         from py_clob_client.client import ClobClient
@@ -57,6 +195,7 @@ class WhaleDetector:
         self.ks     = kill_switch
         self._budget_spent   = 0.0
         self._budget_total   = getattr(CONFIG, "whale_budget_usdc", MAX_COPY_USDC * 8)
+        self._budget_day     = ""  # "YYYY-MM-DD" para reset diario
         self._cooldown: dict[str, float] = {}
         self._seen_hashes: set[str] = set()
         self._alch_wss       = _derive_wss()
@@ -64,6 +203,13 @@ class WhaleDetector:
         self._alchemy_retry_at: float = 0.0
         self._journal        = TradeJournal()
         self._log_hub        = log_hub
+        self._trades_executed: int = 0
+        self._last_event_ts: float = time.time()  # para detectar silencio del hub
+        self._hot_tokens: dict[str, list[float]] = {}  # token_id → timestamps
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Run
+    # ─────────────────────────────────────────────────────────────────────────
 
     async def run(self):
         logging.info("[WHALE] Iniciado — detector de compras grandes")
@@ -72,6 +218,8 @@ class WhaleDetector:
         if self._log_hub is not None:
             self._log_hub.register(self._handle_log)
             logging.info("[WHALE] Usando SharedLogHub (sin WSS propio)")
+            asyncio.create_task(self._status_loop())
+            asyncio.create_task(self._fallback_loop())
             await asyncio.Event().wait()  # wait forever — hub calls _handle_log
             return
 
@@ -127,7 +275,163 @@ class WhaleDetector:
                 except Exception as e:
                     logging.info(f"[WHALE] Parse error: {e}")
 
+    # ─────────────────────────────────────────────────────────────────────────
+    # Background loops
+    # ─────────────────────────────────────────────────────────────────────────
+
+    async def _status_loop(self):
+        """Log status every 10 minutes."""
+        while True:
+            await asyncio.sleep(600)
+            logging.info(
+                f"[WHALE] Status: events_received={WhaleDetector._events_received} "
+                f"trades_executed={self._trades_executed} "
+                f"budget_spent=${self._budget_spent:.2f}/{self._budget_total:.2f}"
+            )
+
+    async def _fallback_loop(self):
+        """REST polling fallback if hub has been silent for FALLBACK_SILENCE_THRESHOLD_S."""
+        while True:
+            await asyncio.sleep(FALLBACK_POLL_INTERVAL_S)
+            silence = time.time() - self._last_event_ts
+            if silence >= FALLBACK_SILENCE_THRESHOLD_S:
+                logging.info(
+                    f"[WHALE] Hub silente {silence:.0f}s — activando REST fallback"
+                )
+                await self._rest_poll_recent_trades()
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # REST fallback
+    # ─────────────────────────────────────────────────────────────────────────
+
+    async def _rest_poll_recent_trades(self):
+        """Query CLOB trades REST endpoint for top-volume crypto markets."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                # Fetch top 10 crypto markets by volume from Gamma
+                top_tokens: list[str] = []
+                try:
+                    async with session.get(
+                        f"{GAMMA_API}/markets",
+                        params={"tag": "crypto", "limit": 10, "order": "volume24hr", "ascending": "false"},
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as r:
+                        if r.status == 200:
+                            markets = await r.json()
+                            for m in markets:
+                                tokens = m.get("clobTokenIds") or []
+                                if isinstance(tokens, list):
+                                    top_tokens.extend(tokens[:1])
+                                elif isinstance(tokens, str):
+                                    try:
+                                        parsed = json.loads(tokens)
+                                        top_tokens.extend(parsed[:1])
+                                    except Exception:
+                                        pass
+                except Exception as e:
+                    logging.debug(f"[WHALE] Fallback gamma fetch: {e}")
+
+                if not top_tokens:
+                    return
+
+                for token_id in top_tokens[:10]:
+                    try:
+                        async with session.get(
+                            f"{CLOB_API}/trades",
+                            params={"market": token_id, "limit": 50},
+                            timeout=aiohttp.ClientTimeout(total=5),
+                        ) as r:
+                            if r.status != 200:
+                                continue
+                            trades = await r.json()
+
+                        if not isinstance(trades, list):
+                            trades = trades.get("data", []) if isinstance(trades, dict) else []
+
+                        for trade in trades:
+                            side = trade.get("side", "")
+                            if side.upper() != "BUY":
+                                continue
+                            try:
+                                price = float(trade.get("price", 0))
+                                size  = float(trade.get("size", 0))
+                                usdc_paid = price * size
+                            except (TypeError, ValueError):
+                                continue
+
+                            if usdc_paid < MIN_WHALE_USDC:
+                                continue
+                            if not (MIN_PRICE <= price <= MAX_PRICE):
+                                continue
+
+                            # Check timestamp — only trades in last 5 min
+                            ts_raw = trade.get("timestamp") or trade.get("matchTime") or ""
+                            if ts_raw:
+                                try:
+                                    trade_ts = float(ts_raw)
+                                    if (time.time() - trade_ts) > 300:
+                                        continue
+                                except (TypeError, ValueError):
+                                    pass
+
+                            logging.info(
+                                f"[WHALE] REST fallback: compra ${usdc_paid:.0f} "
+                                f"@ {price:.3f} token={token_id[:12]}..."
+                            )
+                            await self._try_copy(token_id, price, usdc_paid)
+                            break  # one signal per market is enough
+
+                    except Exception as e:
+                        logging.debug(f"[WHALE] Fallback trade fetch {token_id[:12]}: {e}")
+
+        except Exception as e:
+            logging.debug(f"[WHALE] _rest_poll_recent_trades error: {e}")
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Hot token helpers
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def _record_hot(self, token_id: str) -> tuple[bool, int, float]:
+        """
+        Record a detection for token_id. Purge stale entries.
+        Returns (is_hot, count, boost).
+        """
+        now = time.time()
+        stamps = self._hot_tokens.get(token_id, [])
+        # Purge entries older than HOT_TOKEN_WINDOW_S
+        stamps = [t for t in stamps if (now - t) < HOT_TOKEN_WINDOW_S]
+        stamps.append(now)
+        self._hot_tokens[token_id] = stamps
+
+        # Also purge other tokens to avoid unbounded growth
+        for tid in list(self._hot_tokens.keys()):
+            if tid == token_id:
+                continue
+            self._hot_tokens[tid] = [
+                t for t in self._hot_tokens[tid] if (now - t) < HOT_TOKEN_WINDOW_S
+            ]
+            if not self._hot_tokens[tid]:
+                del self._hot_tokens[tid]
+
+        n = len(stamps)
+        is_hot = n >= HOT_TOKEN_THRESHOLD
+        return is_hot, n, HOT_TOKEN_BOOST if is_hot else 0.0
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Handle log
+    # ─────────────────────────────────────────────────────────────────────────
+
     async def _handle_log(self, log: dict):
+        # Increment counter and update last-event timestamp
+        WhaleDetector._events_received += 1
+        self._last_event_ts = time.time()
+
+        # Periodic log every 100 events
+        if WhaleDetector._events_received % 100 == 0:
+            logging.info(
+                f"[WHALE] Hub activo — {WhaleDetector._events_received} eventos procesados"
+            )
+
         tx_hash = log.get("transactionHash", "")
         if tx_hash in self._seen_hashes:
             return
@@ -175,14 +479,24 @@ class WhaleDetector:
         )
         await self._try_copy(token_id, price, usdc_paid)
 
+    # ─────────────────────────────────────────────────────────────────────────
+    # Try copy
+    # ─────────────────────────────────────────────────────────────────────────
+
     async def _try_copy(self, token_id: str, whale_price: float, whale_usdc: float):
         if self.ks.state.triggered:
             return
 
-        # Kill switch / balance check
-        from engine.modules.copy_trader import CAPITAL_RULES
-        # Verificar que el token no esté ya en cooldown
         now = time.time()
+
+        # Daily budget reset
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if today != self._budget_day:
+            self._budget_day   = today
+            self._budget_spent = 0.0
+            logging.info("[WHALE] Budget diario reseteado")
+
+        # Cooldown check
         if token_id in self._cooldown and (now - self._cooldown[token_id]) < COOLDOWN_S:
             return
 
@@ -190,12 +504,8 @@ class WhaleDetector:
         if token_id in TG_STATE["open_positions"]:
             return
 
-        # Budget restante
-        remaining = self._budget_total - self._budget_spent
-        size = min(MAX_COPY_USDC, remaining)
-        if size < 0.50:
-            logging.info("[WHALE] Budget agotado")
-            return
+        # Hot token boost (recorded before CLOB fetch to track detection rate)
+        is_hot, n_detections, boost = self._record_hot(token_id)
 
         # Verificar que el mercado existe y está activo via CLOB
         async with aiohttp.ClientSession() as session:
@@ -212,8 +522,8 @@ class WhaleDetector:
                 if not asks:
                     return
                 best_ask = float(asks[0]["price"])
-                # Precio debe ser similar al de la whale (no ha subido demasiado)
-                if best_ask > whale_price * 1.05:
+                # Precio debe ser similar al de la whale (slippage max 3%)
+                if best_ask > whale_price * 1.03:
                     logging.info(
                         f"[WHALE] Precio movido: whale={whale_price:.3f} "
                         f"actual={best_ask:.3f} — skip"
@@ -227,6 +537,61 @@ class WhaleDetector:
         if not (MIN_PRICE <= current_price <= MAX_PRICE):
             return
 
+        # Whale-scaled stake (impact-adjusted via Sato-Kanazawa 2025).
+        # Use current_price (live CLOB ask) so impact model reflects actual entry.
+        base_stake = _stake_for_whale(whale_usdc, current_price=current_price)
+        if base_stake == 0.0:
+            logging.info(
+                f"[WHALE] SKIP (impact gate): whale ${whale_usdc:.0f} @ "
+                f"{current_price:.3f} → post-impact price exceeds MAX_PRICE={MAX_PRICE}"
+            )
+            return
+
+        stake = base_stake + boost
+        if is_hot:
+            logging.info(
+                f"[WHALE] HOT TOKEN {token_id[:12]} — {n_detections} whales en 5min "
+                f"→ stake boost ${stake:.2f}"
+            )
+
+        # Budget restante
+        remaining = self._budget_total - self._budget_spent
+        size = min(stake, remaining)
+        if size < 0.50:
+            logging.info("[WHALE] Budget agotado")
+            return
+
+        # Time-to-expiry filter: skip markets expiring in < 2h
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"{GAMMA_API}/markets",
+                    params={"clob_token_ids": token_id, "limit": 1},
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as r:
+                    if r.status == 200:
+                        data = await r.json()
+                        markets_list = data if isinstance(data, list) else data.get("markets", [])
+                        if markets_list:
+                            m = markets_list[0]
+                            end_iso = m.get("endDateIso") or m.get("endDate") or ""
+                            if end_iso:
+                                from datetime import datetime as _dt
+                                # Parse ISO — strip trailing Z / offset
+                                end_iso_clean = end_iso.replace("Z", "+00:00")
+                                try:
+                                    end_ts = _dt.fromisoformat(end_iso_clean).timestamp()
+                                    if (end_ts - time.time()) < 7200:
+                                        logging.info(
+                                            f"[WHALE] SKIP — mercado expira en <2h "
+                                            f"token={token_id[:12]}"
+                                        )
+                                        return
+                                except ValueError:
+                                    pass  # graceful — continue
+        except Exception:
+            pass  # graceful — continue if Gamma unreachable
+
         # Ejecutar orden
         if CONFIG.dry_run:
             logging.info(
@@ -235,6 +600,7 @@ class WhaleDetector:
             )
             self._cooldown[token_id] = now
             self._budget_spent += size
+            self._trades_executed += 1
             TG_STATE["open_positions"][token_id] = {
                 "asset":      f"WHALE:{token_id[:12]}",
                 "entry_price": current_price,
@@ -273,6 +639,7 @@ class WhaleDetector:
             if resp and resp.get("success"):
                 self._cooldown[token_id] = now
                 self._budget_spent += size
+                self._trades_executed += 1
                 logging.info(
                     f"[WHALE] ORDER FILLED whale ${whale_usdc:.0f} → "
                     f"${size:.2f} @ {current_price:.3f} token={token_id[:12]}..."

@@ -1,7 +1,12 @@
 """
 PolygonBlockMonitor
 ───────────────────
-Monitoreo de bloques de Polygon via WebSocket (Alchemy prioritario, PublicNode fallback).
+Monitoreo de bloques de Polygon via WebSocket.
+
+Jerarquía WSS (basada en producción real):
+  PRIMARY:  PublicNode (mejor llegada medida desde Lima)
+  UPGRADE:  Alchemy (~50ms, intento cada 30 min — free tier da 429 constantes)
+  FALLBACK: dRPC
 
 Principios clave:
   - Checkpoint al arrancar: guarda el bloque actual como START_BLOCK
@@ -55,8 +60,12 @@ class PolygonBlockMonitor:
         self.last_block_ts: float = 0.0
         self._sub_id:       Optional[str] = None
         self._ready:        asyncio.Event = asyncio.Event()
-        self._use_premium   = bool(_PREMIUM_WSS)
-        self._alchemy_retry_at: float = 0.0
+        self.provider_name: str = "Desconectado"
+        # PublicNode is primary; Alchemy remains an optional periodic upgrade.
+        # Se mantiene _use_premium=False por defecto; Alchemy se intenta como upgrade
+        # opcional cada 30 min. Si 429 → retry en 30 min (no en 5 min).
+        self._use_premium   = False
+        self._alchemy_retry_at: float = 0.0  # primer intento Alchemy: nunca (0 = no intentar)
 
     # ── Bloque de inicio (checkpoint) ─────────────────────────
     async def _fetch_start_block(self) -> int:
@@ -97,37 +106,51 @@ class PolygonBlockMonitor:
             self.start_block = 0
 
         backoff = 1.0
-        # Jerarquía WSS: Alchemy (si key) > dRPC (gratis, 65ms) > PublicNode (fallback)
-        self._drpc_disabled_until: float = 0.0
+        # Jerarquía WSS real (basada en observación en producción):
+        #   PRIMARY:  PublicNode (winner in the latest local arrival benchmark)
+        #   UPGRADE:  Alchemy (~50ms, pero 429 constantes en free tier → no fiable)
+        #   FALLBACK: dRPC
+        #
+        # Alchemy se intenta como "upgrade opcional" cada 30 min.
+        # Si da 429 → retry en 30 min (no en 5 min como antes).
+        self._publicnode_disabled_until: float = 0.0
+        # Primer intento Alchemy: en 30 min (no al arrancar — dRPC es suficiente)
+        if _PREMIUM_WSS and self._alchemy_retry_at == 0.0:
+            self._alchemy_retry_at = time.time() + 1800  # intentar Alchemy en 30 min
+
         while True:
-            if not self._use_premium and _PREMIUM_WSS and time.time() >= self._alchemy_retry_at:
-                logging.info("[BLOCK MONITOR] Reintentando premium WSS...")
+            # Intentar upgrade a Alchemy si ha pasado suficiente tiempo
+            if _PREMIUM_WSS and not self._use_premium and time.time() >= self._alchemy_retry_at:
+                logging.info("[BLOCK MONITOR] Intentando upgrade a Alchemy WSS...")
                 self._use_premium = True
 
             if self._use_premium:
-                wss_url = _PREMIUM_WSS
+                wss_url  = _PREMIUM_WSS
                 rpc_name = "Alchemy"
-            elif time.time() < self._drpc_disabled_until:
-                wss_url  = PUBLICNODE_WSS
-                rpc_name = "PublicNode"
-            else:
+            elif time.time() < self._publicnode_disabled_until:
                 wss_url  = DRPC_WSS
                 rpc_name = "dRPC"
+            else:
+                wss_url  = PUBLICNODE_WSS
+                rpc_name = "PublicNode"
 
             try:
-                await self._subscribe(wss_url)
+                await self._subscribe(wss_url, rpc_name)
                 backoff = 1.0
             except Exception as e:
                 err_str = str(e)
                 if ("429" in err_str or "401" in err_str or "403" in err_str) and self._use_premium:
                     reason = "429 rate-limit" if "429" in err_str else "401/403 auth"
-                    logging.warning(f"[BLOCK MONITOR] Premium {reason} → dRPC fallback (5 min)")
+                    logging.warning(f"[BLOCK MONITOR] Alchemy {reason} → dRPC (retry Alchemy en 30 min)")
                     self._use_premium      = False
-                    self._alchemy_retry_at = time.time() + 300
+                    self._alchemy_retry_at = time.time() + 1800  # 30 min, no 5 min
                     backoff = 1.0
-                elif rpc_name == "dRPC":
-                    logging.warning(f"[BLOCK MONITOR] dRPC error → PublicNode fallback (5 min) — {e}")
-                    self._drpc_disabled_until = time.time() + 300
+                elif rpc_name == "PublicNode":
+                    is_ratelimit = "429" in str(e)
+                    backoff_s    = 120 if is_ratelimit else 30
+                    reason       = "429 rate-limit" if is_ratelimit else "error transitorio"
+                    logging.warning(f"[BLOCK MONITOR] PublicNode {reason} → dRPC fallback ({backoff_s}s) — {e}")
+                    self._publicnode_disabled_until = time.time() + backoff_s
                     backoff = 1.0
                 else:
                     wait = min(backoff, 30)
@@ -135,7 +158,7 @@ class PolygonBlockMonitor:
                     await asyncio.sleep(wait)
                     backoff = min(backoff * 2, 30)
 
-    async def _subscribe(self, wss_url: str):
+    async def _subscribe(self, wss_url: str, rpc_name: str):
         async with websockets.connect(
             wss_url,
             ping_interval=20,
@@ -154,6 +177,7 @@ class PolygonBlockMonitor:
             if "result" not in resp:
                 raise ValueError(f"Suscripción fallida: {resp}")
             self._sub_id = resp["result"]
+            self.provider_name = rpc_name
             logging.info(
                 f"[BLOCK MONITOR] WebSocket conectado | "
                 f"Sub ID: {self._sub_id} | "
@@ -162,6 +186,9 @@ class PolygonBlockMonitor:
             self._ready.set()
 
             # Recibir bloques
+            # Nota: _handle_block es microsegundos (lookup + asignación), await es correcto.
+            # create_task fue considerado pero introduce excepciones silenciosas sin beneficio
+            # real (el bloqueo medido viene del provider, no del procesamiento local).
             async for raw_msg in ws:
                 t_received = time.time()
                 try:
@@ -195,7 +222,7 @@ class PolygonBlockMonitor:
             # Reconexión batch: calcular delta inter-bloque local (más real)
             latency_ms = (t_received - self.last_block_ts) * 1000
         else:
-            latency_ms = raw_latency_ms
+            latency_ms = max(0.0, raw_latency_ms)
 
         # Guardar estado
         self.latest_block  = block_num

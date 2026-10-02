@@ -22,7 +22,7 @@ _LOCKUP_K_MIN      = 0.05   # k mínimo (mercados > ~6 meses)
 _LOCKUP_K_MAX      = 0.50   # k máximo (vence en ≤ 1 día)
 _LOCKUP_HALF_DAYS  = 7.0    # k se reduce a la mitad cada 7 días — calibrado para mercados 2-5 días
 _LATENCY_HALF_MS   = 400.0  # cada 400 ms de latencia, p_fill cae a la mitad
-_TAKER_FEE         = 0.0180 # CLOB v2 conservative static (worst-case at p=0.5: 0.072×0.5×0.5=0.018)
+_TAKER_FEE         = 0.0200 # CLOB v2 taker fee: 2.0% (corrected from 1.8%)
                              # Backtest: 425k BTC trades — V2 always cheaper than old 2% flat.
                              # Vol-weighted avg = 1.45%. Use taker_fee_v2(p) for dynamic calc.
 _MIN_KELLY_USDC    = 0.50   # tamaño mínimo ejecutable

@@ -76,6 +76,8 @@ TG_STATE: dict = {
     "daily_goal":     5.0,  # $5 daily goal
     "session_start":  time.time(),
     "best_trade":     {"title": "", "pnl": 0.0},  # best trade today
+    # WC Intelligence
+    "wc_brain":       None, # set by main.py when WCBrain initializes
 }
 
 # Solo este user ID puede ejecutar acciones — los demas solo leen
@@ -166,7 +168,7 @@ def _fmt_positions() -> str:
     pos = TG_STATE["open_positions"]
     if not pos:
         return "Sin posiciones abiertas."
-    lines = [f"POSICIONES ABIERTAS ({len(pos)})", "=" * 30]
+    lines = [f"POSICIONES ABIERTAS ({len(pos)})", "=" * 34]
     for tid, p in pos.items():
         entry  = p.get("entry_price", 0)
         live   = p.get("live_price", entry)
@@ -176,34 +178,58 @@ def _fmt_positions() -> str:
         if entry:
             shares = size / entry
             unreal = round(shares * (live - entry), 2)
-        sign    = "+" if unreal >= 0 else ""
+        sign    = "+" if unreal >= 0 else "-"
         url     = p.get("market_url", "")
         age_s   = int(time.time() - p.get("_open_ts", time.time()))
-        age_str = f"{age_s//60}m{age_s%60:02d}s" if age_s >= 60 else f"{age_s}s"
-        mtype   = p.get("market_type", "?")
-        strat   = p.get("strategy", "?")
-        p_win   = p.get("p_win_estimated", 0.0)
+        if age_s >= 3600:
+            age_str = f"{age_s//3600}h{(age_s % 3600)//60}m"
+        elif age_s >= 60:
+            age_str = f"{age_s//60}m{age_s%60:02d}s"
+        else:
+            age_str = f"{age_s}s"
 
-        # YES/NO probability display
-        yes_pct = int(round(live * 100))
+        mtype  = p.get("market_type", "?")
+        strat  = p.get("strategy", "?")
+        side   = p.get("side", "?")          # "YES" | "NO" | "?"
+        leader = p.get("leader", "")         # líder en copy trading (vacío si es estrategia propia)
+        p_win  = p.get("p_win_estimated", 0.0)
+
+        # ── Línea 1: [ESTRATEGIA]  POSICIÓN @ precio  (líder si aplica)
+        leader_tag = f"  via {leader}" if leader and leader.upper() not in (strat.upper(), "?") else ""
+        header = f"[{strat}]  {side} @ ${entry:.3f}{leader_tag}"
+
+        # ── Línea 2: Título del mercado (truncado)
+        title = p.get("asset", "?")[:55]
+
+        # ── Línea 3: Barra de probabilidad YES/NO basada en precio live
+        yes_pct = max(0, min(100, int(round(live * 100))))
         no_pct  = 100 - yes_pct
-        yes_bar = "#" * (yes_pct // 10)
-        no_bar  = "-" * (no_pct // 10)
-        prob_line = f"  YES {yes_pct}% [{yes_bar}{no_bar}] NO {no_pct}%"
+        bar_yes = "#" * (yes_pct // 10)
+        bar_no  = "-" * (no_pct // 10)
+        # Resaltar el lado que compramos
+        if side == "YES":
+            prob_line = f"  >>YES {yes_pct}%[{bar_yes}{bar_no}]{no_pct}% NO"
+        elif side == "NO":
+            prob_line = f"  YES {yes_pct}%[{bar_yes}{bar_no}]{no_pct}% NO<<"
+        else:
+            prob_line = f"  YES {yes_pct}%[{bar_yes}{bar_no}]{no_pct}% NO"
 
-        # Target: resolution at $1.00
+        # ── Línea 4: Métricas financieras
         target_pnl = round(shares * (1.0 - entry), 2) if entry else 0
-        p_est_str  = f"  p_win={p_win:.0%}" if p_win > 0 else ""
-
-        block = (
-            f"{p.get('asset','?')[:40]}\n"
-            f"  Entrada: ${entry:.3f}  Actual: ${live:.3f}  [{mtype}]\n"
-            f"{prob_line}\n"
-            f"  Tamano: ${size:.2f}  P&L no-real: {sign}${abs(unreal):.2f}\n"
-            f"  Target: +${target_pnl:.2f} al resolver | {age_str} | {strat}"
-            + (p_est_str)
-            + (f"\n  {url}" if url else "")
+        p_est_str  = f" | p={p_win:.0%}" if p_win > 0 else ""
+        metrics = (
+            f"  ${size:.2f}  PnL:{sign}${abs(unreal):.2f}"
+            f"  target:+${target_pnl:.2f}  {age_str}{p_est_str}"
         )
+
+        block = "\n".join([
+            header,
+            f"  {title}",
+            prob_line,
+            metrics,
+        ])
+        if url:
+            block += f"\n  {url}"
         lines.append(block)
     return "\n\n".join(lines)
 
@@ -407,6 +433,12 @@ async def _handle(text: str, sender_id: int,
         await reply(_fmt_budget())
     elif cmd == "daily":
         await reply(_fmt_daily())
+    elif cmd in ("wc", "wc_status", "mundial"):
+        brain = TG_STATE.get("wc_brain")
+        if brain:
+            await reply(brain.get_status())
+        else:
+            await reply("WCBrain no disponible (arrancando o deshabilitado).")
     elif cmd in ("start", "help"):
         if is_owner:
             help_txt = (
@@ -419,6 +451,7 @@ async def _handle(text: str, sender_id: int,
                 "/wallet     Balance real on-chain\n"
                 "/budget     Presupuestos con multiplicadores\n"
                 "/daily      Resumen del dia (kills/deaths/P&L)\n"
+                "/wc         Mundial 2026 + Copa + NBA status\n"
                 "/redeem     Redimir ganancias bloqueadas ahora\n"
                 "/pause      Pausar el bot\n"
                 "/resume     Reanudar el bot\n"

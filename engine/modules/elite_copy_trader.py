@@ -131,7 +131,24 @@ RISK = {
     "stop_loss_fraction": 0.50,
 }
 
-TAKER_FEE_RATE = 0.02
+# Fee rates por categoría (doc oficial Polymarket, april 2026)
+# Formula real: fee = usdc × feeRate × (1-price)
+_TAKER_FEES = {
+    "crypto":      0.072,
+    "sports":      0.030,
+    "politics":    0.040,
+    "finance":     0.040,
+    "tech":        0.040,
+    "mentions":    0.040,
+    "geopolitics": 0.000,
+    "economics":   0.050,
+    "culture":     0.050,
+    "weather":     0.050,
+    "other":       0.050,
+}
+
+def _fee_rate(market_type: str) -> float:
+    return _TAKER_FEES.get((market_type or "other").lower(), 0.050)
 MIN_EV_USDC    = -0.001  # FIX 2026-04-07: lowered from 0.05 → allow slightly negative EV
                          # to start accumulating real trade data. At $1.00 hard cap per trade,
                          # even 0.05 was blocking fills at high-confidence price ranges.
@@ -917,14 +934,16 @@ class EliteCopyTrader:
             return
 
         # 4. Validar EV neto
-        gas_cost = await self._get_gas_oracle().estimate_usdc("buy_order")
-        p_win    = self._estimate_p_win(leader, market_type, current_price, side=side)
-        ev_net   = usdc_to_use * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
+        # Formula real: EV = usdc × (p_win/price - 1 - feeRate×(1-price)) - gas
+        gas_cost  = await self._get_gas_oracle().estimate_usdc("buy_order")
+        p_win     = self._estimate_p_win(leader, market_type, current_price, side=side)
+        fee_r     = _fee_rate(market_type)
+        ev_net    = usdc_to_use * (p_win / current_price - 1.0 - fee_r * (1 - current_price)) - gas_cost
 
         if ev_net < MIN_EV_USDC:
             logging.info(
                 f"[GENGAR_ELITE] SKIP EV=${ev_net:.3f} < ${MIN_EV_USDC} "
-                f"(p_win={p_win:.3f} price={current_price:.3f}) {title[:30]}"
+                f"(p_win={p_win:.3f} price={current_price:.3f} fee={fee_r:.1%}) {title[:30]}"
             )
             return
 
@@ -938,7 +957,7 @@ class EliteCopyTrader:
             # Bump to minimum — only proceed if EV is still positive at $1
             actual_usdc = MIN_ORDER_USDC
             size        = round(MIN_ORDER_USDC / current_price, 4)
-            ev_at_min   = actual_usdc * (p_win / current_price - (1.0 + TAKER_FEE_RATE)) - gas_cost
+            ev_at_min   = actual_usdc * (p_win / current_price - 1.0 - fee_r * (1 - current_price)) - gas_cost
             if ev_at_min < MIN_EV_USDC:
                 logging.info(
                     f"[GENGAR_ELITE] SKIP min_order_bump: EV@$1=${ev_at_min:.3f} < ${MIN_EV_USDC} "

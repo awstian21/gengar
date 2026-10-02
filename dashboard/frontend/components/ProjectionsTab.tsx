@@ -14,6 +14,7 @@ interface Props {
   currentWR: number;   // 0-1
   currentKelly: number; // 0-1 fraction
   projections?: ProjectionsSummary;
+  period?: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -329,11 +330,27 @@ function AnnualProjections({ trades, currentWR, currentKelly }: Props) {
 
 // ── Monte Carlo simulation (canvas) ──────────────────────────────────────────
 
-function MonteCarloChart({ trades }: { trades: JournalEntry[] }) {
+const PERIOD_DAYS: Record<string, number> = { DAILY: 1, WEEKLY: 7, MONTHLY: 30, YEARLY: 365 };
+const PERIOD_LABEL: Record<string, string> = { DAILY: '1 DAY', WEEKLY: '7 DAYS', MONTHLY: '30 DAYS', YEARLY: '365 DAYS' };
+
+function MonteCarloChart({ trades, period = 'DAILY' }: { trades: JournalEntry[]; period?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const pnls = useMemo(() => trades.map(t => t.pnl), [trades]);
+
+  // Compute trades-per-day from actual data
+  const tradesPerDay = useMemo(() => {
+    if (trades.length < 2) return 2;
+    const spanSec = trades[trades.length - 1].ts - trades[0].ts;
+    const spanDays = spanSec / 86400;
+    return spanDays > 0 ? trades.length / spanDays : trades.length;
+  }, [trades]);
+
+  // STEPS = trades per day × period days (clamped 5–500)
+  const periodDays = PERIOD_DAYS[period] ?? 1;
+  const STEPS = Math.min(500, Math.max(5, Math.round(tradesPerDay * periodDays)));
+  const stepLabel = PERIOD_LABEL[period] ?? period;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -359,7 +376,6 @@ function MonteCarloChart({ trades }: { trades: JournalEntry[] }) {
     }
 
     const PATHS = 300;
-    const STEPS = 100;
     const PAD = { top: 20, right: 12, bottom: 28, left: 50 };
     const cW = W - PAD.left - PAD.right;
     const cH = H - PAD.top - PAD.bottom;
@@ -471,11 +487,14 @@ function MonteCarloChart({ trades }: { trades: JournalEntry[] }) {
       ctx.setLineDash([]);
     }
 
-    // Labels
+    // Labels (x-axis: trade indices scaled to period)
     ctx.fillStyle = C.textDim;
     ctx.font = '8px monospace';
     ctx.textAlign = 'center';
-    [0, 25, 50, 75, 100].forEach(i => ctx.fillText(`${i}`, toX(i), H - 6));
+    [0, 25, 50, 75, 100].forEach(pct => {
+      const i = Math.round((pct / 100) * STEPS);
+      ctx.fillText(`${i}`, toX(i), H - 6);
+    });
 
     // End value labels
     ctx.font = '8px monospace';
@@ -488,13 +507,16 @@ function MonteCarloChart({ trades }: { trades: JournalEntry[] }) {
     ctx.fillStyle = C.red;
     ctx.fillText(`${endVals[p10Idx] >= 0 ? '+' : ''}$${endVals[p10Idx].toFixed(1)}`, endX, toY(p10Path[STEPS]) + 3);
 
-  }, [pnls]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pnls, STEPS]);
 
   return (
     <div className="flex flex-col h-full terminal-border bg-terminal-bg overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-2xs font-mono text-matrix tracking-widest">MONTE CARLO</span>
-        <span className="text-3xs font-mono text-terminal-muted">300 PATHS x 100 TRADES</span>
+        <span className="text-3xs font-mono text-terminal-muted">
+          300 PATHS · {STEPS} TRADES ({stepLabel})
+        </span>
       </div>
       <div ref={containerRef} className="flex-1 relative">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
@@ -556,16 +578,34 @@ function StatsPanel({ trades, currentWR, currentKelly }: Props) {
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export default function ProjectionsTab({ trades, currentWR, currentKelly, projections }: Props) {
-  const [activePeriod, setActivePeriod] = useState<Period>('DAILY');
+// Internal table period excludes YEARLY (shows daily/weekly/monthly breakdown rows)
+type TablePeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY';
 
-  const dailyRows = useMemo(() => buildDailyBreakdown(trades, 30), [trades]);
-  const weeklyRows = useMemo(() => buildWeeklyBreakdown(trades, 12), [trades]);
-  const monthlyRows = useMemo(() => buildMonthlyBreakdown(trades, 12), [trades]);
+export default function ProjectionsTab({ trades, currentWR, currentKelly, projections, period: masterPeriod = 'DAILY' }: Props) {
+  // Internal breakdown table period — syncs with master but clamps YEARLY → MONTHLY
+  const [activePeriod, setActivePeriod] = useState<TablePeriod>('DAILY');
+
+  // When master period changes, sync the breakdown table period (YEARLY → MONTHLY)
+  const prevMasterRef = useRef(masterPeriod);
+  if (prevMasterRef.current !== masterPeriod) {
+    prevMasterRef.current = masterPeriod;
+    const mapped: TablePeriod = masterPeriod === 'YEARLY' ? 'MONTHLY'
+      : masterPeriod === 'MONTHLY' ? 'MONTHLY'
+      : masterPeriod === 'WEEKLY'  ? 'WEEKLY'
+      : 'DAILY';
+    if (mapped !== activePeriod) setActivePeriod(mapped);
+  }
+
+  const dailyRows   = useMemo(() => buildDailyBreakdown(trades, 30),  [trades]);
+  const weeklyRows  = useMemo(() => buildWeeklyBreakdown(trades, 12), [trades]);
+  const monthlyRows = useMemo(() => buildMonthlyBreakdown(trades, 12),[trades]);
 
   const activeRows = activePeriod === 'DAILY' ? dailyRows : activePeriod === 'WEEKLY' ? weeklyRows : monthlyRows;
 
-  const periods: Period[] = ['DAILY', 'WEEKLY', 'MONTHLY'];
+  const tablePeriods: TablePeriod[] = ['DAILY', 'WEEKLY', 'MONTHLY'];
+
+  // Whether to highlight Annual Projections (when master = YEARLY)
+  const emphasizeAnnual = masterPeriod === 'YEARLY';
 
   return (
     <div className="flex flex-col gap-px bg-terminal-border h-full overflow-y-auto">
@@ -579,17 +619,24 @@ export default function ProjectionsTab({ trades, currentWR, currentKelly, projec
         <StatsPanel trades={trades} currentWR={currentWR} currentKelly={currentKelly} />
       </div>
 
-      {/* Annual Projections Panel (replaces Kelly Growth) */}
-      <div className="bg-terminal-bg p-2">
+      {/* Annual Projections Panel — highlighted when YEARLY selected */}
+      <div
+        className="bg-terminal-bg p-2"
+        style={emphasizeAnnual ? { outline: '1px solid #00FF41', outlineOffset: '-2px' } : undefined}
+      >
+        {emphasizeAnnual && (
+          <div className="text-3xs font-mono text-matrix tracking-widest mb-1 px-1 opacity-75">
+            ▶ YEARLY VIEW ACTIVE — ANNUAL PROJECTION
+          </div>
+        )}
         <AnnualProjections trades={trades} currentWR={currentWR} currentKelly={currentKelly} />
       </div>
 
-      {/* Time Period Toggles + Breakdown Table */}
+      {/* Time Period Breakdown Table — local toggle, synced with master */}
       <div className="bg-terminal-bg p-2">
         <div className="terminal-border bg-terminal-bg overflow-hidden">
-          {/* Toggle buttons */}
           <div className="flex border-b border-terminal-border">
-            {periods.map(p => (
+            {tablePeriods.map(p => (
               <button
                 key={p}
                 onClick={() => setActivePeriod(p)}
@@ -610,9 +657,9 @@ export default function ProjectionsTab({ trades, currentWR, currentKelly, projec
         </div>
       </div>
 
-      {/* Monte Carlo — matrix green palette, unchanged structure */}
+      {/* Monte Carlo — reflects selected master period */}
       <div className="bg-terminal-bg" style={{ height: '300px' }}>
-        <MonteCarloChart trades={trades} />
+        <MonteCarloChart trades={trades} period={masterPeriod} />
       </div>
     </div>
   );

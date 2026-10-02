@@ -128,7 +128,8 @@ _TYPE_PARAMS = {
     "15m": {"max_age_s": 600, "min_leader_usdc": 100.0, "days": 0.011},  # ~15-16 min
 }
 
-TAKER_FEE_RATE = 0.020
+TAKER_FEE_RATE = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
+# Formula real: fee = stake × feeRate × (1-ask)   [derivado de C×feeRate×p×(1-p)]
 MIN_EV_USDC    = 0.003        # umbral mínimo — trades pequeños
 
 # Keywords que identifican un mercado BTC copy-able
@@ -545,7 +546,8 @@ class BtcCopyTrader:
             logging.debug(f"[GENGAR_BTC] SKIP — usdc_to_use=${usdc_to_use:.2f} demasiado bajo")
             return
 
-        ev_net = usdc_to_use * (p_win / ask - (1.0 + TAKER_FEE_RATE)) - gas_cost
+        # Formula real: fee = stake × feeRate × (1-ask)  →  EV = usdc×(p/ask - 1 - fee_rate×(1-ask)) - gas
+        ev_net = usdc_to_use * (p_win / ask - 1.0 - TAKER_FEE_RATE * (1 - ask)) - gas_cost
 
         if ev_net < MIN_EV_USDC:
             logging.info(

@@ -1,0 +1,130 @@
+========================================================================
+GENGAR SIGNAL FILTER BACKTEST REPORT
+Date: 2026-04-13
+Simulation: stake=$8, fee=2%, WIN=+$7.84, LOSS=-$8.00
+Win condition: next 15m close beats entry close (direction-adjusted)
+Data: Binance rows only, 6-month 15m OHLCV
+========================================================================
+
+────────────────────────────────────────────────────────────────────────
+SOL (v1.8) — BASELINE  n=1586  WR=55.11%  EV=$0.7290  TotalPnL=$1156.16
+
+Filter                                  n     WR%       EV     dWR      dEV  Pass
+────────────────────────────────────────────────────────────────────────
+F1_MarketStructure_pw3                701   54.64   0.6544   -0.47  -0.0746  no
+F1_MarketStructure_pw5                858   55.36   0.7692   +0.25  +0.0402  ok
+F1_MarketStructure_pw7                954   54.19   0.5842   -0.92  -0.1448  no
+F2_VolumeProfile_1pct                 617   56.40   0.9341   +1.29  +0.2051  ok
+F2_VolumeProfile_0.5pct               352   56.82   1.0000   +1.71  +0.2710  YES
+F3_CandleDirection                    508   49.80  -0.1112   -5.31  -0.8402  no
+F4_VWAP_96                           1195   54.23   0.5894   -0.88  -0.1396  no
+
+  COMBINATIONS:
+  Combo                                             n     WR%       EV     dWR      dEV  Pass
+  ──────────────────────────────────────────────────────────────────────
+  candle_direction+vwap                           378   48.15  -0.3733   -6.96  -1.1023  no
+  candle_direction+market_structure               272   52.21   0.2694   -2.90  -0.4596  no
+  vwap+market_structure                           589   53.99   0.5520   -1.12  -0.1770  no
+  candle_direction+vwap+market_structure          192   50.00  -0.0800   -5.11  -0.8090  no
+  candle_direction+volume_profile                 209   50.72   0.0337   -4.39  -0.6953  no
+  vwap+volume_profile                             575   55.65   0.8153   +0.54  +0.0863  ok
+  candle_direction+vwap+volume_profile            188   48.94  -0.2485   -6.17  -0.9775  no
+
+────────────────────────────────────────────────────────────────────────
+ETH (v1.5) — BASELINE  n=1574  WR=55.02%  EV=$0.7150  TotalPnL=$1125.44
+
+Filter                                  n     WR%       EV     dWR      dEV  Pass
+────────────────────────────────────────────────────────────────────────
+F1_MarketStructure_pw3                558   55.20   0.7432   +0.18  +0.0282  ok
+F1_MarketStructure_pw5                744   53.63   0.4948   -1.39  -0.2202  no
+F1_MarketStructure_pw7                867   55.02   0.7147   +0.00  -0.0003  ok
+F2_VolumeProfile_1pct                 676   54.14   0.5761   -0.88  -0.1389  no
+F2_VolumeProfile_0.5pct               397   56.17   0.8975   +1.15  +0.1825  ok
+F3_CandleDirection                    537   50.47  -0.0063   -4.55  -0.7213  no
+F4_VWAP_96                           1271   55.31   0.7612   +0.29  +0.0462  ok
+
+  COMBINATIONS:
+  Combo                                             n     WR%       EV     dWR      dEV  Pass
+  ──────────────────────────────────────────────────────────────────────
+  candle_direction+vwap                           432   50.46  -0.0067   -4.56  -0.7217  no
+  candle_direction+market_structure               228   50.88   0.0589   -4.14  -0.6561  no
+  vwap+market_structure                           586   53.58   0.4876   -1.44  -0.2274  no
+  candle_direction+vwap+market_structure          183   49.73  -0.1233   -5.29  -0.8383  no
+  candle_direction+volume_profile                 226   53.98   0.5508   -1.04  -0.1642  no
+  vwap+volume_profile                             625   54.40   0.6170   -0.62  -0.0980  no
+  candle_direction+vwap+volume_profile            209   54.55   0.6400   -0.47  -0.0750  no
+
+────────────────────────────────────────────────────────────────────────
+XRP (v1.7) — BASELINE  n=864  WR=54.63%  EV=$0.6533  TotalPnL=$564.48
+
+Filter                                  n     WR%       EV     dWR      dEV  Pass
+────────────────────────────────────────────────────────────────────────
+F1_MarketStructure_pw3                330   53.33   0.4480   -1.30  -0.2053  no
+F1_MarketStructure_pw5                405   57.04   1.0347   +2.41  +0.3814  YES
+F1_MarketStructure_pw7                488   56.97   1.0236   +2.34  +0.3703  YES
+F2_VolumeProfile_1pct                 350   53.43   0.4631   -1.20  -0.1902  no
+F2_VolumeProfile_0.5pct               200   56.00   0.8704   +1.37  +0.2171  ok
+F3_CandleDirection                    227   53.30   0.4433   -1.33  -0.2100  no
+F4_VWAP_96                            750   54.93   0.7014   +0.30  +0.0481  ok
+
+  COMBINATIONS:
+  Combo                                             n     WR%       EV     dWR      dEV  Pass
+  ──────────────────────────────────────────────────────────────────────
+  candle_direction+vwap                           192   54.69   0.6625   +0.06  +0.0092  ok
+  candle_direction+market_structure               113   53.98   0.5508   -0.65  -0.1025  no
+  vwap+market_structure                           334   57.49   1.1056   +2.86  +0.4523  YES
+  candle_direction+vwap+market_structure           93   56.99   1.0271   +2.36  +0.3738  YES
+  candle_direction+volume_profile                  90   51.11   0.0960   -3.52  -0.5573  no
+  vwap+volume_profile                             341   53.67   0.5006   -0.96  -0.1527  no
+  candle_direction+vwap+volume_profile             88   50.00  -0.0800   -4.63  -0.7333  no
+
+========================================================================
+RECOMMENDATIONS (threshold: +1.5pp WR, n>=30 for combos / n>=15 for singles)
+========================================================================
+
+SOL (v1.8) — Baseline WR=55.11%, EV=$0.7290, ~$192.70/mo
+  RECOMMENDED FILTER: F2_VolumeProfile_0.5pct
+    n=352 | WR=56.82% (+1.71pp) | EV=$1.0000 (+0.2710)
+    Monthly EV: $58.67 vs baseline $192.70 | delta $-134.03/mo
+  Best combo (below threshold): vwap+volume_profile | WR=55.65% (+0.54pp) | n=575
+
+ETH (v1.5) — Baseline WR=55.02%, EV=$0.7150, ~$187.57/mo
+  Best single filter (below threshold): F2_VolumeProfile_0.5pct | WR=56.17% (+1.15pp) | n=397
+  Best combo (below threshold): candle_direction+vwap+volume_profile | WR=54.55% (-0.47pp) | n=209
+
+XRP (v1.7) — Baseline WR=54.63%, EV=$0.6533, ~$94.08/mo
+  RECOMMENDED FILTER: F1_MarketStructure_pw5
+    n=405 | WR=57.04% (+2.41pp) | EV=$1.0347 (+0.3814)
+    Monthly EV: $69.84 vs baseline $94.08 | delta $-24.23/mo
+  RECOMMENDED COMBO: vwap+market_structure
+    n=334 | WR=57.49% (+2.86pp) | EV=$1.1056 (+0.4523)
+    Monthly EV: $61.55 vs baseline $94.08 | delta $-32.53/mo
+
+========================================================================
+INTEGRATION CODE SNIPPETS
+========================================================================
+
+# Filter 3 — Candle Direction (zero-cost, add to signal mask):
+mask_up = mask_up & (df['close'] > df['open'])
+mask_dn = mask_dn & (df['close'] < df['open'])
+
+# Filter 4 — VWAP Anchor (precompute once per session):
+tp = (df['high'] + df['low'] + df['close']) / 3
+df['vwap_96'] = (tp * df['volume']).rolling(96).sum() / df['volume'].rolling(96).sum()
+mask_up = mask_up & (df['close'] < df['vwap_96'])
+mask_dn = mask_dn & (df['close'] > df['vwap_96'])
+
+# Filter 1 — Market Structure (50-candle window at signal time):
+# def calculate_market_structure(highs, lows, pivot_window=5):
+#     ...  # see bt_gengar_filters.py _market_structure_at()
+# if direction=='UP' and structure=='BEARISH': skip
+# if direction=='DOWN' and structure=='BULLISH': skip
+
+# Filter 2 — Volume Profile (200-candle window at signal time):
+# vp = _vp_at(closes_arr, vols_arr, pos)
+# UP: only fire if abs(close - vp_val) / vp_val < 0.01
+# DOWN: only fire if abs(close - vp_vah) / vp_vah < 0.01
+
+========================================================================
+END OF REPORT
+========================================================================

@@ -1,0 +1,479 @@
+================================================================================
+  POLYBOT — SISTEMA DE TRADING AUTOMATIZADO EN POLYMARKET
+  Status Report | 2026-04-15
+================================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1. ESTADO ACTUAL DEL SISTEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Engine:        CORRIENDO  (PID activo, modo LIVE)
+  Dashboard:     CORRIENDO  en http://localhost:3000
+  WebSocket:     CORRIENDO  en ws://localhost:8000/ws/stream (19+ clientes)
+  Telegram bot:  ACTIVO     (1 instancia, sin 409 conflict)
+  Block Monitor: ACTIVO     vía dRPC ~65ms (dRPC = primario, Alchemy = upgrade 30min)
+
+  BANKROLL
+  ─────────────────────────────────────────────
+  Total:          $382.81
+  CLOB cash:      $324.56
+  USDC wallet:    $0.93
+  En posiciones:  $57.32
+  Fuente:         live (on-chain confirmado)
+
+  JOURNAL (histórico)
+  ─────────────────────────────────────────────
+  Total trades:   64
+  Wins:           49  (76.5% WR global)
+  Losses:         15
+  Estrategias:    GENGAR=26 | GENGAR_ELITE=1 | pre-atribución=37
+  Nota: los 37 sin estrategia son trades anteriores a implementar el campo.
+        Los futuros trades tendrán atribución completa.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  2. ARQUITECTURA DEL SISTEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                          ENGINE  (engine/main.py)                       │
+  │                       asyncio.gather — un proceso                       │
+  │                                                                         │
+  │  ┌──────────────┐  ┌─────────────────────────────────────────────────┐  │
+  │  │ BlockMonitor │  │              MÓDULOS DE TRADING                  │  │
+  │  │  Polygon WSS │  │                                                  │  │
+  │  │  dRPC→Alchemy│  │  Copy:  CopyTrader · WhaleDetector · PatternTr  │  │
+  │  │  ~65ms/bloque│  │  Crypto: AutoBTC · AutoETH · AutoSOL · AutoXRP  │  │
+  │  └──────┬───────┘  │  Market: AutoStocks · AutoGold · AutoOil        │  │
+  │         │          │  Arb:    LatencyArbEngine · TradFiSignalEngine   │  │
+  │         ▼          │  Meta:   AdaptiveEngine · SmartRedeemer          │  │
+  │   KillSwitch       │  Info:   TraderAnalyzer · SharedLogHub           │  │
+  │   (por módulo)     └─────────────────────────────────────────────────┘  │
+  │                                                                         │
+  │  ┌──────────────┐  ┌──────────────────┐  ┌──────────────────────────┐  │
+  │  │ WS Broadcaster│ │  TG Commands     │  │  Live Bankroll           │  │
+  │  │ :8000/stream  │ │  Telegram bot    │  │  Refresh cada 5min       │  │
+  │  └──────┬────────┘ └──────────────────┘  └──────────────────────────┘  │
+  └─────────┼───────────────────────────────────────────────────────────────┘
+            │ WebSocket
+            ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                  DASHBOARD  (Next.js :3000)                             │
+  │                                                                         │
+  │  useGengarWS → recibe: positions, heartbeat, signals, logs              │
+  │  usePolyPositions → polling Polymarket API cada 30s (posiciones reales) │
+  │  useJournalStats → stats del journal.jsonl vía /api/journal             │
+  │  useEngineLogs → logs del engine en tiempo real                         │
+  │                                                                         │
+  │  Tabs: TERMINAL · ANALYTICS · LEAGUE                                    │
+  │  Panel: OpenPositions (OPEN/HISTORY) · AgentCards · LiveLog · Charts   │
+  └─────────────────────────────────────────────────────────────────────────┘
+
+  FLUJO DE DATOS
+  ─────────────────────────────────────────────
+  1. Módulo genera señal → ejecuta orden en Polymarket CLOB
+  2. Módulo escribe en TG_STATE["open_positions"] (dict compartido en RAM)
+  3. WS Broadcaster lee TG_STATE cada 2s → push a dashboard vía WebSocket
+  4. Dashboard muestra: estrategia, dirección (UP/DOWN), confianza%, P&L
+  5. Cuando posición cierra → módulo borra de TG_STATE → desaparece del dashboard
+  6. CopyTrader detecta resolución on-chain → escribe en journal.jsonl
+  7. AdaptiveEngine lee journal → ajusta Kelly fractions automáticamente
+
+  POLYMARKET API STACK
+  ─────────────────────────────────────────────
+  · CLOB API (clob.polymarket.com)    → órdenes, precios, book
+  · Gamma API (gamma-api.polymarket.com) → mercados, eventos, slugs
+  · CTF Exchange (Polygon on-chain)   → posiciones reales, resoluciones
+  · Pyth SSE (hermes.pyth.network)    → precios cripto en tiempo real
+  · Chainlink (oracle Polygon)        → precio de resolución de mercados 5m
+  · Binance REST/WS                  → datos de mercado para señales
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  3. ESTRATEGIAS ACTIVAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  GENGAR / COPY TRADER  (engine/modules/copy_trader.py)                     ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: GNG | Tipo: Copy Trading                                           ║
+║  Budget: $5.50 | KillSwitch: global                                        ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Monitorea wallets de traders elite en Polymarket. Cuando un líder         ║
+║  compra una posición, la replica en nuestra wallet aplicando un            ║
+║  filtro de EV positivo (precio actual vs histórico del líder).             ║
+║                                                                            ║
+║  CÓMO FUNCIONA:                                                            ║
+║  1. ChainWatcher escucha eventos OrderFilled en CTF Exchange (Polygon)     ║
+║  2. Filtra por wallets en lista de líderes verificados                     ║
+║  3. Calcula EV: si el líder tiene WR histórico que justifica el precio     ║
+║  4. Aplica Kelly sizing con penalización por lock-up (tiempo restante)     ║
+║  5. Ejecuta orden GTC en el CLOB                                           ║
+║  6. profit_monitor escanea resoluciones y escribe en journal.jsonl         ║
+║                                                                            ║
+║  LÍDERES ACTIVOS: swisstony ($0.50), bonereader ($1), wallet2 ($1)...     ║
+║  DESACTIVADO: sports copy (EV negativo demostrado en backtest)             ║
+║  EDGE: Variable según líder | 49 W / 15 L en producción                   ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO BTC  (engine/modules/auto_btc.py)  v13                               ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: ABTC | Tipo: Mean-Reversion Técnico 5min                           ║
+║  Budget: $120 | KillSwitch: $25/día                                        ║
+║  WR Backtest: 87.5% | Mercados: "Bitcoin Up or Down"                       ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Opera mercados de BTC Up/Down de 5 minutos en Polymarket. El mercado      ║
+║  pregunta si BTC estará por encima de X precio en los próximos 5 min.     ║
+║  La estrategia detecta condiciones de sobrecompra/sobreventa extremas      ║
+║  y apuesta a la reversión a la media.                                      ║
+║                                                                            ║
+║  SEÑAL (dual timeframe):                                                   ║
+║  · 15m: Bollinger Bands (BB_STD=2.25) + StochRSI → toca banda extrema     ║
+║  · 5m:  Confirmación RSI + StochRSI en mismo sentido                       ║
+║  · Volumen: spike >1.1x promedio requerido                                 ║
+║  · ATR: mínimo 0.06% para confirmar volatilidad real                       ║
+║                                                                            ║
+║  DATOS: Binance klines REST (BTCUSDT, 15m y 5m, 30 velas)                 ║
+║  RESOLUCIÓN: Chainlink oracle Polygon a las :00/:05/:10... de cada hora    ║
+║  ESTADO HOY: Esperando vol spike (0.39x vs 1.1x requerido)                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO ETH  (engine/modules/auto_eth.py)  v1.8                              ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: AETH | Tipo: Mean-Reversion Técnico 5min                           ║
+║  Budget: $20 | KillSwitch: $6/día                                          ║
+║  WR Backtest: 60.5% (v1.6) | Break-even: 53.6%                            ║
+║                                                                            ║
+║  QUÉ HACE: Igual que AutoBTC pero aplicado a ETH.                          ║
+║                                                                            ║
+║  DIFERENCIAS vs AutoBTC:                                                   ║
+║  · BB_STD=1.5 (óptimo por grid search ETH, más estrecho que BTC=2.25)     ║
+║  · Horas excluidas: UTC 22, 1, 19, 3, 13, 16 (WR < 53.6% break-even)     ║
+║  · Funding rate Binance Futures como confirmer (no gate)                   ║
+║  · BTC correlation filter: si BTC conflicto → stake ×0.5 (no hard skip)   ║
+║  · Martes excluido (dispersión horaria alta)                               ║
+║                                                                            ║
+║  ESTADO: Módulo con edge marginal (53%→60% según versión). Monitorear.    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO SOL  (engine/modules/auto_sol.py)  v1                                ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: ASOL | Tipo: Mean-Reversion Técnico 5min                           ║
+║  Budget: $10 | KillSwitch: $6/día                                          ║
+║  WR Backtest: ~60% (muestra pequeña)                                       ║
+║                                                                            ║
+║  QUÉ HACE: BB+StochRSI sobre SOLUSDT. Mismo concepto que ETH/BTC.        ║
+║  Usa BTC como filtro de correlación (SOL sigue a BTC en 78% de casos).    ║
+║  P_WIN estimado: 0.601 dual-TF / 0.60 single                              ║
+║  ESTADO HOY: Excluido a hora UTC 0 (WR negativo en esa hora)              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO XRP  (engine/modules/auto_xrp.py)  v1                                ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: AXRP | Tipo: Mean-Reversion Técnico 5min                           ║
+║  Budget: $8 | KillSwitch: $6/día                                           ║
+║  WR Backtest: ~60% (2 trades reales)                                       ║
+║                                                                            ║
+║  QUÉ HACE: BB+StochRSI sobre XRPUSDT. Excluye Mar/Jue/Dom (EV negativo).  ║
+║  ESTADO HOY: Martes excluido (dow=2 en el sistema, hay un off-by-one)     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO STOCKS  (engine/modules/auto_stocks.py)  v1.0                        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: STK | Tipo: Momentum Intraday 11AM ET                              ║
+║  Budget: $10/día test | KillSwitch: $25/día                                ║
+║  WR Backtest: 92-95% (Z=13-17**) | Break-even: 56.1%                     ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Detecta momentum intraday en acciones a las 11AM ET. Si el retorno vs    ║
+║  cierre anterior supera 0.5%, entra en el mercado "NVDA Up or Down"       ║
+║  de Polymarket antes de que el precio refleje la alta probabilidad.        ║
+║                                                                            ║
+║  ACTIVOS: QQQ·NVDA·TSLA·AAPL·NFLX·AMZN·COIN·PLTR·GOOGL·META·MSFT·RKLB  ║
+║  SEÑAL: ret = (precio_11AM / cierre_ayer) - 1 → si |ret| > 0.5%          ║
+║  DATOS: yfinance 1h (delay 15min, aceptable para señal 11AM)               ║
+║  VENTANA: 12PM-3PM ET (UTC 16-19), evalúa cada 30 min                     ║
+║  CALENDARIO: Good Friday bloqueado, earnings de cada activo bloqueados     ║
+║  STOP-LOSS: SL@0.30 (backtest: mejora PnL +36% vs hold)                   ║
+║                                                                            ║
+║  WR por activo (backtest 2y):                                              ║
+║    QQQ: 95.5% | NVDA: 92.4% | TSLA: 92.9% | NFLX: 94.7%                 ║
+║    AMZN: 93.1% | COIN: 91.1% | PLTR: 91.2%                                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO GOLD  (engine/modules/auto_gold.py)  v1.0  [NUEVO 2026-04-15]        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: GLD | Tipo: Momentum Intraday 11AM ET                              ║
+║  Budget: $10/día test | KillSwitch: $5/día                                 ║
+║  WR Backtest: 98.5% @ 0.8% (Z=12.08**, n=200/2y)                         ║
+║                                                                            ║
+║  QUÉ HACE: Igual que AutoStocks pero para Gold (XAU/USD).                  ║
+║  Ticker yfinance: GC=F (front-month Gold futures)                          ║
+║  Threshold: 0.8% (más alto que stocks por mayor volatilidad de Gold)       ║
+║  Discovery: slug "gold-up-or-down-on-{month}-{day}-{year}"                 ║
+║             + fallback xauusd-... + búsqueda genérica                     ║
+║                                                                            ║
+║  Gold reacciona fuerte a: FOMC, CPI, NFP, DXY, eventos geopolíticos       ║
+║  CALENDARIO: Apr 21 (Iran ceasefire) stake×50%, Apr 18 bloqueado           ║
+║  STOP-LOSS: SL@0.35 (Gold menos volátil intraday → umbral más holgado)    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  AUTO OIL  (engine/modules/auto_oil.py)  v1.0                              ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: OIL | Tipo: Momentum Intraday 11AM ET                              ║
+║  Budget: $15/día | KillSwitch: $8/día                                      ║
+║  WR Backtest: 93.47% @ 0.8% (Z=14.13**, n=352/2y)                        ║
+║                                                                            ║
+║  QUÉ HACE: Igual que AutoGold pero para WTI Crude Oil.                     ║
+║  Ticker yfinance: CL=F (WTI front-month futures)                           ║
+║  Threshold: 0.8% vs cierre 4-6PM ET del día anterior                       ║
+║  Discovery: slug "wti-up-or-down-on-{month}-{day}-{year}"                  ║
+║                                                                            ║
+║  ANÁLISIS POR DÍA (backtest 2y @ 0.8%):                                   ║
+║    Lunes: 90.6% | Martes: 94.3% | Miércoles(EIA): 88.2%                   ║
+║    Jueves: 95.2% | Viernes: 98.4%                                          ║
+║  CALENDARIO: Miércoles EIA report → stake×70% (confirmado en backtest)    ║
+║              Apr 21 Iran ceasefire → stake×30%                             ║
+║  NOTA: Abril es el peor mes histórico para WTI (WR=82.8%)                 ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  LATENCY ARB  (engine/modules/latency_arb.py)  v10                         ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: ARB | Tipo: Arbitraje de Latencia CEX→Oracle                       ║
+║  Budget: $10 fijo | KillSwitch: global                                     ║
+║  EV backtest: +$0.07/trade (320K trades)                                   ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Explota el lag entre el precio en Binance/Pyth y el oracle de Chainlink   ║
+║  que resuelve los mercados 5min de Polymarket. Cuando Pyth muestra BTC     ║
+║  subiendo fuerte pero Chainlink aún no actualizó, compra UP antes de       ║
+║  que el mercado pricee el movimiento.                                       ║
+║                                                                            ║
+║  SEÑAL:                                                                    ║
+║  · Pyth SSE: precio BTC/ETH/SOL en tiempo real (sub-segundo)               ║
+║  · Chainlink: precio de referencia que usará el mercado al resolver        ║
+║  · Gap = Pyth_price - Chainlink_price → si gap significativo → trade       ║
+║  · TradFiSignalEngine: bias macro Gold+NQ+DXY como boost de confianza      ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  WHALE DETECTOR  (engine/modules/whale_detector.py)                        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: WHL | Tipo: Order Flow Siguiendo Ballenas                          ║
+║  Budget: $5 | KillSwitch: global                                           ║
+║  WR Backtest: 98.9% (takers >$50 a precio >$0.55)                         ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Detecta compras grandes (>$50 USDC) de cualquier wallet en CTF Exchange.  ║
+║  Cuando una ballena anónima compra en tamaño, lo sigue asumiendo que       ║
+║  tiene información o convicción fuerte.                                    ║
+║                                                                            ║
+║  FUENTE: Alchemy WebSocket → eventos OrderFilled en CTF Exchange           ║
+║  FILTROS: size_usdc > $50, price > $0.55, no es nuestra propia wallet     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  WEEKLY CRYPTO TRADER  (engine/modules/weekly_crypto_trader.py)            ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: WC | Tipo: Fundamental / Probabilístico Semanal                    ║
+║  Budget: $3 fijo (max $2.50/trade) | Sin KS propio                        ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Opera mercados semanales de predicción de precio BTC/ETH ("Will BTC be   ║
+║  above $X on [date]?"). Calcula la probabilidad fundamental usando         ║
+║  distribución log-normal basada en volatilidad histórica y precio actual.  ║
+║                                                                            ║
+║  MODELO:                                                                   ║
+║  · fundamental_prob = log-normal P(precio_final > target | precio_actual)  ║
+║  · EV = fundamental_prob × (1-ask) - (1-fundamental_prob) × ask           ║
+║  · Solo entra si EV > $0.10 mínimo                                         ║
+║                                                                            ║
+║  ESTADO HOY: Skip. BTC=$74,605 > target=$72,000 → mercado a $0.87         ║
+║  (fundamental_prob=0.75 vs precio $0.87 → EV=-$0.128 → correcto skip)     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  DAILY BTC  (engine/modules/daily_btc.py)                                  ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: DLY | Tipo: Técnico en mercados diarios                            ║
+║  Budget: $30 | Sin KS propio                                               ║
+║  WR: DOWN Z=3.9** | UP Z=0.7 (sin edge)                                   ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  BB+StochRSI 15m sobre mercados "Will BTC be above $X today?" (diarios).  ║
+║  La señal DOWN (sobrecompra extrema en 15m) tiene evidencia estadística;   ║
+║  la señal UP no. Activo pero edge asimétrico.                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  PATTERN TRADER  (engine/modules/pattern_trader.py)                        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║  Badge: PAT | Tipo: ML pattern matching deportes                           ║
+║  Budget: $15 | KillSwitch: global                                          ║
+║                                                                            ║
+║  QUÉ HACE:                                                                 ║
+║  Motor autónomo entrenado sobre el historial de trades de CopyTrader.      ║
+║  Aprende qué patrones de mercados deportivos (J-League, Sudamérica)        ║
+║  tienen edge y busca mercados similares activos.                           ║
+║  Favorece: posiciones NO en mercados con alta probabilidad implícita.      ║
+║  LIMITACIÓN: Solo 7 trades de historial de entrenamiento.                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  4. MÓDULOS DESACTIVADOS (con razón documentada)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  EliteCopyTrader   Desactivado 2026-04-12
+                    Razón: 49-52% slippage constante. Cuando detectamos la
+                    señal on-chain, el precio ya se movió. 1W/1L en piloto.
+                    Capital reasignado a módulos con edge probado.
+
+  BtcCopyTrader     Desactivado (piloto $5, 0 trades)
+                    Razón: Las 19 wallets BTC-whale son bots de redención.
+                    Compran a $0.95 antes del cierre (WR=100% = no hay alpha).
+                    Detectado via análisis de patrón de timing.
+
+  ArbScanner        Desactivado
+                    Razón: 0 oportunidades encontradas en toda la historia.
+                    En Polymarket YES+NO siempre suma ~$1.00 (correcto).
+                    Consumía 50 req/s contra CLOB compitiendo con módulos reales.
+
+  MarketMaker       Desactivado
+                    Razón: Sin pares configurados. Requiere spread > comisión.
+
+  Haunter           Desactivado
+                    Razón: Generaba señales RSI pero nunca ejecutó un trade real.
+                    Solo alimentaba MemoryAgent (también desactivado).
+
+  BracketSniper     Paper research (sin capital)
+                    Estado: MIN_OUTCOMES=5 demasiado restrictivo (Polymarket
+                    es 90% binario). Pendiente fix a MIN_OUTCOMES=3.
+                    Reactivar cuando ≥50 bursts paper con WR>65%.
+
+  WCBrain           Pausado hasta Junio 2026
+                    Estado: Sistema completo de 5 capas (fetcher→scout→tracker
+                    →brain→signal_gen) para World Cup 2026.
+                    Reactivar en Mayo para calibración pre-WC.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  5. INFRAESTRUCTURA Y MÓDULOS META
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  AdaptiveEngine    Lee journal.jsonl cada 10min. Ajusta Kelly fractions:
+                    · 0W + >3L en ventana → kelly ×0.5 (modo defensivo)
+                    · WR > 70% en ventana → kelly ×1.2 (modo agresivo)
+                    Pasivo, no ejecuta trades.
+
+  SmartRedeemer     Batch-redeem posiciones ganadoras on-chain.
+                    Solo actúa cuando hay ≥2 posiciones redimibles.
+                    Optimiza gas al consolidar en una transacción.
+                    Poll cada 5 minutos.
+
+  TraderAnalyzer    Escanea leaderboard de Polymarket cada 1 hora.
+                    Detecta nuevas wallets elite para pipeline de CopyTrader.
+                    1482 wallets descubiertas en sesión actual.
+
+  SharedLogHub      Un solo WebSocket WSS eth_subscribe para todo el engine.
+                    Sin esto: 3 módulos abrirían 3 conexiones Alchemy/dRPC.
+                    Consolida: ChainWatcher + WhaleDetector + BracketSniper.
+
+  TradFiSignalEngine Monitorea macro cada 10 min:
+                    · Gold 24h momentum (yfinance GLD)
+                    · NQ 4h bias + VIX
+                    · DXY (dólar index)
+                    Alimenta bias de confianza a LatencyArbEngine.
+                    Nota: bias Gold Z=1.13 (solo, sin edge standalone).
+
+  BlockMonitor      WebSocket Polygon newHeads.
+                    Primario: dRPC (~65ms, sin rate-limit)
+                    Upgrade: Alchemy (intento cada 30 min)
+                    Fallback: PublicNode (~870ms)
+                    Expone: latest_block, latency_ms, is_healthy → KillSwitch.
+
+  KillSwitch        Dos niveles:
+                    · Global: pausa todos los módulos si pérdida sistémica
+                    · ModuleKillSwitch: límite diario por módulo independiente
+                    AutoBTC: $25/día | AutoStocks: $25/día | AutoOil: $8/día
+                    AutoETH/SOL/XRP: $6/día cada uno | AutoGold: $5/día
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  6. BUDGET ALLOCATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Bankroll total: ~$383
+
+  Módulo          Budget asignado   KS/día   WR backtest   Estado
+  ─────────────   ───────────────   ──────   ───────────   ──────────────
+  AutoBTC         $120              $25      87.5%         ACTIVO
+  AutoStocks      $10/día test      $25      92-95%        ACTIVO (nuevo)
+  AutoGold        $10/día test      $5       98.5%         ACTIVO (nuevo)
+  AutoOil         $15/día           $8       93.5%         ACTIVO
+  LatencyArb      $10 fijo          —        EV+$0.07      ACTIVO
+  AutoETH         $20               $6       ~60%          ACTIVO (marginal)
+  AutoSOL         $10               $6       ~60%          ACTIVO
+  AutoXRP         $8                $6       ~60%          ACTIVO
+  CopyTrader      $5.50             global   76.5% live    ACTIVO
+  WeeklyCrypto    $3 fijo           —        —             ACTIVO (sin trades hoy)
+  DailyBTC        $30               —        DOWN Z=3.9    ACTIVO
+  WhaleDetector   $5                —        98.9%         ACTIVO
+  PatternTrader   $15               —        7 trades      ACTIVO
+  Reserve/gas     $3.50             —        —             Buffer Polygon
+  ─────────────────────────────────────────────────────────────────────
+  TOTAL ASIGNADO  ~$275 desplegable                        $383 en wallet
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  7. RANKING DE EDGE (backtest validado, mayor a menor Z-score)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  1. AutoOil   (CL=F  @ 0.8%)   WR=93.5%  Z=14.13  n=352/2y  ← mejor Z
+  2. AutoGold  (GC=F  @ 0.8%)   WR=98.5%  Z=12.08  n=200/2y  ← mejor WR
+  3. AutoStocks (QQQ  @ 0.5%)   WR=95.5%  Z=17.20  n=491/2y  ← más señales
+  4. AutoStocks (NVDA @ 0.5%)   WR=92.4%  Z=17.10  n=407/2y
+  5. AutoBTC   (BB+StochRSI)    WR=87.5%  Z=~8     live confirmed
+  6. AutoETH   (BB+StochRSI)    WR=~60%   Z<2      marginal, monitorear
+  7. AutoSOL   (BB+StochRSI)    WR=~60%   Z<2      muestra pequeña
+  8. AutoXRP   (BB+StochRSI)    WR=~60%   Z<2      2 trades live
+
+  Break-even Polymarket: 53.6% (con fee=7.2% y precio entrada ~$0.50)
+  Z mínimo aceptable: Z > 2.0 (95% confianza estadística)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  8. PRÓXIMAS ACCIONES / ROADMAP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  PRIORIDAD ALTA
+  · Verificar trades de AutoStocks/Gold/Oil cuando ventana abra (12PM ET)
+  · Monitorear AutoETH: si sigue perdiendo → desactivar, reasignar a Oil/Gold
+  · Subir MAX_STAKE AutoOil/Gold de $3→$5 cuando ≥3 trades ganadores
+  · DailyBTC: filtrar para solo señales DOWN (Z=3.9 vs UP Z=0.7)
+
+  PRIORIDAD MEDIA
+  · BracketSniper: fix MIN_OUTCOMES=5→3, activar en paper mode
+  · WCBrain: activar en Mayo (pre-calibración WC2026)
+  · AutoXRP: verificar lógica dow exclusion (posible off-by-one en dow numbering)
+  · Backtest AutoETH con grid search de BB_STD (0.5 a 3.0) para validar 1.5 óptimo
+
+  PRIORIDAD BAJA
+  · Considerar auto_silver.py (SI=F) — similar edge a Gold/Oil
+  · Considerar auto_ng.py (Natural Gas NG=F) — alta volatilidad
+  · WCBrain activación completa en Junio
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Generado: 2026-04-15 22:00 UTC | Polybot v2 | Anthropic Claude
+================================================================================

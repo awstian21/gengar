@@ -39,12 +39,27 @@ _PRICE_MAX_CEILING = 0.95
 _DEFAULT_MIN_PRICE = 0.65
 _DEFAULT_MAX_PRICE = 0.92
 
-# Win rate thresholds
-_WR_BOOST_THRESHOLD  = 0.70   # >70% WR → increase kelly
-_WR_REDUCE_TRIGGER   = 0      # 0 wins + >3 losses → halve kelly
+# Win rate → kelly multiplier table (applied on top of the strategy's base fraction)
+# Each tuple: (wr_min_inclusive, multiplier)
+# Evaluated in order; first matching bucket wins.
+# Rationale:
+#   WR < 25%: below FLB break-even for $0.03-$0.09 entries → cut to 0.25x (protect capital)
+#   WR 25-35%: weak edge → cut to 0.50x
+#   WR 35-50%: uncertain edge → cut to 0.75x
+#   WR 50-65%: neutral → keep at 1.00x
+#   WR 65-80%: confirmed edge → boost 1.50x
+#   WR  > 80%: strong edge → boost 2.00x (hard cap at KELLY_MAX)
+_WR_KELLY_TABLE: list[tuple[float, float]] = [
+    (0.80, 2.00),
+    (0.65, 1.50),
+    (0.50, 1.00),
+    (0.35, 0.75),
+    (0.25, 0.50),
+    (0.00, 0.25),   # catch-all: any WR below 25%
+]
 
-# Minimum trades before adjustments kick in
-_MIN_TRADES_FOR_ADJUST = 4
+# Minimum trades before adjustments kick in (raised from 4 → 10 for motor_c)
+_MIN_TRADES_FOR_ADJUST = 10
 
 
 @dataclass
@@ -138,13 +153,16 @@ class AdaptiveEngine:
         # Adjusted params cache: strategy_name → AdaptedParams
         self._params_cache: dict[str, AdaptedParams] = {}
 
-        # Global stats
-        self._total_pnl:    float = 0.0
-        self._total_trades: int   = 0
+        # Kelly multiplier cache: strategy_name → float (0.25–2.0 scaling factor)
+        self._kelly_mult_cache: dict[str, float] = {}
 
         # Adjusted price range (global, updated based on category performance)
         self._adjusted_min_price: float = _DEFAULT_MIN_PRICE
         self._adjusted_max_price: float = _DEFAULT_MAX_PRICE
+
+        # Global stats
+        self._total_pnl:    float = 0.0
+        self._total_trades: int   = 0
 
         logging.info("[ADAPTIVE] AdaptiveEngine iniciado")
 
@@ -179,6 +197,18 @@ class AdaptiveEngine:
     def adjusted_kelly_fraction(self, strategy: str) -> float:
         """Returns the kelly fraction adjusted by historical performance."""
         return self.get_params(strategy).kelly_fraction
+
+    def kelly_multiplier(self, strategy: str) -> float:
+        """
+        Returns a scaling multiplier (0.25–2.0) for the strategy's kelly fraction,
+        derived from rolling win rate. Returns 1.0 (no change) if insufficient data.
+
+        Usage in Motor C:
+            base_kf = 0.25   # Kondratyev 1/4 Kelly
+            kf = base_kf * adaptive_engine.kelly_multiplier("motor_c")
+            ok, stake, p_real, _ = should_enter(..., kelly_fraction=kf)
+        """
+        return self._kelly_mult_cache.get(strategy, 1.0)
 
     def get_category_stats(self, market_type: str) -> CategoryStats:
         """Returns raw stats for a market category."""
@@ -281,14 +311,26 @@ class AdaptiveEngine:
         strategy_stats: dict[str, StrategyStats] = defaultdict(StrategyStats)
         category_stats: dict[str, CategoryStats] = defaultdict(CategoryStats)
         total_pnl = 0.0
+        resolved_count = 0
 
         for t in trades:
-            leader     = t.get("leader", "unknown")
-            mtype      = t.get("market_type", "other")
-            won        = bool(t.get("won", False))
-            pnl        = float(t.get("pnl", 0.0))
-            size_usdc  = float(t.get("size_usdc", 0.0))
-            entry_price = float(t.get("entry_price", 0.0))
+            # Skip open/unresolved positions (pnl=null until market settles)
+            if t.get("pnl") is None or t.get("won") is None:
+                continue
+
+            # Skip legacy exit_sell artifacts (old Motor C code wrote gross proceeds as pnl,
+            # not net profit — these inflate WR and PnL incorrectly)
+            if t.get("title", "") == "motor_c_exit_sell":
+                continue
+
+            leader      = t.get("leader", "unknown")
+            mtype       = t.get("market_type", "other")
+            pnl         = float(t.get("pnl") or 0.0)
+            size_usdc   = float(t.get("size_usdc") or 0.0)
+            entry_price = float(t.get("entry_price") or 0.0)
+            # Derive won from pnl > 0 (reliable) — old journal entries used cheap_won
+            # which was True even when the net result was a loss due to fees/partial fills
+            won         = pnl > 0
 
             # Strategy stats
             s = strategy_stats[leader]
@@ -309,11 +351,12 @@ class AdaptiveEngine:
             c.entry_sum += entry_price
 
             total_pnl += pnl
+            resolved_count += 1
 
         self._strategy_stats = strategy_stats
         self._category_stats = category_stats
         self._total_pnl      = total_pnl
-        self._total_trades   = len(trades)
+        self._total_trades   = resolved_count  # only resolved trades count
 
     def _compute_adjustments(self):
         """Apply adjustment rules to produce AdaptedParams for each strategy."""
@@ -322,27 +365,29 @@ class AdaptiveEngine:
         # Adjust global price range from category stats
         self._adjust_global_price_range()
 
+        mult_cache: dict[str, float] = {}
+
         for name, s in self._strategy_stats.items():
+            # Default: no adjustment until enough data
             kelly = _DEFAULT_KELLY
+            kelly_mult = 1.0
 
             if s.n >= _MIN_TRADES_FOR_ADJUST:
                 wr = s.win_rate
 
-                # Rule 1: 0 wins and >3 losses → halve kelly fraction
-                if s.wins == _WR_REDUCE_TRIGGER and s.losses > 3:
-                    kelly = kelly * 0.50
-                    logging.debug(
-                        f"[ADAPTIVE] {name}: 0 wins/{s.losses} losses → "
-                        f"kelly halved to {kelly:.4f}"
-                    )
+                # WR table: find the multiplier for this win rate
+                for wr_min, mult in _WR_KELLY_TABLE:
+                    if wr >= wr_min:
+                        kelly_mult = mult
+                        break
 
-                # Rule 2: WR > 70% → increase kelly by 20% (up to max 0.35)
-                elif wr > _WR_BOOST_THRESHOLD:
-                    kelly = min(kelly * 1.20, _KELLY_MAX)
-                    logging.debug(
-                        f"[ADAPTIVE] {name}: WR={wr:.0%} > 70% → "
-                        f"kelly boosted to {kelly:.4f}"
-                    )
+                kelly = max(_KELLY_MIN, min(_KELLY_MAX, _DEFAULT_KELLY * kelly_mult))
+                logging.debug(
+                    f"[ADAPTIVE] {name}: WR={wr:.0%} ({s.wins}W/{s.losses}L) "
+                    f"→ kelly_mult={kelly_mult:.2f}x kelly={kelly:.4f}"
+                )
+
+            mult_cache[name] = kelly_mult
 
             # Confidence: sigmoid-like based on sample size and win rate
             confidence = self._calc_confidence(s)
@@ -359,6 +404,7 @@ class AdaptiveEngine:
             )
 
         self._params_cache = cache
+        self._kelly_mult_cache = mult_cache
 
     def _adjust_global_price_range(self):
         """

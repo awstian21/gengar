@@ -1,0 +1,157 @@
+======================================================================
+DAILY TIMEFRAME FILTER BACKTEST
+XRP v2.2  +  SOL v2.1  |  D-1 confirmators
+======================================================================
+
+[LOADING DATA]
+  XRP 15m candles (binance): 17280
+  SOL 15m candles (binance): 17280
+  Date range: 2025-10-15 -> 2026-04-13
+
+[COMPUTING SIGNALS  (VP POC for XRP may take ~30s)]
+  XRP signals (with VP gate): 9
+  SOL signals              : 552
+
+[COMPUTING DAILY INDICATORS]
+  XRP signals with D-1 data: 9
+  SOL signals with D-1 data: 490
+
+======================================================================
+BASELINES (current dataset, 6 months)
+======================================================================
+  XRP WIN_NEXT (next-candle): n=9, WR=77.78%, Z=1.67 , EV_norm=1.296
+  XRP WIN_8C  (reach BB mid in 8c): n=9, WR=22.22%, Z=-1.67 , EV_norm=-0.370
+    XRP UP: n=1, WR_next=100.00%(Z=1.00), WR_8c=0.00%(Z=-1.00)
+    XRP DOWN: n=8, WR_next=75.00%(Z=1.41), WR_8c=25.00%(Z=-1.41)
+  SOL WIN_NEXT (next-candle): n=490, WR=57.55%, Z=3.34*, EV_norm=1.924
+  SOL WIN_8C  (reach BB mid in 8c): n=490, WR=29.59%, Z=-9.04 , EV_norm=-2.674
+    SOL UP: n=233, WR_next=58.37%(Z=2.55), WR_8c=27.04%(Z=-7.01)
+    SOL DOWN: n=257, WR_next=56.81%(Z=2.18), WR_8c=31.91%(Z=-5.80)
+
+======================================================================
+FILTER RESULTS  [primary: WIN_NEXT to match production baselines]
+======================================================================
+
+Filter: D_RSI_UP
+  XRP: n=3 < 30 — SKIP (insufficient)
+  SOL *: n=246 (49.8% filtered)
+    WIN_NEXT: WR=57.32% (delta=-0.23pp)  Z=2.30  EV=1.316
+    WIN_8C  : WR=30.08% (delta=+0.49pp)  Z=-6.25  EV=-1.880
+    SOL UP: n=178, WR_next=58.99%, Z=2.40
+    SOL DOWN: n=68, WR_next=52.94%, Z=0.49
+
+Filter: D_TREND_CONTRA
+  XRP: n=5 < 30 — SKIP (insufficient)
+  SOL  : n=245 (50.0% filtered)
+    WIN_NEXT: WR=56.33% (delta=-1.22pp)  Z=1.98  EV=1.116
+    WIN_8C  : WR=29.39% (delta=-0.20pp)  Z=-6.45  EV=-1.896
+    SOL UP: n=145, WR_next=59.31%, Z=2.24
+    SOL DOWN: n=100, WR_next=52.00%, Z=0.40
+
+Filter: D_TREND_WITH
+  XRP: n=4 < 30 — SKIP (insufficient)
+  SOL *: n=245 (50.0% filtered)
+    WIN_NEXT: WR=58.78% (delta=+1.22pp)  Z=2.75  EV=1.615
+    WIN_8C  : WR=29.80% (delta=+0.20pp)  Z=-6.32  EV=-1.885
+    SOL UP: n=88, WR_next=56.82%, Z=1.28
+    SOL DOWN: n=157, WR_next=59.87%, Z=2.47
+
+Filter: D_BB_POS_UP
+  XRP: n=3 < 30 — SKIP (insufficient)
+  SOL  : n=168 (65.7% filtered)
+    WIN_NEXT: WR=57.14% (delta=-0.41pp)  Z=1.85  EV=1.058
+    WIN_8C  : WR=28.57% (delta=-1.02pp)  Z=-5.55  EV=-1.587
+    SOL UP: n=101, WR_next=59.41%, Z=1.89
+    SOL DOWN: n=67, WR_next=53.73%, Z=0.61
+
+Filter: D_ATR_HIGH
+  XRP: n=0 < 30 — SKIP (insufficient)
+  SOL *: n=102 (79.2% filtered)
+    WIN_NEXT: WR=60.78% (delta=+3.23pp)  Z=2.18  EV=1.324
+    WIN_8C  : WR=26.47% (delta=-3.12pp)  Z=-4.75  EV=-1.258
+    SOL UP: n=45, WR_next=68.89%, Z=2.53
+    SOL DOWN: n=57, WR_next=54.39%, Z=0.66
+
+Filter: D_VOL_HIGH
+  XRP: n=1 < 30 — SKIP (insufficient)
+  SOL  : n=102 (79.2% filtered)
+    WIN_NEXT: WR=52.94% (delta=-4.61pp)  Z=0.59  EV=0.315
+    WIN_8C  : WR=22.55% (delta=-7.04pp)  Z=-5.54  EV=-1.250
+    SOL UP: n=36, WR_next=52.78%, Z=0.33
+    SOL DOWN: n=66, WR_next=53.03%, Z=0.49
+
+Filter: COMBO_1 (D_RSI+D_BB_POS)
+  XRP: n=3 < 30 — SKIP (insufficient)
+  SOL *: n=158 (67.8% filtered)
+    WIN_NEXT: WR=58.23% (delta=+0.68pp)  Z=2.07  EV=1.204
+    WIN_8C  : WR=29.75% (delta=+0.15pp)  Z=-5.09  EV=-1.515
+    SOL UP: n=101, WR_next=59.41%, Z=1.89
+    SOL DOWN: n=57, WR_next=56.14%, Z=0.93
+
+Filter: COMBO_2 (D_TREND_C+D_RSI)
+  XRP: n=3 < 30 — SKIP (insufficient)
+  SOL *: n=213 (56.5% filtered)
+    WIN_NEXT: WR=57.28% (delta=-0.27pp)  Z=2.12  EV=1.217
+    WIN_8C  : WR=30.05% (delta=+0.46pp)  Z=-5.82  EV=-1.750
+    SOL UP: n=145, WR_next=59.31%, Z=2.24
+    SOL DOWN: n=68, WR_next=52.94%, Z=0.49
+
+Filter: COMBO_3 (D_ATR+D_RSI)
+  XRP: n=0 < 30 — SKIP (insufficient)
+  SOL: n=45 < 50 — SKIP (insufficient)
+
+======================================================================
+SUMMARY TABLE — WIN_NEXT  (primary, matches production baselines)
+Sorted by SOL EV_norm desc
+======================================================================
+Filter                               XRP_n  XRP_WR  XRP_Z   XRP_d | SOL_n  SOL_WR  SOL_Z   SOL_d
+------------------------------------------------------------------------------------------------
+D_TREND_WITH                             4    n/a      n/a     n/a |   245 58.78%*   2.75   +1.22pp
+D_ATR_HIGH                               0    n/a      n/a     n/a |   102 60.78%*   2.18   +3.23pp
+D_RSI_UP                                 3    n/a      n/a     n/a |   246 57.32%*   2.30   -0.23pp
+COMBO_2 (D_TREND_C+D_RSI)                3    n/a      n/a     n/a |   213 57.28%*   2.12   -0.27pp
+COMBO_1 (D_RSI+D_BB_POS)                 3    n/a      n/a     n/a |   158 58.23%*   2.07   +0.68pp
+D_TREND_CONTRA                           5    n/a      n/a     n/a |   245 56.33%    1.98   -1.22pp
+D_BB_POS_UP                              3    n/a      n/a     n/a |   168 57.14%    1.85   -0.41pp
+D_VOL_HIGH                               1    n/a      n/a     n/a |   102 52.94%    0.59   -4.61pp
+
+* = Z >= 2.0 (p<0.05 one-tailed)
+
+======================================================================
+SUMMARY TABLE — WIN_8C  (reach BB midline in 8 candles)
+======================================================================
+Filter                               XRP_n  XRP_WR  XRP_Z   XRP_d | SOL_n  SOL_WR  SOL_Z   SOL_d
+------------------------------------------------------------------------------------------------
+D_ATR_HIGH                               0    n/a      n/a     n/a |   102 26.47%   -4.75   -3.12pp
+COMBO_1 (D_RSI+D_BB_POS)                 3    n/a      n/a     n/a |   158 29.75%   -5.09   +0.15pp
+D_VOL_HIGH                               1    n/a      n/a     n/a |   102 22.55%   -5.54   -7.04pp
+D_BB_POS_UP                              3    n/a      n/a     n/a |   168 28.57%   -5.55   -1.02pp
+COMBO_2 (D_TREND_C+D_RSI)                3    n/a      n/a     n/a |   213 30.05%   -5.82   +0.46pp
+D_RSI_UP                                 3    n/a      n/a     n/a |   246 30.08%   -6.25   +0.49pp
+D_TREND_WITH                             4    n/a      n/a     n/a |   245 29.80%   -6.32   +0.20pp
+D_TREND_CONTRA                           5    n/a      n/a     n/a |   245 29.39%   -6.45   -0.20pp
+
+* = Z >= 2.0 (p<0.05 one-tailed)
+
+======================================================================
+BASELINE REFERENCE
+======================================================================
+  XRP (n=9):  WIN_NEXT WR=77.78% Z=1.67  |  WIN_8C WR=22.22% Z=-1.67
+  SOL (n=490):  WIN_NEXT WR=57.55% Z=3.34  |  WIN_8C WR=29.59% Z=-9.04
+  Historical XRP baseline: n=113,  WR=61.95%, Z=2.54  (deep_opt VP gate, longer dataset)
+  Historical SOL baseline: n=657,  WR=56.60%, Z=2.25  (alt_strategy_v2, all 6mo)
+  Note: Historical counts differ due to different outcome (next-candle, no 8c)
+        and exact parameter set used in each prior backtest script.
+
+======================================================================
+RECOMMENDATIONS
+======================================================================
+
+  XRP: no filter reached Z>=2.0 with n>=30
+
+  SOL best filter (WIN_NEXT): D_TREND_WITH
+    n=245, WR=58.78%, Z=2.75, delta=+1.22pp, filtered=50.0%
+
+======================================================================
+END OF REPORT
+======================================================================

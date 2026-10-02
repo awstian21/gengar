@@ -31,6 +31,7 @@ Architecture:
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 from typing import Set
@@ -161,15 +162,66 @@ async def _heartbeat_loop() -> None:
             # Also emit open positions snapshot
             positions = TG_STATE.get("open_positions", {})
             if positions:
+                # FIX 4: enrich with current CLOB ask price (cached for 30s)
+                global _current_price_cache, _current_price_cache_ts
+                try:
+                    _current_price_cache
+                except NameError:
+                    _current_price_cache = {}
+                    _current_price_cache_ts = {}
+                now_ts = time.time()
+                current_prices = {}
+                token_ids_to_fetch = []
+                for k in list(positions.keys())[:20]:
+                    cached_ts = _current_price_cache_ts.get(k, 0)
+                    if now_ts - cached_ts < 30 and k in _current_price_cache:
+                        current_prices[k] = _current_price_cache[k]
+                    else:
+                        token_ids_to_fetch.append(k)
+                # Fetch missing prices async (best-effort, don't block heartbeat)
+                if token_ids_to_fetch:
+                    import aiohttp as _aiohttp
+                    async def _fetch_one(tid):
+                        try:
+                            async with _aiohttp.ClientSession() as s:
+                                async with s.get(
+                                    f"https://clob.polymarket.com/price",
+                                    params={"token_id": str(tid), "side": "buy"},
+                                    timeout=_aiohttp.ClientTimeout(total=3),
+                                ) as r:
+                                    if r.status == 200:
+                                        j = await r.json()
+                                        if "price" in j:
+                                            return tid, float(j["price"])
+                        except Exception:
+                            pass
+                        return tid, None
+                    fetched = await asyncio.gather(
+                        *[_fetch_one(tid) for tid in token_ids_to_fetch],
+                        return_exceptions=True,
+                    )
+                    for item in fetched:
+                        if isinstance(item, tuple) and item[1] is not None:
+                            tid, price = item
+                            _current_price_cache[tid] = price
+                            _current_price_cache_ts[tid] = now_ts
+                            current_prices[tid] = price
                 await _send_to_all({
                     "type": "position_update",
                     "open_positions": {
                         k: {
-                            "title":       v.get("title", ""),
-                            "leader":      v.get("leader", ""),
-                            "size_usdc":   v.get("size_usdc", 0),
-                            "entry_price": v.get("entry_price", 0),
-                            "ts":          v.get("ts", 0),
+                            # "asset" is how own-strategy modules store the question;
+                            # copy_trader uses "title"; fall back to token_id
+                            "title":           v.get("asset", "") or v.get("title", "") or k,
+                            "leader":          v.get("leader", ""),
+                            "strategy":        v.get("strategy", "") or v.get("source", "") or "?",
+                            "side":            v.get("side", ""),
+                            "p_win_estimated": v.get("p_win_estimated"),
+                            "market_type":     v.get("market_type", ""),
+                            "size_usdc":       v.get("size_usdc", 0),
+                            "entry_price":     v.get("entry_price", 0),
+                            "current_price":   current_prices.get(k),  # FIX 4
+                            "ts":              v.get("_open_ts", v.get("ts", 0)),
                         }
                         for k, v in list(positions.items())[:20]  # max 20
                     }
@@ -191,11 +243,11 @@ _LOSS_RE  = re.compile(r'\[PROFIT\].*\[LOSS\].*?([A-Za-z0-9 /:.&\-]+?)\s+\$-?([0
 #           [HAUNTER] WIN BTC UP +$0.5000
 #           [PATTERN] WIN title P&L=+1.20
 _STRAT_WIN_RE  = re.compile(
-    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP)\].*?'
+    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_ETH|AUTO_SOL|AUTO_XRP|AUTO_STOCKS|AUTO_GOLD|AUTO_OIL)\].*?'
     r'(?:\[WIN\]|WIN\b).*?(?:\+?\$|P&L=\+?)([0-9.]+)'
 )
 _STRAT_LOSS_RE = re.compile(
-    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP)\].*?'
+    r'\[(GENGAR_ELITE|HAUNTER|PATTERN|AUTO_BTC|AUTO_ETH|AUTO_SOL|AUTO_XRP|AUTO_STOCKS|AUTO_GOLD|AUTO_OIL)\].*?'
     r'(?:\[LOSS\]|LOSS\b).*?(?:\$-?|P&L=-?)([0-9.]+)'
 )
 
@@ -205,13 +257,13 @@ _STRAT_LOSS_RE = re.compile(
 #          [PATTERN] ORDER FILLED, [HAUNTER] [SIM], [WHALE][SIM], [ARB] >> LATENCY ARB,
 #          [ARB_SCAN][SIM], [PATTERN] DRY_RUN
 _ORDER_FILL_RE = re.compile(
-    r'\[(GENGAR|GENGAR_ELITE|HAUNTER|WHALE|ARB|ARB_SCAN|PATTERN|AUTO_BTC|AUTO_SOL|AUTO_XRP|WEEKLY_CRYPTO)\]'
+    r'\[(GENGAR|GENGAR_ELITE|HAUNTER|WHALE|ARB|ARB_SCAN|PATTERN|AUTO_BTC|AUTO_ETH|AUTO_SOL|AUTO_XRP|AUTO_STOCKS|AUTO_GOLD|AUTO_OIL|WEEKLY_CRYPTO|STOCKS|GOLD|OIL)\]'
     r'.*?(?:ORDER FILLED|\[SIM\]|DRY_RUN|>> LATENCY ARB|>> TRADE|COPIA)'
 )
 
 # ── KELLY EXIT / SKIP / SIGNAL ────────────────────────────────────────────────
 _KELLY_EXIT_RE = re.compile(r'\[KELLY_EXIT\]')
-_SKIP_RE  = re.compile(r'\[(?:GENGAR|GENGAR_ELITE|AUTO_BTC|AUTO_SOL|AUTO_XRP|LAT_ARB|ARB|ARB_SCAN|WHALE|HAUNTER|PATTERN)\] SKIP')
+_SKIP_RE  = re.compile(r'\[(?:GENGAR|GENGAR_ELITE|AUTO_BTC|AUTO_ETH|AUTO_SOL|AUTO_XRP|AUTO_STOCKS|AUTO_GOLD|AUTO_OIL|STOCKS|GOLD|OIL|LAT_ARB|ARB|ARB_SCAN|WHALE|HAUNTER|PATTERN)\] SKIP')
 _SIGNAL_RE = re.compile(r'\[AUTO_BTC\].*SIGNAL (UP|DOWN)')
 
 
@@ -401,13 +453,20 @@ async def _state_handler(request: web.Request) -> web.Response:
     try:
         from engine.modules.tg_commands import TG_STATE
         from core.config import CONFIG
-        state = dict(TG_STATE)
+        # Strip callables at the top level (e.g. TG_STATE["redeem_fn"]) which are not JSON serializable
+        state = {k: v for k, v in TG_STATE.items() if not callable(v)}
         # Convert open_positions to serializable format
         state["open_positions"] = {
             k: {kk: vv for kk, vv in v.items() if not callable(vv)}
             for k, v in TG_STATE.get("open_positions", {}).items()
         }
         state["mode"] = "SIMULACION" if CONFIG.dry_run else "LIVE"
+        from core.block_monitor import block_monitor
+        state["block_latest"] = block_monitor.latest_block
+        state["block_start"] = block_monitor.start_block
+        state["block_latency_ms"] = round(block_monitor.latency_ms, 1)
+        state["block_healthy"] = block_monitor.is_healthy
+        state["polygon_rpc"] = block_monitor.provider_name
         state["ts"] = time.time()
         return web.json_response(state, headers={"Access-Control-Allow-Origin": "*"})
     except Exception as e:
@@ -445,7 +504,8 @@ async def _logs_handler(request: web.Request) -> web.Response:
     since = request.rel_url.query.get("since", "")
     SKIP = [re.compile(r'\[BLOCK\]'), re.compile(r'sigma_\w+=0\.00000')]
     INCLUDE = [
-        re.compile(r'\[AUTO_BTC\]'), re.compile(r'\[AUTO_SOL\]'), re.compile(r'\[AUTO_XRP\]'),
+        re.compile(r'\[AUTO_BTC\]'), re.compile(r'\[AUTO_ETH\]'), re.compile(r'\[AUTO_SOL\]'), re.compile(r'\[AUTO_XRP\]'),
+        re.compile(r'\[STOCKS\]'), re.compile(r'\[GOLD\]'), re.compile(r'\[OIL\]'),
         re.compile(r'\[GENGAR\]'), re.compile(r'\[GENGAR_ELITE\]'), re.compile(r'\[COPY\]'),
         re.compile(r'ORDER FILLED'), re.compile(r'WIN|LOSS|SKIP'), re.compile(r'edge=|gap='),
         re.compile(r'BTC state:|streak'), re.compile(r'\[CAPITAL\]'), re.compile(r'\[WEEKLY_CRYPTO\]'),
@@ -540,6 +600,189 @@ async def run(host: str = "0.0.0.0", port: int = 8000) -> None:
 
     app.router.add_post("/api/redeem", _redeem_handler)
     app.router.add_route("OPTIONS", "/api/redeem", _options_handler)
+
+    # ── Take-Profit (manual sell per position) ──────────────────────────────
+    _tp_clob_cache = {"client": None}
+
+    def _get_tp_clob():
+        if _tp_clob_cache["client"] is not None:
+            return _tp_clob_cache["client"]
+        from py_clob_client.client import ClobClient
+        from core.config import CONFIG
+        pk = CONFIG.poly_private_key or os.environ.get("POLY_PRIVATE_KEY") or os.environ.get("PK")
+        if not pk:
+            raise RuntimeError("no private key configured")
+        c = ClobClient(
+            "https://clob.polymarket.com",
+            key=pk,
+            chain_id=137,
+            signature_type=CONFIG.poly_signature_type,
+            funder=CONFIG.poly_funder_address or None,
+        )
+        creds = c.create_or_derive_api_creds()
+        c.set_api_creds(creds)
+        _tp_clob_cache["client"] = c
+        logging.info(f"[TP] CLOB ready api_key={creds.api_key[:8]}...")
+        return c
+
+    async def _take_profit_handler(request: web.Request) -> web.Response:
+        """POST /api/take-profit — manual SELL on a wallet position.
+        Body: {token_id, sell_pct=1.0, price_floor=0.90, order_type='FAK'}
+        """
+        cors = {"Access-Control-Allow-Origin": "*"}
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "invalid JSON"}, status=400, headers=cors)
+
+        token_id    = str(body.get("token_id", "")).strip()
+        sell_pct    = float(body.get("sell_pct", 1.0))
+        price_floor = float(body.get("price_floor", 0.90))
+        order_type  = str(body.get("order_type", "FAK")).upper()
+
+        if not token_id:
+            return web.json_response({"ok": False, "error": "token_id required"}, status=400, headers=cors)
+        if not (0.0 < sell_pct <= 1.0):
+            return web.json_response({"ok": False, "error": f"sell_pct out of range: {sell_pct}"}, status=400, headers=cors)
+        if not (0.50 <= price_floor <= 1.00):
+            return web.json_response({"ok": False, "error": f"price_floor out of range: {price_floor}"}, status=400, headers=cors)
+
+        try:
+            import aiohttp
+            from core.config import CONFIG
+            from eth_account import Account
+            wallet = Account.from_key(CONFIG.poly_private_key).address
+
+            # 1) Real size on-chain via data-api (source of truth)
+            url = f"https://data-api.polymarket.com/positions?user={wallet}&sizeThreshold=0.001&limit=200"
+            async with aiohttp.ClientSession() as sess:
+                async with sess.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                    if r.status != 200:
+                        return web.json_response({"ok": False, "error": f"data-api {r.status}"}, headers=cors)
+                    positions = await r.json()
+
+            target = None
+            for p in (positions or []):
+                if str(p.get("asset") or p.get("token_id") or "") == token_id:
+                    target = p
+                    break
+            if not target:
+                return web.json_response({"ok": False, "error": "position not found on-chain"}, headers=cors)
+
+            size_real = float(target.get("size") or 0)
+            cur_price = float(target.get("curPrice") or target.get("price") or 0)
+            title     = (target.get("title") or "?")[:60]
+            if size_real < 5:
+                return web.json_response({"ok": False, "error": f"size {size_real:.2f} < 5 min"}, headers=cors)
+
+            # 2) CLOB client + best bid
+            from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOptions
+            loop = asyncio.get_event_loop()
+            client = await loop.run_in_executor(None, _get_tp_clob)
+
+            try:
+                bid_resp = await loop.run_in_executor(
+                    None, lambda: client.get_price(token_id=token_id, side="sell")
+                )
+                best_bid = float(bid_resp.get("price", 0)) if bid_resp else 0.0
+            except Exception:
+                best_bid = cur_price
+            if best_bid <= 0:
+                best_bid = cur_price
+            if best_bid <= 0:
+                return web.json_response({"ok": False, "error": "no best bid available"}, headers=cors)
+
+            # sell_price = best_bid (NOT discounted by price_floor — that was a multiplier bug)
+            # price_floor is just a safety floor: abort if best_bid is already below it
+            sell_price = round(max(best_bid, 0.01), 2)
+            # Apply 0.5% safety shrink to avoid rounding gap vs on-chain balance
+            sell_size  = round(size_real * sell_pct * 0.995, 2)
+            if sell_size < 5:
+                return web.json_response({"ok": False, "error": f"sell_size {sell_size:.2f} < 5 min"}, headers=cors)
+
+            try:
+                neg = await loop.run_in_executor(None, lambda: client.get_neg_risk(token_id=token_id))
+            except Exception:
+                neg = True
+
+            opts = PartialCreateOrderOptions(tick_size="0.01", neg_risk=neg)
+
+            # Map user selection → attempt order. AUTO = FAK then GTC fallback.
+            if order_type == "GTC":
+                attempts = [OrderType.GTC]
+            elif order_type == "AUTO":
+                attempts = [OrderType.FAK, OrderType.GTC]
+            else:
+                attempts = [OrderType.FAK]
+
+            def _post_sell(sz: float, ot):
+                """Submit a SELL order of given size and type. Returns (ok, resp_or_err_str)."""
+                a = OrderArgs(price=sell_price, size=sz, side="SELL", token_id=token_id)
+                s = client.create_order(a, options=opts)
+                try:
+                    r = client.post_order(s, ot)
+                    return (bool(r.get("success")), r)
+                except Exception as ex:
+                    # PolyApiException carries the balance message; surface as string
+                    return (False, str(ex))
+
+            ok, resp, used_type = False, None, attempts[0]
+            for attempt_idx, ot in enumerate(attempts):
+                used_type = ot
+                ok, resp = await loop.run_in_executor(None, lambda o=ot: _post_sell(sell_size, o))
+
+                # Retry with actual balance if CLOB reports a shortfall (PolyApiException)
+                if not ok:
+                    m = re.search(r"balance:\s*(\d+)", str(resp))
+                    if m:
+                        actual = float(m.group(1)) / 1e6
+                        retry_size = round(actual * 0.995, 2)
+                        if retry_size >= 5 and retry_size < sell_size:
+                            logging.info(f"[TP] retry with actual on-chain balance {actual:.4f} → size {retry_size}")
+                            sell_size = retry_size
+                            ok, resp = await loop.run_in_executor(None, lambda o=ot: _post_sell(sell_size, o))
+
+                if ok:
+                    break
+                # On AUTO, only fall through to next attempt if the error is "no orders to match"
+                if attempt_idx < len(attempts) - 1:
+                    err_str = str(resp).lower()
+                    if "no orders found to match" in err_str or "fak orders are partially filled or killed" in err_str:
+                        logging.info(f"[TP] {ot.name} died (no match) → falling back to {attempts[attempt_idx+1].name}")
+                        continue
+                    else:
+                        break  # hard error, no point retrying with GTC
+
+            if ok and isinstance(resp, dict):
+                oid = str(resp.get("orderID", "?"))[:14]
+                used_name = used_type.name  # "FAK" or "GTC"
+                logging.critical(
+                    f"[TP] MANUAL SELL {sell_size}@${sell_price} ({used_name}/{order_type}) "
+                    f"{title!r} tok={token_id[:10]}... order={oid} bid=${best_bid:.3f}"
+                )
+                return web.json_response({
+                    "ok": True,
+                    "order_id":   oid,
+                    "sell_size":  sell_size,
+                    "sell_price": sell_price,
+                    "best_bid":   round(best_bid, 4),
+                    "title":      title,
+                    "order_type": used_name,
+                    "message":    f"SELL {sell_size}@${sell_price} ({used_name})",
+                }, headers=cors)
+            else:
+                err_msg = resp if isinstance(resp, str) else (
+                    resp.get("error") or resp.get("errorMsg") or str(resp)[:200]
+                )
+                logging.warning(f"[TP_REJECT] {title!r} size={sell_size} price=${sell_price} err={err_msg}")
+                return web.json_response({"ok": False, "error": str(err_msg)[:300]}, headers=cors)
+
+        except Exception as e:
+            logging.exception(f"[TP] handler error")
+            return web.json_response({"ok": False, "error": str(e)[:300]}, headers=cors)
+
+    app.router.add_post("/api/take-profit", _take_profit_handler)
+    app.router.add_route("OPTIONS", "/api/take-profit", _options_handler)
 
     app.router.add_get("/api/state", _state_handler)
     app.router.add_get("/api/journal", _journal_handler)

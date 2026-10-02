@@ -27,7 +27,7 @@ from core.config import CONFIG
 
 _log = logging.getLogger(__name__)
 
-EOA = "0x76622FF6E56d831337c781305772004440980B03"
+EOA = CONFIG.poly_funder_address or "0x76622FF6E56d831337c781305772004440980B03"
 _REFRESH_SECONDS = 300  # 5 minutes
 
 
@@ -63,10 +63,15 @@ def _query_clob_cash() -> float | None:
             "https://clob.polymarket.com",
             key=CONFIG.poly_private_key,
             chain_id=137,
+            signature_type=CONFIG.poly_signature_type,
+            funder=CONFIG.poly_funder_address or None,
         )
         client.set_api_creds(client.create_or_derive_api_creds())
         bal = client.get_balance_allowance(
-            BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
+            BalanceAllowanceParams(
+                asset_type=AssetType.COLLATERAL,
+                signature_type=CONFIG.poly_signature_type,
+            )
         )
         return float(bal.get("balance", 0)) / 1e6
     except Exception as e:

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useCallback } from 'react';
+import type { RedeemerState, RedeemSuccess } from '@/components/RedemptionPanel';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,12 @@ export interface Position {
   size_usdc: number;
   entry_price: number;
   ts: number;
+  // New fields:
+  strategy?: string;       // "WEEKLY_CRYPTO" | "DAILY_BTC" | "GENGAR" | "AUTO_BTC" | etc.
+  side?: string;           // "YES" | "NO"
+  p_win?: number;          // confidence 0.0-1.0
+  market_type?: string;    // "crypto_5m" | "sports" | etc.
+  current_price?: number;  // FIX 4: live CLOB ask price (updates every 30s via WS heartbeat)
 }
 
 export interface BtcPoint {
@@ -81,6 +88,8 @@ export function useGengarWS(): GengarState {
   const [execLogs, setExecLogs] = useState<ExecutionLog[]>([]);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [btcHistory, setBtcHistory] = useState<BtcPoint[]>([]);
+  const [redeemerState, setRedeemerState] = useState<RedeemerState | null>(null);
+  const [redeemHistory, setRedeemHistory] = useState<RedeemSuccess[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,6 +166,16 @@ export function useGengarWS(): GengarState {
             break;
           }
 
+          case 'redeemer_state': {
+            setRedeemerState(msg as unknown as RedeemerState);
+            break;
+          }
+
+          case 'redeem_success': {
+            setRedeemHistory(prev => [msg as unknown as RedeemSuccess, ...prev].slice(0, 20));
+            break;
+          }
+
           case 'position_update': {
             if (msg.open_positions && typeof msg.open_positions === 'object') {
               // Normalize: server sends {token_id: {...}} map
@@ -172,6 +191,11 @@ export function useGengarWS(): GengarState {
                   size_usdc: (p.size_usdc as number) ?? 0,
                   entry_price: (p.entry_price as number) ?? 0,
                   ts: (p.ts as number) ?? Date.now() / 1000,
+                  strategy:    (p.strategy as string) ?? undefined,
+                  side:        (p.side as string) ?? undefined,
+                  p_win:       (p.p_win_estimated as number) ?? undefined,
+                  market_type: (p.market_type as string) ?? undefined,
+                  current_price: (p.current_price as number) ?? undefined,
                 };
               }
               setPositions(normalized);
@@ -204,6 +228,11 @@ export function useGengarWS(): GengarState {
                   size_usdc: (p.size_usdc as number) ?? 0,
                   entry_price: (p.entry_price as number) ?? 0,
                   ts: (p.ts as number) ?? Date.now() / 1000,
+                  strategy:    (p.strategy as string) ?? undefined,
+                  side:        (p.side as string) ?? undefined,
+                  p_win:       (p.p_win_estimated as number) ?? undefined,
+                  market_type: (p.market_type as string) ?? undefined,
+                  current_price: (p.current_price as number) ?? undefined,
                 };
               }
               setPositions(normalized);
@@ -263,10 +292,15 @@ export function useGengarWS(): GengarState {
                   normalized[tid] = {
                     token_id: tid,
                     title:    (p.asset as string) || tid,
-                    leader:   (p.strategy as string) ?? undefined,
+                    leader:   (p.leader as string) ?? undefined,
                     size_usdc:    (p.size_usdc    as number) ?? 0,
                     entry_price:  (p.entry_price  as number) ?? 0,
-                    ts:           (p.open_ts      as number) ?? Date.now() / 1000,
+                    ts:           (p.open_ts      as number) ?? (p._open_ts as number) ?? Date.now() / 1000,
+                    strategy:    (p.strategy as string) ?? undefined,
+                    side:        (p.side as string) ?? undefined,
+                    p_win:       (p.p_win_estimated as number) ?? undefined,
+                    market_type: (p.market_type as string) ?? undefined,
+                    current_price: (p.current_price as number) ?? undefined,
                   };
                 }
                 setPositions(normalized);
@@ -375,10 +409,15 @@ export function useGengarWS(): GengarState {
         normalized[tid] = {
           token_id:    tid,
           title:       (p.asset as string) || (p.title as string) || tid,
-          leader:      (p.strategy as string) ?? undefined,
+          leader:      (p.leader as string) ?? undefined,
           size_usdc:   (p.size_usdc   as number) ?? 0,
           entry_price: (p.entry_price as number) ?? 0,
-          ts:          (p.open_ts     as number) ?? Date.now() / 1000,
+          ts:          (p.open_ts     as number) ?? (p._open_ts as number) ?? Date.now() / 1000,
+          strategy:    (p.strategy as string) ?? undefined,
+          side:        (p.side as string) ?? undefined,
+          p_win:       (p.p_win_estimated as number) ?? undefined,
+          market_type: (p.market_type as string) ?? undefined,
+          current_price: (p.current_price as number) ?? undefined,
         };
       }
       setPositions(normalized);
@@ -417,5 +456,5 @@ export function useGengarWS(): GengarState {
     };
   }, [connect]);
 
-  return { wsStatus, heartbeat, execLogs, positions, btcHistory };
+  return { wsStatus, heartbeat, execLogs, positions, btcHistory, redeemerState, redeemHistory };
 }

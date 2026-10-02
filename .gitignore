@@ -40,6 +40,14 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Recovered local worktrees, generated caches and backup copies
+.claude/worktrees/
+*.tsbuildinfo
+*.bak.*
+research/market_intelligence/*.jsonl
+research/market_intelligence/*state.json
+research/_raw/
+
 # Node (frontend)
 node_modules/
 .next/

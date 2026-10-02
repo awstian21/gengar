@@ -67,6 +67,7 @@ class SharedLogHub:
         self._drpc_disabled_until:    float = 0.0
         self._blockpi_disabled_until: float = 0.0
         self._log_count: int = 0
+        self._subscription_ids: set[str] = set()
         # Pre-compute padded topics para filter server-side
         if leader_wallets:
             self._padded_wallets = [_pad_topic_address(w) for w in leader_wallets]
@@ -95,6 +96,10 @@ class SharedLogHub:
     @property
     def log_count(self) -> int:
         return self._log_count
+
+    def _is_active_subscription(self, subscription_id: str) -> bool:
+        """Return whether a websocket notification belongs to this hub."""
+        return subscription_id in self._subscription_ids
 
     async def run(self):
         # FIX 0b (apply_engine_fixes.py): wait for async handler registration.
@@ -201,6 +206,7 @@ class SharedLogHub:
                 }))
                 raw_b = await asyncio.wait_for(ws.recv(), timeout=5)
                 sub_b = json.loads(raw_b).get("result", "?")
+                self._subscription_ids = {sub_a, sub_b}
                 logging.info(
                     f"[LOG_HUB] Filtered subs [{rpc_label}] → maker={sub_a[:8]} "
                     f"taker={sub_b[:8]} ({len(self._padded_wallets)} wallets, "
@@ -217,6 +223,7 @@ class SharedLogHub:
                 }))
                 raw = await asyncio.wait_for(ws.recv(), timeout=5)
                 sub_id = json.loads(raw).get("result", "?")
+                self._subscription_ids = {sub_id}
                 logging.info(
                     f"[LOG_HUB] Suscrito a OrderFilled [{rpc_label}] "
                     f"(sub={sub_id[:8]}, NO filter) → {len(self._handlers)} handlers"
@@ -240,7 +247,9 @@ class SharedLogHub:
                     msg = json.loads(raw_msg)
                     if msg.get("method") != "eth_subscription":
                         continue
-                    if msg["params"].get("subscription") != sub_id:
+                    if not self._is_active_subscription(
+                        msg["params"].get("subscription", "")
+                    ):
                         continue
                     log = msg["params"]["result"]
                     self._log_count += 1

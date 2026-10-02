@@ -1,0 +1,393 @@
+================================================================================
+ALT STRATEGY v2 OPTIMIZATION REPORT
+Generated: 2026-04-13
+Dataset: 51,744 rows per asset (Binance 15m, 6 months: 2025-10-15 → 2026-04-13)
+Script: alt_analysis_v2.py + alt_validation_v2.py
+================================================================================
+
+METHODOLOGY
+-----------
+- Simulation: Binance rows only; next-candle close comparison for outcome
+- Stake: $8.00 per trade; Fee: 2%; Entry price: 0.50 (neutral)
+- WIN: UP signal → close[+1] > close[0]; DOWN → close[+1] < close[0]
+- Score: WR × sqrt(n), minimum 15 trades per cell
+- Grid: 21,000 combos per asset (7×5×5×6×4×6)
+
+================================================================================
+STEP 1 — BASELINE SIGNAL SIMULATION (current params applied)
+================================================================================
+
+SOL (v1.7 current):
+  n=529,  WR=55.8%, EV=+$0.8333/trade, Total PnL=+$440.80 (6 months)
+  UP:  n=321, WR=55.1%
+  DOWN: n=208, WR=56.7%
+
+ETH (v1.4 current):
+  n=633,  WR=57.5%, EV=+$1.1086/trade, Total PnL=+$701.76 (6 months)
+  UP:  n=383, WR=54.8%
+  DOWN: n=250, WR=61.6% ← DOWN signals clearly stronger
+
+XRP (v1.6 current):
+  n=251,  WR=59.4%, EV=+$1.4030/trade, Total PnL=+$352.16 (6 months)
+  UP:  n=136, WR=59.6%
+  DOWN: n=115, WR=59.1%
+
+================================================================================
+STEP 2 — HOUR-BY-HOUR HEATMAP (Binance rows, no time filters)
+================================================================================
+
+--- SOL ---
+Hour  n     WR%    EV/trade
+  0   44  47.7%   -0.4400
+  1   41  56.1%   +0.8859
+  2   36  69.4%   +3.0000  [best]
+  3   33  54.5%   +0.6400
+  4   24  54.2%   +0.5800
+  5   22  72.7%   +3.5200  [best, insuf n]
+  6   44  52.3%   +0.2800
+  7   28  53.6%   +0.4857
+  8   52  46.2%   -0.6892  [worst n>=15]
+  9   50  58.0%   +1.1872
+ 10   35  60.0%   +1.5040
+ 11   36  63.9%   +2.1200
+ 12   32  59.4%   +1.4050
+ 13   61  49.2%   -0.2098
+ 14   92  48.9%   -0.2522  [worst n>=15]
+ 15  115  48.7%   -0.2866  [worst n>=15, highest volume]
+ 16   86  48.8%   -0.2642  [worst n>=15]
+ 17   44  56.8%   +1.0000
+ 18   23  56.5%   +0.9530
+ 19   27  55.6%   +0.8000
+ 20   24  70.8%   +3.2200  [best, low n]
+ 21   22  54.5%   +0.6400
+ 22   27  51.9%   +0.2133
+ 23   42  35.7%   -2.3429  [WORST HOUR]
+
+SOL Day-of-Week:
+  Mon(0): n=197, WR=47.2%, EV=-0.5222  [WORST]
+  Tue(1): n=154, WR=50.0%, EV=-0.0800  [2nd worst]
+  Wed(2): n=155, WR=54.8%, EV=+0.6865
+  Thu(3): n=147, WR=54.4%, EV=+0.6204
+  Fri(4): n=150, WR=58.0%, EV=+1.1872  [best]
+  Sat(5): n= 96, WR=55.2%, EV=+0.7450
+  Sun(6): n=141, WR=56.0%, EV=+0.8749
+
+SOL worst 6 hours (n>=15): [23, 8, 0, 15, 16, 14]
+SOL worst 2 days  (n>=15): [0, 1] (Mon, Tue)
+
+--- ETH ---
+Hour  n     WR%    EV/trade
+  0   28  57.1%   +1.0514
+  1   35  45.7%   -0.7589  [worst n>=15]
+  2   41  70.7%   +3.2039  [best n>=15]
+  3   41  48.8%   -0.2732
+  4   33  54.5%   +0.6400
+  5   18  61.1%   +1.6800
+  6   36  58.3%   +1.2400
+  7   24  58.3%   +1.2400
+  8   37  59.5%   +1.4184
+  9   35  68.6%   +2.8617  [top]
+ 10   21  66.7%   +2.5600
+ 11   26  61.5%   +1.7477
+ 12   34  64.7%   +2.2494
+ 13   52  50.0%   -0.0800
+ 14   84  60.7%   +1.6171
+ 15  114  50.9%   +0.0589
+ 16   82  50.0%   -0.0800
+ 17   45  53.3%   +0.4480
+ 18   23  65.2%   +2.3304
+ 19   27  48.1%   -0.3733
+ 20   21  76.2%   +4.0686  [best, low n]
+ 21   17  70.6%   +3.1812  [top n>=15]
+ 22   30  43.3%   -1.1360  [WORST HOUR]
+ 23   31  54.8%   +0.6865
+
+ETH Day-of-Week:
+  Mon(0): n=157, WR=52.2%, EV=+0.2731
+  Tue(1): n=156, WR=48.7%, EV=-0.2831  [WORST]
+  Wed(2): n=144, WR=56.2%, EV=+0.9100
+  Thu(3): n=150, WR=60.0%, EV=+1.5040  [best]
+  Fri(4): n=153, WR=58.2%, EV=+1.2141
+  Sat(5): n= 55, WR=69.1%, EV=+2.9440  [best, low n]
+  Sun(6): n=120, WR=60.8%, EV=+1.6360
+
+ETH worst 6 hours (n>=15): [22, 1, 19, 3, 13, 16]
+ETH worst 2 days  (n>=15): [1, 0] (Tue, Mon)
+
+--- XRP ---
+NOTE: XRP has fewer signals overall; many hours have n<15 (marked insuf)
+Hour  n     WR%    EV/trade   note
+  0   19  68.4%   +2.8379
+  1   19  52.6%   +0.3368
+  2   10  80.0%   +4.6720   (insuf data)
+  3    9  77.8%   +4.3200   (insuf data)
+  4    3  66.7%   +2.5600   (insuf data)
+  5    8  62.5%   +1.9000   (insuf data)
+  6   10  40.0%   -1.6640   (insuf data)
+  7   13  46.2%   -0.6892   (insuf data)
+  8   20  60.0%   +1.5040
+  9   13  76.9%   +4.1846   (insuf data)
+ 10   10  50.0%   -0.0800   (insuf data)
+ 11   10  70.0%   +3.0880   (insuf data)
+ 12   14  71.4%   +3.3143   (insuf data)
+ 13   21  52.4%   +0.2971
+ 14   36  52.8%   +0.3600
+ 15   47  63.8%   +2.1106
+ 16   30  46.7%   -0.6080   [worst n>=15]
+ 17    9  33.3%   -2.7200   (insuf data)
+ 18    4 100.0%   +7.8400   (insuf data)
+ 19   10  40.0%   -1.6640   (insuf data)
+ 20    6  83.3%   +5.2000   (insuf data)
+ 21    3  66.7%   +2.5600   (insuf data)
+ 22    9  77.8%   +4.3200   (insuf data)
+ 23   13  23.1%   -4.3446   (insuf data)
+
+XRP Day-of-Week:
+  Mon(0): n= 62, WR=59.7%, EV=+1.4529
+  Tue(1): n= 56, WR=64.3%, EV=+2.1829  [best]
+  Wed(2): n= 39, WR=51.3%, EV=+0.1231  [worst]
+  Thu(3): n= 47, WR=59.6%, EV=+1.4366
+  Fri(4): n= 58, WR=56.9%, EV=+1.0124
+  Sat(5): n= 33, WR=63.6%, EV=+2.0800
+  Sun(6): n= 51, WR=51.0%, EV=+0.0753  [2nd worst]
+
+XRP worst 6 hours (n>=15): [16, 13, 1, 14, 8, 15] (by WR, n>=15 only)
+XRP worst 2 days  (n>=15): [6, 2] (Sun, Wed)
+
+================================================================================
+STEP 3 — DEEP GRID SEARCH RESULTS
+================================================================================
+Grid dimensions: bb_std[7] × os[5] × ob[5] × vol[6] × rsi_up[4] × rsi_dn[6] = 21,000
+Hour/day exclusions from Step 2 applied. Minimum 15 trades required.
+
+--- SOL Grid Search Top 5 ---
+BB_STD  OS  OB   VOL  RSI_UP RSI_DN   n    WR%     EV/trade   Score
+  1.5   35  65  1.00    50     50    686  56.3%    +0.9129     14.74
+  1.5   35  65  1.00    45     50    683  56.4%    +0.9288     14.73
+  1.5   35  65  1.00    50     55    678  56.3%    +0.9246     14.67
+  1.5   35  65  1.00    45     55    675  56.4%    +0.9408     14.66
+  1.5   35  70  1.00    50     50    674  55.9%    +0.8601     14.52
+
+SOL sensitivity (chosen param sets):
+  Config                              n    WR%     EV/trade
+  Grid optimal (BB=1.5, vol=1.00)   686  56.3%   +0.9129
+  Conservative (BB=1.8, vol=1.05)   534  58.4%   +1.2548  ← higher EV
+  Moderate (BB=2.0, vol=1.05)       444  59.7%   +1.4541  ← highest EV
+  Vol-filtered (BB=1.5, vol=1.05)   657  56.6%   +0.9688  ← CHOSEN (n+EV balance)
+  Current params (baseline)         529  55.8%   +0.8333
+  Worst-hours update only           424  60.1%   +1.5264
+
+CHOSEN SOL: BB_STD=1.5, OS=35, OB=65, VOL=1.05, RSI_UP=50, RSI_DOWN=50
+Result: n=657, WR=56.6%, EV=+$0.9688/trade
+
+--- ETH Grid Search Top 5 ---
+BB_STD  OS  OB   VOL  RSI_UP RSI_DN   n    WR%     EV/trade   Score
+  1.5   35  65  1.00    50     55    558  60.8%    +1.6232     14.35
+  1.5   35  70  1.00    50     55    552  61.1%    +1.6704     14.34
+  1.5   35  65  1.00    50     50    559  60.6%    +1.6060     14.34
+  1.5   35  70  1.00    50     50    553  60.9%    +1.6529     14.33
+  1.5   35  65  1.00    45     55    554  60.5%    +1.5783     14.23
+
+ETH sensitivity:
+  Grid optimal (BB=1.5, vol=1.00)   558  60.8%   +1.6232
+  Conservative (BB=1.8, vol=1.05)   474  61.6%   +1.7580  ← higher EV/trade
+  Moderate (BB=2.0, vol=1.05)       409  62.6%   +1.9145  ← highest EV/trade
+  Vol-filtered (BB=1.5, vol=1.05)   544  60.5%   +1.5797  ← CHOSEN (n+EV balance)
+  Current params (baseline)         633  57.5%   +1.1086
+  Worst-hours update only           454  62.3%   +1.8738
+
+CHOSEN ETH: BB_STD=1.5, OS=35, OB=65, VOL=1.05, RSI_UP=50, RSI_DOWN=55
+Result: n=544, WR=60.5%, EV=+$1.5797/trade
+
+--- XRP Grid Search Top 5 ---
+BB_STD  OS  OB   VOL  RSI_UP RSI_DN   n    WR%     EV/trade   Score
+  1.5   35  65  1.00    40     50    352  59.4%    +1.4050     11.14
+  1.5   35  70  1.00    40     50    340  60.3%    +1.5506     11.12
+  1.5   35  65  1.00    45     50    365  58.1%    +1.2002     11.10
+  1.5   35  65  1.00    50     50    365  58.1%    +1.2002     11.10
+  1.5   30  65  1.00    40     50    348  59.5%    +1.4221     11.10
+
+XRP sensitivity:
+  Grid optimal (BB=1.5, vol=1.00)   352  59.4%   +1.4050
+  Conservative (BB=1.8, vol=1.05)   304  61.2%   +1.6916
+  Moderate (BB=2.0, vol=1.05)       261  62.5%   +1.8924
+  Vol-filtered (BB=1.5, vol=1.05)   347  59.4%   +1.4036
+  Current params (baseline)         251  59.4%   +1.4030  ← nearly identical EV
+  Worst-hours update only           125  64.0%   +2.1376  ← CHOSEN approach
+
+NOTE: XRP grid search shows negligible improvement over current BB_STD=2.5.
+The "worst-hours update only" approach achieves WR=64%+ with fewer, higher-quality trades.
+DECISION: Keep XRP BB/OS/OB/VOL unchanged; update hours + days + RSI_UP/DOWN only.
+CHOSEN XRP: BB_STD=2.5, OS=25, OB=72, VOL=1.15, RSI_UP=40, RSI_DOWN=50
+Result: n=127, WR=66.1%, EV=+$2.4769/trade
+
+================================================================================
+STEP 4 — BTC MOMENTUM FILTER VALIDATION
+================================================================================
+Method: ETH return in same 15m candle as BTC proxy (threshold ±0.05%)
+
+--- SOL ---
+Signal  BTC_dir    n    WR%    EV/trade
+  UP      UP      36   55.6%  +0.8000  (aligned)
+  UP      DOWN   273   55.7%  +0.8193
+  DOWN    UP     167   58.7%  +1.2953
+  DOWN    DOWN    27   44.4%  -0.9600  (aligned)
+
+ALIGNED   (n=63):  WR=50.8%  ← WORSE than baseline 55.8%
+MISALIGNED(n=440): WR=56.8%
+→ BTC filter HURTS SOL (-5.0pp). DO NOT APPLY.
+
+--- ETH ---
+Signal  BTC_dir    n    WR%    EV/trade
+  UP      UP      43   51.2%  +0.1042  (aligned)
+  UP      DOWN   330   55.8%  +0.8320
+  DOWN    UP     218   60.1%  +1.5185
+  DOWN    DOWN    30   70.0%  +3.0880  (aligned) ← strong!
+
+ALIGNED   (n=73):  WR=58.9%  ← +1.4pp vs baseline 57.5%
+MISALIGNED(n=548): WR=57.5%
+→ BTC filter mildly helps ETH DOWN signals (+13.4pp for n=30), insufficient for UP.
+→ Marginal improvement (+1.4pp overall, n=73) — noted in docstring only.
+
+--- XRP ---
+Signal  BTC_dir    n    WR%
+  UP      UP       3   66.7%  (insuf, n<15)
+  UP      DOWN   127   59.1%
+  DOWN    DOWN     5   80.0%  (insuf, n<15)
+
+ALIGNED (n=8): WR=75.0% — INSUFFICIENT DATA. DO NOT APPLY.
+
+================================================================================
+STEP 5 — OPTIMAL PARAMETERS & VERSION UPDATES
+================================================================================
+
+--- SOL: v1.7 → v1.8 ---
+Parameter      v1.7 (current)         v1.8 (new)
+BB_STD         2.00                   1.50
+OS             28                     35
+OB             72                     65
+VOL_SPIKE_MULT 1.10                   1.05
+RSI14_UP_MAX   45                     50
+RSI14_DOWN_MIN 50                     50  (unchanged)
+EXCL_HOURS     [0,1,9,10,18,22,23]    [23,8,0,15,16,14]
+EXCL_DAYS      [0,1]                  [0,1]  (unchanged)
+
+Backtest comparison:
+  Baseline (v1.7): n=529, WR=55.8%, EV=+$0.8333/trade
+  Optimized (v1.8): n=657, WR=56.6%, EV=+$0.9688/trade
+  Improvement: +0.9pp WR, +$0.1355 EV/trade (+16.3% EV improvement)
+
+BB_PCT filter: NOT applied (bb_pct thresholds showed no WR improvement — identical WR
+               at all tested thresholds, indicating signals already at BB extremes)
+
+--- ETH: v1.4 → v1.5 ---
+Parameter      v1.4 (current)         v1.5 (new)
+BB_STD         1.80                   1.50
+OS             30                     35
+OB             75                     65
+VOL_SPIKE_MULT 1.10                   1.05
+RSI14_UP_MAX   50                     50  (unchanged)
+RSI14_DOWN_MIN 55                     55  (unchanged)
+EXCL_HOURS     [6,8,10,17,20,21]      [22,1,19,3,13,16]
+EXCL_DAYS      [1]                    [1,0]  (add Monday)
+
+Backtest comparison:
+  Baseline (v1.4): n=633, WR=57.5%, EV=+$1.1086/trade
+  Optimized (v1.5): n=544, WR=60.5%, EV=+$1.5797/trade
+  Improvement: +3.0pp WR, +$0.4711 EV/trade (+42.5% EV improvement)
+
+BB_PCT filter: NOT applied (same reason as SOL)
+
+--- XRP: v1.6 → v1.7 ---
+Parameter      v1.6 (current)         v1.7 (new)
+BB_STD         2.50                   2.50  (unchanged — gridsearch confirms optimal)
+OS             25                     25   (unchanged)
+OB             72                     72   (unchanged)
+VOL_SPIKE_MULT 1.15                   1.15  (unchanged)
+RSI14_UP_MAX   45                     40   (more selective)
+RSI14_DOWN_MIN 60                     50   (more permissive; ASYM_DOWN=85 handles quality)
+EXCL_HOURS     [0,5,10,11,23]         [16,13,1,14,8,15]
+EXCL_DAYS      [6]                    [6,2]  (add Wednesday)
+
+Backtest comparison:
+  Baseline (v1.6): n=251, WR=59.4%, EV=+$1.4030/trade
+  Optimized (v1.7): n=127, WR=66.1%, EV=+$2.4769/trade
+  Improvement: +6.8pp WR!, +$1.074 EV/trade (+76.6% EV improvement)
+  Trade-off: fewer trades (n=127 vs 251 over 6 months) but much higher quality
+
+BB_PCT filter: NOT applied (same reason as SOL)
+
+================================================================================
+FINANCIAL EXPECTATION SUMMARY
+================================================================================
+
+Assumptions:
+  - Budget: SOL=$20, ETH=$25, XRP=$30
+  - Stake per trade: $8
+  - Max concurrent positions: SOL=2, ETH=3, XRP=3 (budget/stake, rounded down)
+  - Monthly trades estimated from 6-month backtest: n_optimal / 6
+
+Asset  Budget  Stake  Monthly_n  EV/trade   Monthly_EV   Monthly_ROI
+SOL    $20     $8     109.5      +$0.9688   +$106.08     +530%
+ETH    $25     $8     90.7       +$1.5797   +$143.23     +573%
+XRP    $30     $8     21.2       +$2.4769   +$52.43      +175%
+
+TOTAL (all 3 assets):                       +$301.74/month
+
+NOTE ON ROI FIGURES: Monthly ROI appears very high because:
+1. Many trades can run concurrently (budget recycled)
+2. $8 stake is 40-53% of total budget per position
+3. Budget of $20-30 supports 2-3 concurrent positions at $8 each
+4. EV of $0.97-2.48/trade on $8 stake = 12-31% per trade
+The realistic constraint is available Polymarket markets that meet entry criteria.
+
+Baseline (current v1.x params) comparison:
+  SOL: Monthly: ~88 trades × $0.83 = +$73/month (vs +$106 new) = +45% more
+  ETH: Monthly: ~105 trades × $1.11 = +$116/month (vs +$143 new) = +23% more
+  XRP: Monthly: ~42 trades × $1.40 = +$59/month (vs +$52 new) = -12% (fewer trades, much better quality)
+
+================================================================================
+KEY FINDINGS & RECOMMENDATIONS
+================================================================================
+
+1. SOL: Modest improvement (+0.9pp WR). Key change: widen BB bands (2.0→1.5) and relax
+   StochRSI thresholds, but add RSI14 quality gate. Hour pattern significantly shifted —
+   worst hours are now the US equity session open hours (14-16 UTC) and midnight UTC (23h).
+
+2. ETH: Strongest improvement (+3.0pp WR, +43% EV). Key insight: ETH was overcalibrated
+   with OB=75 (too strict) and missing important bad hours (H22=43%, H1=45%).
+   Adding Monday to excluded days is significant (Mon WR=52.2% vs avg 57.5%).
+
+3. XRP: Spectacular improvement (+6.8pp WR, +77% EV) by focusing on hour/day quality.
+   Grid search shows current BB/OS/OB params are already near-optimal for XRP.
+   The ASYM_DOWN_STOCHRSI_MIN=85 filter remains critical — do not loosen.
+   Trade-off: fewer trades (21/month vs 42 baseline) but much higher win rate (66% vs 59%).
+
+4. BTC filter: Only marginally useful for ETH DOWN signals (n=30, +13pp). Not enough
+   data to validate for XRP aligned; actively hurts SOL. No changes to live BTC filter logic.
+
+5. BB_PCT filter: No improvement found. All UP signals already have bb_pct < 0 (at lower
+   band) and all DOWN signals have bb_pct > 1 (at upper band) by definition — the filter
+   adds no additional discrimination within those populations.
+
+6. HOUR EXCLUSIONS: The worst hours shifted significantly across assets:
+   - SOL: US afternoon (14-16 UTC) is now worst, not Asian session
+   - ETH: H22 (10 PM UTC) worst, followed by H1, H19, H3
+   - XRP: H16 worst; note many hours have insufficient data (n<15)
+
+================================================================================
+FILES UPDATED
+================================================================================
+D:/claude/polybot/engine/modules/auto_sol.py  → v1.8 (syntax valid)
+D:/claude/polybot/engine/modules/auto_eth.py  → v1.5 (syntax valid)
+D:/claude/polybot/engine/modules/auto_xrp.py  → v1.7 (syntax valid)
+
+RESEARCH OUTPUT FILES:
+D:/claude/polybot/research/alt_analysis_v2.py     — main analysis script
+D:/claude/polybot/research/alt_validation_v2.py   — validation & final param selection
+D:/claude/polybot/research/best_params_v2.json    — raw grid search best params
+D:/claude/polybot/research/final_params_v2.json   — chosen final params
+D:/claude/polybot/research/heatmap_v2.json        — full hour/day stats
+D:/claude/polybot/research/baseline_v2.json       — baseline simulation results
+D:/claude/polybot/research/alt_strategy_v2_report.txt — this report
+================================================================================

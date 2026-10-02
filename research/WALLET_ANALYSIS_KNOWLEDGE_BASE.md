@@ -1,8 +1,59 @@
 # Wallet Analysis — Knowledge Base
-_Updated: 2026-04-24 (session: eager-hellman-18faa9 — added late_grammar)_
+_Updated: 2026-04-24 (session: eager-hellman-18faa9 — predictive 5m/15m search + CRITICAL methodology fix)_
 _Purpose: Persistent learnings so next analysis doesn't redo prior work._
 
-## 🆕 2026-04-24 — Added late_grammar as Tier S winner
+## 🚨🚨🚨 2026-04-24 — CRITICAL METHODOLOGY FIX
+
+**The audit script (`audit_wallet.py`, `phase2_analyze.py`) systematically MIS-CLASSIFIES losing 5m/15m trades as PENDING.**
+
+Bug location: `resolved = redeemed > 0 OR last_buy_ts > 7 days old`
+
+For 5m/15m crypto-updown markets:
+- Resolution happens within 5-15 minutes
+- Losing trade has `redeemed = 0` AND `last_buy < 7d ago`
+- Result: classified as PENDING, EXCLUDED from resolved set
+- Effect: ROI and WR are systematically INFLATED (only winners counted)
+
+**Fix**: parse slug `<asset>-updown-<window>-<start_ts>` → `end_ts = start_ts + window`. Resolved if `now - end_ts > 60s`. Implemented in `research/_raw/_predictive_5m15m/recompute_audit.py`.
+
+### Re-audit results with fix (CRITICAL — current LEADERS likely all losers)
+
+| Wallet | Previous claimed ROI | TRUE ROI (fixed) | TRUE WR | Hedge % | Action needed |
+|---|---|---|---|---|---|
+| late_grammar | +41.6% | **-32.7%** | 39.3% | 95.4% | **DEACTIVATE — hedge bot** |
+| gengar_top4 | +9.2% / +17.4% | **-0.96%** | 47.4% | 49% | **DEACTIVATE** |
+| gengar_top3 | +18.3% / +28.5% | **-7.6%** | 34.1% | 41.6% | **DEACTIVATE** |
+| gengar_top1/2/5/6/7 | various | NOT YET RE-AUDITED | — | — | re-audit ASAP |
+| rank97 | +6.0% (sports/other, no slug parser) | NOT AFFECTED by 5m/15m bug | — | — | safe |
+
+This bug likely explains the persistent capital bleed across copy_trader (per commit `141d680: hard caps to prevent capital bleed`).
+
+**Recommended immediate action**: stop copying all 5m/15m-leader wallets until each is re-audited with `recompute_audit.py`.
+
+Full report: `research/predictive_5m15m_candidates.md`
+
+---
+
+## 🆕 2026-04-24 — Predictive 5m/15m search results (NO WINNER)
+
+10 candidates discovered via per-market scrape (`per_market_scrape.py`) on 60 recent crypto-updown markets, deep-audited.
+After methodology fix, NONE meets +20% TRUE ROI threshold. Best is `india` at +3.3% directional ROI but ticket size $32 (above $20 cap).
+
+Already audited (DO NOT RE-AUDIT):
+- `0x59277134cc2a099bf5667a33e40fa1d0daa5666b` (alpha) — +0.4% ROI, 39.5% hedge — REJECT
+- `0x6e1963dcbf5b375bd4aa121f84845b96ef585841` (bravo) — **+1.8% ROI, 0% hedge** — best pure-directional but break-even
+- `0x95cefeb2068dafa57c350c7a31cdd9ce48ec7259` (charlie) — +1.6% ROI — break-even
+- `0x2bd99d2d44bfce8ec99caa597754e4a028b52c1d` (delta) — -2.8% — REJECT
+- `0xeaf86a9f6e15942e1e09118457a09f2d22c2d3eb` (foxtrot) — +2.5% / Dir -0.6% — REJECT
+- `0x25403b96ca76087b9d0192ef6a5e27b53f20d68f` (golf) — -2.5% — REJECT
+- `0xb7e01450ed9e9f7d036c2e4cd0d9055c38bbab2f` (hotel) — -1.4% — REJECT
+- `0xc8029cb52743628837a1c46eb0b37c728d676241` (india) — +2.7% / Dir +3.3% but $32 avg ticket — REJECT (size)
+- `0x617051f55dadfd5c5b6603d31412756a668bda27` (juliet) — -2.9% — REJECT
+- `0x617051f55dadfd5c5b6603d31412756a668bda27` (echo missing—was 0xe086 actually) — see audit_echo
+
+---
+
+## 🆕 2026-04-24 — Added late_grammar as Tier S winner — REVERTED, see methodology fix
 
 - Wallet: `0x7347d3291b321d2ee8d43d24aff244e7fb8c3d35` ("Late-Grammar")
 - TRUE ROI **+41.6%** on N=487 resolved cids (PnL +$7,705 on $18,505 spent)

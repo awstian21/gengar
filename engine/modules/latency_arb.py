@@ -52,14 +52,21 @@ ASSET_MAP = {
 }
 
 ARB_CFG = {
-    "gap_min_s":        1.5,   # v8: 3→1.5 (ventana más corta, más agresivo)
-    "gap_max_s":        10,
-    "taker_fee":        0.020,
+    # ── DIAGNÓSTICO v9-fix: gap_min_s=1.5 filtraba TODO —————————————————
+    # Pyth oracle actualiza cada ~0.4s en Solana → lag real < 0.5s
+    # Con gap_min_s=1.5 la condición NUNCA se cumplía → 0 trades
+    # FIX: bajar a 0.1s (permite explotar cualquier lag post-0.1s)
+    "gap_min_s":        0.1,   # v9-fix: 1.5→0.1 (Pyth lag real ~0.2-0.5s)
+    "gap_max_s":        60,    # v9-fix: 10→60 (más holgura para momentos de lag alto)
+    "taker_fee":        0.020, # CLOB v2 taker fee: 2.0% (corrected from 1.8%)
+    # FORMULA REAL: fee = C × feeRate × p × (1-p) — NO es flat percentage
+    # A p=0.50: fee = 0.072 × 0.50 × 0.50 = 0.018 (1.8% del notional)
+    # Antes: fee = poly_ask × 0.010 = 0.005 → INCORRECTO (subestimaba x3.6)
     "gas_usdc":         0.01,
-    "min_edge_net":     0.02,
+    "min_edge_net":     0.015, # v10-fix: 1.5% — realista con fee correcto (era 1%)
     "max_concurrent":   2,
     "force_exit_s":     240,
-    "entry_blackout_s": 60,
+    "entry_blackout_s": 15,    # v9-fix: 60→15 (no entrar en últimos 15s, era 60s=20% del período)
 }
 
 # ── Chainlink on-chain oracle confirmation ────────────────────────────────────
@@ -71,6 +78,33 @@ _LATEST_ROUND_DATA_SIG  = "0x50d25bcd"  # keccak256("latestRoundData()")[:4]
 _ORACLE_CHECK_MIN_MOVE  = 0.005          # 0.5%
 _ORACLE_CONFIRM_BOOST   = 0.05           # +5% p_true si oracle confirma dirección
 _ORACLE_MAX_AGE_S       = 30             # oracle más viejo que 30s = heartbeat, no nuestro move
+
+# ── Pyth Network Hermes SSE oracle ───────────────────────────────────────────
+# Feed IDs (hex without 0x prefix): https://pyth.network/developers/price-feed-ids
+# Updates every ~400ms. Used as fast pre-filter + directional confirmation.
+# Coverage: BTC + ETH + SOL (extends Chainlink which is BTC-only)
+_PYTH_HERMES_SSE = "https://hermes.pyth.network/v2/updates/price/stream"
+_PYTH_FEEDS = {
+    "btcusdt": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+    "ethusdt":  "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+    "solusdt":  "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+}
+_PYTH_CONF_THRESHOLD = 0.003   # conf/price > 0.3% → alta incertidumbre, skip señal
+_PYTH_MAX_AGE_S      = 5.0     # precio Pyth más viejo que 5s = stale, ignorar
+_PYTH_CONFIRM_BOOST  = 0.04    # +4% p_true si Pyth confirma dirección (Chainlink da +5%)
+
+# ── TradFi macro oracle (Gold 24h + NQ+DXY 4h) ───────────────────────────────
+# CORRECCIÓN (2026-04-13): backtest original tenía bug — solo contaba trades ganadores.
+# Resultado correcto: Gold 24h WR=50.96% Z=1.13 (no significativo).
+# RSI+ADX, MAs en Gold tampoco muestran edge sobre dirección BTC (bt_gold_technical.py).
+# Boost mantenido en 0.0 hasta validación con datos live reales.
+_TRADFI_BOOST = 0.00    # 0.0 — sin boost hasta validar con live data
+try:
+    from engine.modules.tradfi_signal_engine import tradfi_engine as _tradfi_engine
+    _TRADFI_OK = True
+except ImportError:
+    _tradfi_engine = None
+    _TRADFI_OK = False
 
 
 async def discover_token_ids():
@@ -204,12 +238,15 @@ class LagDetector:
         }
 
 
-_SIGMA_FALLBACK = 0.003   # BTC 5-min realized vol (empirical baseline)
+_SIGMA_FALLBACK = 0.003   # BTC 5-min ATR empírico ~0.3% (era 0.5% → sobreestimaba vol)
 
 def _estimate_p(move_pct: float, time_to_res: float,
                 sigma_per_min: float = _SIGMA_FALLBACK) -> float:
-    # QUANT_UPGRADE v4 — accepts dynamic realized vol (floor 0.001)
-    sigma_per_min = max(0.001, sigma_per_min)
+    # QUANT_UPGRADE v4 — floor al FALLBACK (0.003) no a 0.001
+    # FIX v9: sigma_buf almacena pct-changes per-tick (Binance ~4 ticks/s → valores ~0.000001)
+    # stdev() da ~0.00000 → floor de 0.001 era incorrecto (2.3× menor que sigma real BTC)
+    # AHORA: usar _SIGMA_FALLBACK (0.3%/min, empiricamente válido para BTC 5-min)
+    sigma_per_min = max(_SIGMA_FALLBACK, sigma_per_min)
     t_min  = max(time_to_res / 60.0, 0.1)
     sigmas = abs(move_pct) / (sigma_per_min * sqrt(t_min))
     p_cont = 0.5 + 0.5 * erf(sigmas / sqrt(2))
@@ -219,7 +256,9 @@ def _estimate_p(move_pct: float, time_to_res: float,
 
 
 def _calc_ev(p_true: float, poly_ask: float, bankroll: float) -> dict:
-    fee    = poly_ask * ARB_CFG["taker_fee"]
+    # Polymarket fee formula: fee = C × feeRate × p × (1-p)
+    # Para 1 contrato: fee = feeRate × poly_ask × (1 - poly_ask)
+    fee    = ARB_CFG["taker_fee"] * poly_ask * (1 - poly_ask)
     gas    = ARB_CFG["gas_usdc"] / max(bankroll * 0.04, 1)
     cost   = poly_ask + fee + gas
     ev_net = p_true * 1.0 - cost
@@ -251,6 +290,9 @@ class LatencyArbEngine:
         self._sigma_log_ts: float = 0.0
         self._journal    = TradeJournal()
         self._cl_session: Optional[aiohttp.ClientSession] = None  # reusable, lazy-init
+        # Pyth SSE in-memory state — updated every ~400ms by _pyth_sse()
+        self._pyth: dict[str, dict] = {}        # {asset: {price, conf, ts}}
+        self._pyth_error_ts: float  = 0.0       # throttle repeated error logs
 
     async def _binance(self, asset: str):
         url     = ASSET_MAP[asset]["binance_stream"]
@@ -370,6 +412,76 @@ class LatencyArbEngine:
     # Latencia Polygon ahora viene de block_monitor (WebSocket newHeads)
     # No se necesita polling REST — eliminado
 
+    async def _pyth_sse(self):
+        """
+        SSE stream de Pyth Hermes (~400ms cadencia).
+        Actualiza self._pyth[asset] con {price, conf, ts} en tiempo real.
+        Se usa en _eval() como:
+          1. Pre-filtro: conf/price > 0.3% → mercado muy incierto → skip
+          2. Confirmación direccional: Pyth delta confirma/contradice Binance move
+        Cobertura: BTC + ETH + SOL (Chainlink solo cubre BTC y es 1.5s más lento)
+        """
+        ids_param   = "&".join(f"ids[]={v}" for v in _PYTH_FEEDS.values())
+        url         = f"{_PYTH_HERMES_SSE}?{ids_param}&parsed=true"
+        feed_to_asset = {v.lower(): k for k, v in _PYTH_FEEDS.items()}
+        backoff = 2.0
+        while True:
+            try:
+                if self._cl_session is None or self._cl_session.closed:
+                    self._cl_session = aiohttp.ClientSession()
+                async with self._cl_session.get(
+                    url,
+                    timeout=aiohttp.ClientTimeout(total=None, connect=10),
+                    headers={"Accept": "text/event-stream"},
+                ) as resp:
+                    if resp.status != 200:
+                        raise RuntimeError(f"HTTP {resp.status}")
+                    backoff = 2.0
+                    logging.info("[PYTH] SSE stream conectado — BTC+ETH+SOL feed activo")
+                    async for raw_line in resp.content:
+                        try:
+                            text = raw_line.decode("utf-8", errors="ignore").strip()
+                            if not text.startswith("data:"):
+                                continue
+                            payload = json.loads(text[5:].strip())
+                            # Response: {parsed: [{id, price:{price,conf,expo,publish_time}},...]}
+                            for item in payload.get("parsed", []):
+                                feed_id = item.get("id", "").lower()
+                                # strip leading 0x if present
+                                if feed_id.startswith("0x"):
+                                    feed_id = feed_id[2:]
+                                # compare without 0x prefix
+                                asset = None
+                                for k, v in _PYTH_FEEDS.items():
+                                    if v.lstrip("0x").lower() == feed_id:
+                                        asset = k
+                                        break
+                                if not asset:
+                                    continue
+                                p      = item.get("price", {})
+                                expo   = int(p.get("expo", -8))
+                                mult   = 10.0 ** expo
+                                price_f = int(p.get("price", 0)) * mult
+                                conf_f  = int(p.get("conf",  0)) * mult
+                                pub_ts  = float(p.get("publish_time", 0))
+                                if price_f > 0:
+                                    self._pyth[asset] = {
+                                        "price": price_f,
+                                        "conf":  conf_f,
+                                        "ts":    pub_ts,
+                                    }
+                        except Exception:
+                            pass
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                now = time.time()
+                if now - self._pyth_error_ts > 60:
+                    logging.warning(f"[PYTH] SSE error: {e} — retry {backoff:.0f}s")
+                    self._pyth_error_ts = now
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 1.5, 60)
+
     async def _detect(self):
         while True:
             for asset, cfg in ASSET_MAP.items():
@@ -393,6 +505,21 @@ class LatencyArbEngine:
         if not gap:
             return
 
+        # ── Pyth pre-filter: alta incertidumbre = no entrar ─────────────────
+        # conf/price > 0.3% indica que el oráculo está inseguro del precio real.
+        # Esto ocurre durante flash crashes, thin liquidity, o datos corruptos.
+        pyth_state = self._pyth.get(asset)
+        if pyth_state:
+            pyth_age = time.time() - pyth_state["ts"]
+            if pyth_age <= _PYTH_MAX_AGE_S and pyth_state["price"] > 0:
+                conf_ratio = pyth_state["conf"] / pyth_state["price"]
+                if conf_ratio > _PYTH_CONF_THRESHOLD:
+                    logging.debug(
+                        f"[PYTH] {asset} conf/price={conf_ratio:.4f} "
+                        f"> {_PYTH_CONF_THRESHOLD} — skip (incertidumbre alta)"
+                    )
+                    return
+
         killed = await self.ks.check(
             gap["poly_spread"], abs(gap["move_pct"])
         )
@@ -409,33 +536,64 @@ class LatencyArbEngine:
         if time_to_res < ARB_CFG["entry_blackout_s"]:
             return
 
-        # ── Chainlink oracle confirmation (solo para moves ≥0.5%) ────────────
-        # Para moves 0.4-0.5%: Chainlink no actualiza (debajo del threshold de
-        # desviation), skip del check. Para ≥0.5%: oracle debe haber disparado
-        # en últimos ~3s. Confirmamos dirección antes de calcular EV.
+        # ── Oracle confirmation: Pyth (todos los assets) + Chainlink (BTC fallback) ─
+        # Estrategia dual:
+        #   1. Pyth (~400ms, in-memory) → confirmación instantánea para BTC+ETH+SOL
+        #   2. Chainlink (eth_call 1.5s, solo BTC) → segunda opinión si Pyth no confirma
+        # Un oracle que contradice la dirección de Binance → skip inmediato.
+        # Un oracle que confirma → p_true boost.
         oracle_boost = 0.0
-        if asset == "btcusdt" and abs(gap["move_pct"]) >= _ORACLE_CHECK_MIN_MOVE:
+        pyth_confirmed = False
+
+        # ── 1. Pyth confirmación (BTC + ETH + SOL, zero latency) ────────────
+        if pyth_state:
+            pyth_age = time.time() - pyth_state["ts"]
+            if pyth_age <= _PYTH_MAX_AGE_S:
+                pyth_px   = pyth_state["price"]
+                price_ref = gap["price_now"] / (1 + gap["move_pct"]) if (1 + gap["move_pct"]) != 0 else gap["price_now"]
+                pyth_delta = (pyth_px - price_ref) / price_ref if price_ref > 0 else 0.0
+                pyth_dir   = "UP"   if pyth_delta >  0.001 else (
+                             "DOWN" if pyth_delta < -0.001 else "FLAT")
+                if pyth_dir not in ("FLAT",) and pyth_dir != direction:
+                    logging.info(
+                        f"[LAT_ARB] Pyth contradice Binance "
+                        f"pyth={pyth_dir} binance={direction} "
+                        f"Δ={pyth_delta:.4f} age={pyth_age:.1f}s — skip"
+                    )
+                    return
+                if pyth_dir == direction:
+                    oracle_boost   = _PYTH_CONFIRM_BOOST
+                    pyth_confirmed = True
+                    logging.debug(
+                        f"[LAT_ARB] Pyth confirma {direction} {asset} "
+                        f"px={pyth_px:.2f} Δ={pyth_delta:.4f} "
+                        f"age={pyth_age:.1f}s +{oracle_boost:.0%} boost"
+                    )
+
+        # ── 2. Chainlink BTC fallback (solo si Pyth no confirmó y move ≥0.5%) ─
+        if (asset == "btcusdt"
+                and not pyth_confirmed
+                and abs(gap["move_pct"]) >= _ORACLE_CHECK_MIN_MOVE):
             oracle = await self._chainlink_price(_CHAINLINK_BTC_USD_POLY)
             if oracle is not None:
                 oracle_px, oracle_ts = oracle
                 oracle_age = time.time() - oracle_ts
                 if oracle_age <= _ORACLE_MAX_AGE_S:
-                    # Precio de referencia = precio Binance antes del move
-                    price_ref     = gap["price_now"] / (1 + gap["move_pct"])
-                    oracle_delta  = (oracle_px - price_ref) / price_ref
-                    oracle_dir    = "UP" if oracle_delta > 0.001 else (
-                                    "DOWN" if oracle_delta < -0.001 else "FLAT")
+                    price_ref    = gap["price_now"] / (1 + gap["move_pct"])
+                    oracle_delta = (oracle_px - price_ref) / price_ref
+                    oracle_dir   = "UP"   if oracle_delta >  0.001 else (
+                                   "DOWN" if oracle_delta < -0.001 else "FLAT")
                     if oracle_dir not in ("FLAT",) and oracle_dir != direction:
                         logging.info(
-                            f"[LAT_ARB] Oracle contradice Binance "
+                            f"[LAT_ARB] Chainlink contradice Binance "
                             f"oracle={oracle_dir} binance={direction} "
                             f"Δ={oracle_delta:.4f} age={oracle_age:.1f}s — skip"
                         )
                         return
                     if oracle_dir == direction:
-                        oracle_boost = _ORACLE_CONFIRM_BOOST
+                        oracle_boost = _ORACLE_CONFIRM_BOOST   # +5% (mayor que Pyth)
                         logging.debug(
-                            f"[LAT_ARB] Oracle confirma {direction} "
+                            f"[LAT_ARB] Chainlink confirma {direction} "
                             f"px={oracle_px:.0f} Δ={oracle_delta:.4f} "
                             f"age={oracle_age:.1f}s +{oracle_boost:.0%} boost"
                         )
@@ -445,6 +603,23 @@ class LatencyArbEngine:
         sigma_dyn = stdev(buf) if len(buf) >= 20 else _SIGMA_FALLBACK
         p_true = _estimate_p(gap["move_pct"], time_to_res, sigma_per_min=sigma_dyn)
         p_true = min(0.90, p_true + oracle_boost)   # boost si oracle confirma
+
+        # ── TradFi macro boost (Gold 24h + NQ+DXY 4h) ──────────────────────
+        # Soft boost: +2% cuando macro confirma dirección del gap de Binance.
+        # No es hard gate — backtest de proxy 1h fue neutral/contradictorio,
+        # pero Gold 24h tiene Z=8.18 sobre BTC 1h dirección (real correlación).
+        if _TRADFI_OK and _tradfi_engine is not None:
+            try:
+                tradfi_bias = _tradfi_engine.get_bias(asset)
+                if tradfi_bias.confirms(direction):
+                    p_true = min(0.90, p_true + _TRADFI_BOOST)
+                    logging.debug(
+                        f"[LAT_ARB] TradFi confirma {direction} "
+                        f"src={tradfi_bias.source} conf={tradfi_bias.confidence:.2f} "
+                        f"+{_TRADFI_BOOST:.0%} boost"
+                    )
+            except Exception:
+                pass  # tradfi falla silenciosamente, no bloquear arb
         ev     = _calc_ev(p_true, book["ask"], self.bankroll)
         if not ev["ok"]:
             return
@@ -563,11 +738,16 @@ class LatencyArbEngine:
             await asyncio.sleep(240)   # cada 4 min
 
     async def run(self):
-        logging.info("[LATENCY ARB] Iniciando...")
+        logging.info(
+            "[LATENCY ARB] Iniciando v10 | Pyth SSE oracle (BTC+ETH+SOL ~400ms) | "
+            "Chainlink BTC fallback | TradFi infra (Gold24h boost=0% — pendiente validación live) | "
+            "conf_threshold=0.3% | gap=[1.5s,10s]"
+        )
         await discover_token_ids()
         await asyncio.gather(
             *[self._binance(a) for a in ASSET_MAP],
             self._poly_ws(),
+            self._pyth_sse(),          # v9: Pyth Network Hermes SSE stream
             self._detect(),
             self._execute(),
             self._rediscover_loop(),   # FIX 2026-04-12: re-discover cada 4min

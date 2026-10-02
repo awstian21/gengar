@@ -1,0 +1,392 @@
+========================================================================
+=== DEEP OPTIMIZATION REPORT ===
+Date: 2026-04-13 10:54 UTC
+SOL rows (binance): 17280 | XRP rows (binance): 17280
+SOL period: 2025-10-15 06:45:00 → 2026-04-13 06:30:00
+XRP period: 2025-10-15 06:45:00 → 2026-04-13 06:30:00
+WIN_RETURN=0.98  LOSS_RETURN=-1.0  BREAKEVEN_WR=51.02%
+========================================================================
+
+[SECTION 1: BASELINE CONFIRMATION]
+------------------------------------------------------------------------
+SOL v1.8 baseline: n=1709  WR=52.72%  EV=0.0439
+  Reference (gengar_filters_report): n=1586  WR=55.11%
+  UP signals:   898
+  DOWN signals: 811
+  Delta n=+123  Delta WR=-2.39pp
+  NOTE: Significant discrepancy — likely caused by different params.
+  Reference used OS=35/OB=65/VOL=1.05/EXCL_HOURS=[23,8,0,15,16,14]
+  Current uses   OS=25/OB=75/VOL=1.1 /EXCL_HOURS=[1,2,3,7,9,11]
+
+XRP v1.8 baseline: n=721  WR=51.32%  EV=0.0161
+  Reference (gengar_filters_report): n=864   WR=54.63%
+  UP signals:   291
+  DOWN signals: 430
+  Delta n=-143  Delta WR=-3.31pp
+  NOTE: Significant discrepancy — reference used v1.7 (OS=25/OB=72/VOL=1.15)
+  Current v1.8 uses OS=25/OB=75/VOL=1.1 — expected minor divergence.
+
+[SECTION 2: GENGAR FILTERS AS HARD GATES]
+------------------------------------------------------------------------
+
+  SOL — Baseline n=1709  WR=52.72%  EV=0.0439
+  Filter                                       n     WR%       EV     dWR      dEV
+  --------------------------------------------------------------------
+  MarketStructure_pw5                        939   52.93   0.0480   +0.21  +0.0041  ok
+  VolumeProfile_POC_0.5pct                   325   52.62   0.0418   -0.10  -0.0021  no
+  VWAP_96                                   1393   52.40   0.0376   -0.32  -0.0063  no
+
+  Combinations                                 n     WR%       EV     dWR      dEV
+  --------------------------------------------------------------------
+  MS_pw5 + VP_0.5pct                         192   52.08   0.0313   -0.64  -0.0126  no
+  MS_pw5 + VWAP                              711   52.46   0.0387   -0.26  -0.0052  no
+  VP_0.5pct + VWAP                           249   55.82   0.1053   +3.10  +0.0614  YES
+  MS_pw5 + VP_0.5pct + VWAP                  135   57.04   0.1293   +4.32  +0.0854  YES
+
+  XRP — Baseline n=721  WR=51.32%  EV=0.0161
+  Filter                                       n     WR%       EV     dWR      dEV
+  --------------------------------------------------------------------
+  MarketStructure_pw5                        351   52.71   0.0436   +1.39  +0.0275  ok
+  VolumeProfile_POC_0.5pct                   113   61.95   0.2265  +10.63  +0.2104  YES
+  VWAP_96                                    624   50.80   0.0059   -0.52  -0.0102  no
+
+  Combinations                                 n     WR%       EV     dWR      dEV
+  --------------------------------------------------------------------
+  MS_pw5 + VP_0.5pct                          60   61.67   0.2210  +10.35  +0.2049  YES
+  MS_pw5 + VWAP                              288   53.47   0.0588   +2.15  +0.0427  YES
+  VP_0.5pct + VWAP                            90   63.33   0.2540  +12.01  +0.2379  YES
+  MS_pw5 + VP_0.5pct + VWAP                   46   65.22   0.2913  +13.90  +0.2752  YES
+
+[SECTION 3: ADX FILTER TEST]
+------------------------------------------------------------------------
+  Hypothesis: ADX > 30 = strong trend = mean-reversion fails
+  Gate: skip signal if ADX > threshold
+
+  SOL — Baseline n=1709  WR=52.72%
+  Threshold                n     WR%       EV     dWR
+  --------------------------------------------------
+  ADX percentiles (all signals):
+    p25: 19.4
+    p50: 25.1
+    p75: 32.1
+    p90: 39.3
+  ADX <= 25               845   53.37   0.0568   +0.65
+  ADX <= 30              1156   52.68   0.0431   -0.04
+  ADX <= 35              1398   53.22   0.0537   +0.50
+  ADX <= 40              1563   52.85   0.0464   +0.13
+  --- inverse (trade only when ADX < threshold):
+  ADX <  20               478   55.65   0.1018   +2.93
+  ADX <  25               845   53.37   0.0568   +0.65
+  ADX <  30              1156   52.68   0.0431   -0.04
+
+  XRP — Baseline n=721  WR=51.32%
+  Threshold                n     WR%       EV     dWR
+  --------------------------------------------------
+  ADX percentiles (all signals):
+    p25: 19.1
+    p50: 24.7
+    p75: 32.5
+    p90: 40.4
+  ADX <= 25               366   52.19   0.0333   +0.87
+  ADX <= 30               508   52.17   0.0329   +0.85
+  ADX <= 35               581   51.12   0.0122   -0.20
+  ADX <= 40               644   50.93   0.0084   -0.39
+  --- inverse (trade only when ADX < threshold):
+  ADX <  20               208   52.40   0.0376   +1.08
+  ADX <  25               366   52.19   0.0333   +0.87
+  ADX <  30               508   52.17   0.0329   +0.85
+
+[SECTION 4: MACD FILTER TEST]
+------------------------------------------------------------------------
+  Hypothesis: MACD hist momentum fading → mean-reversion confirmation
+  Gate: UP + hist rising | DOWN + hist falling
+
+  SOL — Baseline n=1709  WR=52.72%
+  MACD hist direction gate:
+    n=346  WR=48.84%  EV=-0.0329  dWR=-3.88  dEV=-0.0768
+    UP:   base n=898 WR=54.0% → filtered n=198 WR=50.0% (if any)
+    DOWN: base n=811 WR=51.3% → filtered n=148 WR=47.3% (if any)
+  MACD hist INVERSE gate (contra-momentum):
+    n=1363  WR=53.71%  EV=0.0634  dWR=+0.99
+
+  XRP — Baseline n=721  WR=51.32%
+  MACD hist direction gate:
+    n=154  WR=46.1%  EV=-0.0871  dWR=-5.22  dEV=-0.1032
+    UP:   base n=291 WR=51.9% → filtered n=52 WR=42.3% (if any)
+    DOWN: base n=430 WR=50.9% → filtered n=102 WR=48.0% (if any)
+  MACD hist INVERSE gate (contra-momentum):
+    n=567  WR=52.73%  EV=0.0441  dWR=+1.41
+
+[SECTION 5: EXTENDED GRIDSEARCH]
+------------------------------------------------------------------------
+
+  SOL — Grid (BB_STD x OS x OB x VOL), RSI/hours/days fixed
+  Searching 180 combos (n>=30)
+  Total valid combos: 180
+  Rank  BB_STD   OS   OB   VOL  RSI_UP     n    WR%      EV
+  ------------------------------------------------------------
+  1       2.50   20   75  1.05      50  1481  53.48  0.0589
+  2       2.50   20   70  1.05      50  1642  53.47  0.0587
+  3       2.00   20   75  1.05      50  1644  53.47  0.0586
+  4       2.25   30   70  1.05      50  2086  53.45  0.0583
+  5       2.50   20   70  1.00      50  1751  53.40  0.0573
+  6       2.00   20   70  1.05      50  1796  53.40  0.0572
+  7       2.25   25   70  1.05      50  1907  53.38  0.0570
+  8       2.25   30   75  1.05      50  1924  53.38  0.0569
+  9       2.25   25   75  1.05      50  1745  53.30  0.0552
+  10      2.50   30   70  1.05      50  2034  53.29  0.0552
+
+  SOL Best: BB_STD=2.5 OS=20 OB=75 VOL=1.05 → WR=53.48% EV=0.0589 n=1481
+
+  XRP — Grid (BB_STD x OS x OB x VOL x RSI_UP_MAX)
+  Searching 720 combos (n>=30)
+  Total valid combos: 720
+  Rank  BB_STD   OS   OB   VOL  RSI_UP     n    WR%      EV
+  ------------------------------------------------------------
+  1       1.50   30   70  1.15      45   846  53.66  0.0626
+  2       1.50   30   70  1.15      50   882  53.51  0.0596
+  3       1.75   30   70  1.15      45   838  53.46  0.0585
+  4       2.50   30   70  1.15      45   811  53.39  0.0571
+  5       1.50   30   70  1.10      45   920  53.37  0.0567
+  6       2.25   30   70  1.15      45   821  53.35  0.0563
+  7       2.50   20   70  1.15      45   683  53.29  0.0552
+  8       2.50   25   70  1.15      45   762  53.28  0.0550
+  9       1.50   25   70  1.15      45   811  53.27  0.0547
+  10      1.75   30   70  1.10      45   910  53.19  0.0531
+
+  XRP Best: BB_STD=1.5 OS=30 OB=70 VOL=1.15 RSI_UP=45 → WR=53.66% EV=0.0626 n=846
+
+[SECTION 6: DAY x HOUR ANALYSIS WITH BEST GENGAR FILTER]
+------------------------------------------------------------------------
+  Using best single filter per asset (highest dWR with n>=30)
+  Days: 0=Mon 1=Tue 2=Wed 3=Thu 4=Fri 5=Sat 6=Sun
+  Hours: UTC
+
+  SOL best filter: MS_pw5 + VP_0.5pct + VWAP
+  XRP best filter: MS_pw5 + VP_0.5pct + VWAP
+
+  SOL BASELINE (n=1709)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL   240   50.42  -0.0017
+  Tue    ALL   254   51.18   0.0134
+  Wed    ALL   261   53.64   0.0621
+  Thu    ALL   228   53.51   0.0595
+  Fri    ALL   204   54.90   0.0871
+  Sat    ALL   240   52.92   0.0478
+  Sun    ALL   282   52.84   0.0462
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0   115   46.09  -0.0875  Wed
+      4    71   46.48  -0.0797  Fri
+      5    82   62.20   0.2315  Sun
+      6    86   46.51  -0.0791  Thu
+      8   127   58.27   0.1537  Thu
+     10   106   60.38   0.1955  Sat
+     12    94   55.32   0.0953  Sat
+     13   121   51.24   0.0145  Fri
+     14   149   49.66  -0.0166  Fri
+     15   172   50.58   0.0015  Sun
+     16   144   52.78   0.0450  Sat
+     17    80   57.50   0.1385  Tue
+     18    53   54.72   0.0834  Tue
+     19    53   49.06  -0.0287  Fri
+     20    54   62.96   0.2467  Mon
+     21    58   55.17   0.0924  Tue
+     22    64   46.88  -0.0719  Fri
+     23    80   47.50  -0.0595  Wed
+
+  SOL WITH MS_pw5 + VP_0.5pct + VWAP (n=1393)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL   201   51.24   0.0146
+  Tue    ALL   211   52.61   0.0416
+  Wed    ALL   197   55.33   0.0955
+  Thu    ALL   186   49.46  -0.0206
+  Fri    ALL   180   53.33   0.0560
+  Sat    ALL   175   52.57   0.0409
+  Sun    ALL   243   52.26   0.0348
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0    90   48.89  -0.0320  Wed
+      4    55   45.45  -0.1000  Fri
+      5    60   61.67   0.2210  Wed
+      6    67   46.27  -0.0839  Tue
+      8    98   59.18   0.1718  Thu
+     10    83   57.83   0.1451  Mon
+     12    76   50.00  -0.0100  Mon
+     13   101   53.47   0.0586  Sat
+     14   125   49.60  -0.0179  Fri
+     15   142   50.70   0.0039  Sun
+     16   132   50.76   0.0050  Sat
+     17    71   57.75   0.1434  Tue
+     18    42   59.52   0.1786  Tue
+     19    45   44.44  -0.1200  Sun
+     20    44   59.09   0.1700  Mon
+     21    46   58.70   0.1622  Mon
+     22    51   52.94   0.0482  Fri
+     23    65   43.08  -0.1471  Wed
+
+  XRP BASELINE (n=721)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL   214   50.93   0.0085
+  Wed    ALL   172   48.26  -0.0445
+  Fri    ALL   185   50.81   0.0061
+  Sat    ALL   150   56.00   0.1088
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0    54   57.41   0.1367  Mon
+      2    37   51.35   0.0168  Sat
+      3    39   48.72  -0.0354  Sat
+      4    38   47.37  -0.0621  Fri
+      5    35   57.14   0.1314  Sat
+      6    49   53.06   0.0506  Fri
+      7    43   48.84  -0.0330  Mon
+      9    52   57.69   0.1423  Mon
+     10    46   54.35   0.0761  Sat
+     11    54   51.85   0.0267  Fri
+     12    53   50.94   0.0087  Sat
+     17    31   32.26  -0.3613  Sat
+     18    28   42.86  -0.1514  Fri
+     19    37   40.54  -0.1973  Sat
+     20    40   57.50   0.1385  Fri
+     21    30   56.67   0.1220  Mon
+     22    33   57.58   0.1400  Wed
+     23    22   45.45  -0.1000  Fri
+
+  XRP WITH MS_pw5 + VP_0.5pct + VWAP (n=624)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL   195   49.74  -0.0151
+  Wed    ALL   147   46.94  -0.0706
+  Fri    ALL   158   50.63   0.0025
+  Sat    ALL   124   57.26   0.1337
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0    46   56.52   0.1191  Mon
+      2    27   51.85   0.0267  Fri
+      3    32   50.00  -0.0100  Sat
+      4    33   45.45  -0.1000  Fri
+      5    32   56.25   0.1137  Sat
+      6    40   52.50   0.0395  Fri
+      7    37   48.65  -0.0368  Mon
+      9    48   58.33   0.1550  Mon
+     10    43   53.49   0.0591  Sat
+     11    45   57.78   0.1440  Sat
+     12    49   51.02   0.0102  Sat
+     17    31   32.26  -0.3613  Sat
+     18    27   40.74  -0.1933  Fri
+     19    37   40.54  -0.1973  Sat
+     20    35   54.29   0.0749  Fri
+     21    16   62.50   0.2375  Mon
+     22    26   53.85   0.0662  Wed
+     23    20   40.00  -0.2080  Fri
+
+  --- Day x Hour with BEST COMBO (MS_pw5 + VP_0.5pct + VWAP) ---
+
+  SOL BEST COMBO (n=135)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL    16   68.75   0.3612
+  Tue    ALL     9   66.67   0.3200
+  Wed    ALL     8   50.00  -0.0100
+  Thu    ALL    26   53.85   0.0662
+  Fri    ALL    14   71.43   0.4143
+  Sat    ALL    30   46.67  -0.0760
+  Sun    ALL    32   56.25   0.1137
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0    13   53.85   0.0662  Mon
+      4     7   42.86  -0.1514  Thu
+      5     5   80.00   0.5840  Tue
+      8    11   63.64   0.2600  Thu
+     10    13   53.85   0.0662  Sat
+     14     8   62.50   0.2375  Mon
+     15    11   45.45  -0.1000  Mon
+     16    15   66.67   0.3200  Mon
+     17     9   66.67   0.3200  Mon
+     22     9   55.56   0.1000  Sun
+     23    14   50.00  -0.0100  Mon
+
+  XRP BEST COMBO (n=46)
+  Day   Hour     n     WR%       EV
+  -----------------------------------
+  Mon    ALL    15   73.33   0.4520
+  Wed    ALL     9   55.56   0.1000
+  Fri    ALL    11   54.55   0.0800
+  Sat    ALL    11   72.73   0.4400
+
+   Hour     n     WR%       EV  Best day
+  ---------------------------------------------
+      0    10   70.00   0.3860  Mon
+      2     5   40.00  -0.2080  Fri
+      6     5   80.00   0.5840  Mon
+
+[SECTION 7: Z-SCORES / STATISTICAL SIGNIFICANCE]
+------------------------------------------------------------------------
+  Z = (WR - 0.5) / sqrt(0.25/n)  [null hypothesis: WR=50%, coin flip]
+
+  Label                                             n     WR%       Z        p  Sigma
+  ---------------------------------------------------------------------------
+  SOL baseline                                   1709   52.72   2.249   0.0245  2σ (95%)
+  SOL MS_pw5 + VP_0.5pct + VWAP                  1393   52.40   1.791   0.0732  1σ (68%)
+  SOL MS_pw5                                      939   52.93   1.796   0.0725  1σ (68%)
+  SOL VP_0.5pct                                   325   52.62   0.945   0.3448  <1σ
+  SOL VWAP_96                                    1393   52.40   1.791   0.0732  1σ (68%)
+  SOL best combo (MS+VP+VWAP)                     135   57.04   1.636   0.1019  1σ (68%)
+
+  XRP baseline                                    721   51.32   0.709   0.4784  <1σ
+  XRP MS_pw5 + VP_0.5pct + VWAP                   624   50.80   0.400   0.6894  <1σ
+  XRP MS_pw5                                      351   52.71   1.015   0.3099  1σ (68%)
+  XRP VP_0.5pct                                   113   61.95   2.541   0.0111  2σ (95%)
+  XRP VWAP_96                                     624   50.80   0.400   0.6894  <1σ
+  XRP best combo (MS+VP+VWAP)                      46   65.22   2.065   0.0390  2σ (95%)
+
+  SOL best grid params (baseline only)           1481   53.48   2.678   0.0074  2σ (95%)
+  XRP best grid params (baseline only)            846   53.66   2.129   0.0332  2σ (95%)
+
+[RECOMMENDATIONS]
+========================================================================
+
+  KEY FINDINGS:
+
+  SOL:
+    Baseline: n=1709  WR=52.72%  EV=0.0439  Z=2.25 (2σ (95%))
+    MarketStructure_pw5: n=939  WR=52.93%  dWR=+0.21pp
+    VolumeProfile_0.5%:  n=325  WR=52.62%  dWR=-0.10pp
+    VWAP_96:             n=1393  WR=52.4%  dWR=-0.32pp
+    Best combo (MS+VP+VWAP): n=135  WR=57.04%  dWR=+4.32pp
+    Best grid: BB_STD=2.5 OS=20 OB=75 VOL=1.05 → WR=53.48% EV=0.0589 n=1481
+    → Current params competitive; grid best marginal (+0.0150 EV delta)
+
+  XRP:
+    Baseline: n=721  WR=51.32%  EV=0.0161  Z=0.71 (<1σ)
+    MarketStructure_pw5: n=351  WR=52.71%  dWR=+1.39pp
+    VolumeProfile_0.5%:  n=113  WR=61.95%  dWR=+10.63pp
+    VWAP_96:             n=624  WR=50.8%  dWR=-0.52pp
+    Best combo (MS+VP+VWAP): n=46  WR=65.22%  dWR=+13.90pp
+    Best grid: BB_STD=1.5 OS=30 OB=70 VOL=1.15 RSI_UP=45 → WR=53.66% EV=0.0626 n=846
+    → Current params competitive; grid best marginal (+0.0465 EV delta)
+
+  FILTER DEPLOYMENT GUIDANCE:
+    - Only deploy a filter if n>=30 and dWR >= +1.0pp consistently
+    - Trade-off: filters reduce n (freq) → need dWR to compensate EV loss from fewer trades
+    - ADX<25 filter may help if data shows ranging regime outperforms trend regime
+    - MACD direction gate: check p-value before deploying; marginal dWR at cost of 40-50% n reduction
+    - Volume Profile 0.5% POC proximity is the most interpretable single gate for mean-reversion
+
+  STATISTICAL NOTE:
+    - 2σ (p<0.05) is minimum threshold to consider any filter for production
+    - 3σ (p<0.003) is recommended before live capital allocation
+    - With n<100 filtered signals, treat WR as indicative only — high variance
+    - All results in-sample (6-month backtest) — out-of-sample forward test required
+
+========================================================================
+END OF REPORT
+========================================================================

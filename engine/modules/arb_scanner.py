@@ -35,17 +35,54 @@ GAMMA_API        = "https://gamma-api.polymarket.com"
 CLOB_API         = "https://clob.polymarket.com"
 CLOB_WS_URL      = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
 
+# ── Fee rates por categoría (documentación oficial Polymarket) ────────────────
+# Formula: fee = C × feeRate × p × (1-p) donde p = precio pagado por share
+# Equivalente por USDC gastado: feeRate × (1-p)  [a p=0.50: rate/4 por share]
+FEE_RATES = {
+    "crypto":      0.072,  # 7.2% — BTC, ETH, SOL, XRP, etc.
+    "sports":      0.030,  # 3.0% — fútbol, NBA, NFL, etc.
+    "politics":    0.040,  # 4.0% — elecciones, presidentes
+    "economics":   0.050,  # 5.0% — macro, cultura, finanzas
+    "geopolitics": 0.000,  # 0.0% ← MEJOR PARA ARB (Iran, Rusia, NATO, etc.)
+}
+
 # ── Parámetros ────────────────────────────────────────────────────────────────
-TAKER_FEE        = 0.020        # 2% por pata
-MIN_NET_EDGE     = 0.010        # mínimo 1% neto después de 2×fee + gas
-MAX_ARB_USDC = 3.0   # $3 per arb trade (zero-risk when it hits)
+# v3-fix: fee formula corregida (real Polymarket: feeRate × p × (1-p), no flat)
+# v3-fix: eliminar filtro crypto-only → geopolitics tiene 0% fee = máximo edge
+MIN_NET_EDGE     = 0.005        # OPT-D audit 2026-04-16: 0.003→0.005 (FIX REGRESIÓN)
+                                  # filters_catalog requiere ≥0.005. Live observation:
+                                  # arb scanner estaba saturado (2.7s avg, 73% capt por bots
+                                  # <100ms) — subir threshold filtra los false signals donde
+                                  # el fee mal contabilizado bleed capital al cerrar.
+MAX_ARB_USDC     = 5.0          # $5 por arb
 MIN_ARB_USDC     = 0.50
-SCAN_INTERVAL_S  = 20           # REST fallback cada 20s (vs 90s anterior)
-MARKET_TTL_S     = 600          # refrescar lista de mercados cada 10 min
-REST_CONCURRENCY = 30           # semáforo para peticiones paralelas REST
-WS_BATCH_SIZE    = 200          # tokens por conexión WebSocket
+SCAN_INTERVAL_S  = 20           # REST fallback cada 20s
+MARKET_TTL_S     = 600          # refrescar mercados cada 10 min
+REST_CONCURRENCY = 30           # semáforo peticiones paralelas
+WS_BATCH_SIZE    = 200          # tokens por conexión WS
 COOLDOWN_S       = 300          # no repetir mismo arb en 5 min
-GAS_USDC         = 0.01         # coste de gas estimado para ambas patas
+GAS_USDC         = 0.01         # gas estimado ambas patas
+
+
+def _get_fee_rate(slug: str, question: str) -> float:
+    """Detecta categoría del mercado y retorna su fee rate."""
+    text = (slug + " " + question).lower()
+    if any(kw in text for kw in ("bitcoin", "btc", "ethereum", "eth", "xrp", "ripple",
+                                  "solana", "sol", "doge", "crypto", "matic", "avax")):
+        return FEE_RATES["crypto"]
+    if any(kw in text for kw in ("iran", "russia", "ukraine", "nato", "war", "military",
+                                  "troops", "ceasefire", "nuclear", "missile", "attack",
+                                  "israel", "hamas", "china", "taiwan", "invasion")):
+        return FEE_RATES["geopolitics"]
+    if any(kw in text for kw in ("election", "president", "senate", "house", "vote",
+                                  "congress", "governor", "primary", "democrat", "republican",
+                                  "trump", "biden", "harris")):
+        return FEE_RATES["politics"]
+    if any(kw in text for kw in ("goal", "soccer", "football", "nba", "nfl", "nhl",
+                                  "baseball", "tennis", "basketball", "match", "win",
+                                  "score", "league", "cup", "champion")):
+        return FEE_RATES["sports"]
+    return FEE_RATES["economics"]  # default
 
 
 class ArbScanner:
@@ -109,18 +146,15 @@ class ArbScanner:
             logging.warning(f"[ARB_SCAN] fetch_markets error: {e}")
             return
 
-        # Solo escanear mercados de los activos que tradea el bot
-        ARB_KEYWORDS = ("bitcoin", "btc", "ethereum", "eth", "xrp", "ripple", "solana", "sol")
-
+        # v3-fix: escanear TODOS los mercados activos
+        # Geopolitics = 0% fee → mejor categoría para arb
+        # Antes: solo crypto (7.2% fee → necesitaba YES+NO<0.964)
+        # Ahora: geopolitics YES+NO<0.999 ya es profit, sports YES+NO<0.985
         new_pairs    = {}
         new_token_map = {}
         for m in markets:
-            # Filtrar por slug/question — solo crypto relevante
-            slug = (m.get("slug", "") or "").lower()
+            slug     = (m.get("slug", "") or "").lower()
             question = (m.get("question", "") or "").lower()
-            text = slug + " " + question
-            if not any(kw in text for kw in ARB_KEYWORDS):
-                continue
 
             tokens = m.get("clobTokenIds", [])
             # Gamma API a veces devuelve clobTokenIds como JSON string en lugar de lista
@@ -135,9 +169,11 @@ class ArbScanner:
                 continue
             yes_id, no_id = tokens[0], tokens[1]
             new_pairs[cid] = {
-                "yes": yes_id,
-                "no":  no_id,
-                "slug": m.get("slug", cid[:12]),
+                "yes":      yes_id,
+                "no":       no_id,
+                "slug":     m.get("slug", cid[:12]),
+                "question": m.get("question", ""),
+                "fee_rate": _get_fee_rate(slug, question),
             }
             new_token_map[yes_id] = (cid, "yes")
             new_token_map[no_id]  = (cid, "no")
@@ -308,18 +344,25 @@ class ArbScanner:
         if time.time() - last < COOLDOWN_S:
             return
 
+        # ── Fee formula correcta: fee = feeRate × p × (1-p) por share ──────────
+        # Documentación oficial Polymarket: fee = C × feeRate × p × (1-p)
+        fee_rate   = self._pairs.get(cid, {}).get("fee_rate", FEE_RATES["economics"])
+        fee_yes    = fee_rate * yes_ask * (1 - yes_ask)   # fee por share YES
+        fee_no     = fee_rate * no_ask  * (1 - no_ask)    # fee por share NO
         gross_edge = 1.0 - yes_ask - no_ask
-        fee_cost   = (yes_ask + no_ask) * TAKER_FEE * 2
+        fee_cost   = fee_yes + fee_no
         gas_frac   = GAS_USDC / max(MAX_ARB_USDC, 1.0)
         net_edge   = gross_edge - fee_cost - gas_frac
 
         if net_edge < MIN_NET_EDGE:
             return
 
+        category = {0.072: "CRYPTO", 0.030: "SPORTS", 0.040: "POLITICS",
+                    0.050: "ECON", 0.000: "GEOPOLITICS"}.get(fee_rate, "?")
         logging.info(
-            f"[ARB_SCAN] OPORTUNIDAD [{source}] {slug[:40]}\n"
+            f"[ARB_SCAN] OPORTUNIDAD [{source}][{category}] {slug[:40]}\n"
             f"  YES={yes_ask:.4f} + NO={no_ask:.4f} = {yes_ask+no_ask:.4f}\n"
-            f"  gross={gross_edge:.4f} net={net_edge:.4f}"
+            f"  gross={gross_edge:.4f} fee={fee_cost:.4f} net={net_edge:.4f}"
         )
 
         self._cooldown[cid] = time.time()
@@ -327,17 +370,18 @@ class ArbScanner:
         if CONFIG.dry_run:
             logging.info(
                 f"[ARB_SCAN][SIM] Arb {slug[:30]}: "
-                f"YES@{yes_ask:.3f} + NO@{no_ask:.3f} edge={net_edge:.4f}"
+                f"YES@{yes_ask:.3f} + NO@{no_ask:.3f} edge={net_edge:.4f} [{category}]"
             )
             return
 
-        await self._execute_arb(yes_id, no_id, yes_ask, no_ask, slug)
+        await self._execute_arb(yes_id, no_id, yes_ask, no_ask, slug, fee_rate)
 
     async def _execute_arb(
         self,
         yes_id: str, no_id: str,
         yes_ask: float, no_ask: float,
         slug: str,
+        fee_rate: float = FEE_RATES["economics"],
     ):
         from py_clob_client.clob_types import OrderArgs, OrderType
 
@@ -371,9 +415,10 @@ class ArbScanner:
                 )
                 return
 
-            ev_usdc = shares * (1.0 - yes_ask - no_ask)
+            ev_usdc   = shares * (1.0 - yes_ask - no_ask)
             size_usdc = shares * (yes_ask + no_ask)
-            fee_cost  = size_usdc * TAKER_FEE * 2
+            # Polymarket formula: fee = C × feeRate × p × (1-p)
+            fee_cost  = shares * fee_rate * (yes_ask*(1-yes_ask) + no_ask*(1-no_ask))
             net_pnl   = ev_usdc - fee_cost - GAS_USDC
             logging.info(
                 f"[ARB_SCAN] ORDER FILLED {slug[:30]}\n"

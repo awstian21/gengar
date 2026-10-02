@@ -25,12 +25,15 @@ export interface JournalEntry {
   token_id: string;
   title: string;
   entry_price: number;
-  exit_price: number;
+  exit_price: number | null;  // null = unresolved
   size_usdc: number;
-  pnl: number;
-  won: boolean;
+  pnl: number | null;  // null = unresolved
+  won: boolean | null;  // null = unresolved
   p_win_estimated?: number;
   capital_allocated?: number;
+  strategy?: string;
+  leader?: string;  // motor_c, swisstony, etc.
+  market_type?: string;
 }
 
 export interface BalancePoint {
@@ -118,11 +121,16 @@ export interface Projections {
 
 // Module budgets (USDC) — kept in sync with engine constants
 const MODULE_BUDGETS: Record<string, number> = {
-  AUTO_BTC:      154.75,
-  AUTO_ETH:       25.00,
-  AUTO_SOL:       20.00,
-  AUTO_XRP:       30.00,
-  GENGAR:          0,    // uses shared CLOB balance
+  WEEKLY_CRYPTO:  80.00,
+  DAILY_BTC:      30.00,
+  AUTO_BTC:      200.00,
+  AUTO_ETH:       20.00,
+  AUTO_SOL:       25.00,
+  AUTO_XRP:       15.00,
+  AUTO_STOCKS:    30.00,
+  AUTO_GOLD:      10.00,
+  AUTO_OIL:       50.00,
+  GENGAR:          0,
   GENGAR_ELITE:    0,
   LAT_ARB:         0,
 };
@@ -160,6 +168,7 @@ const AUTO_BTC_JOURNAL_BUNDLED = path.join(process.cwd(), 'public', 'data', 'aut
 const AUTO_SOL_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_sol_journal.jsonl');
 const AUTO_XRP_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_xrp_journal.jsonl');
 const AUTO_ETH_JOURNAL = path.join('D:', 'claude', 'polybot', 'logs', 'auto_eth_journal.jsonl');
+const MOTOR_C_JOURNAL  = path.join('D:', 'claude', 'polybot', 'logs', 'motor_c_journal.jsonl');
 
 const DEPOSITS_PATH = path.join('D:', 'claude', 'polybot', 'data', 'deposits.json');
 
@@ -216,8 +225,28 @@ async function readJournalFile(filePath: string): Promise<JournalEntry[]> {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      const obj = JSON.parse(trimmed) as JournalEntry;
+      const obj = JSON.parse(trimmed) as JournalEntry & { _pending?: boolean };
       obj.capital_allocated = obj.capital_allocated ?? obj.size_usdc;
+      // Track pending state BEFORE normalizing (so stats can separate).
+      const isPending = (obj.pnl === null || obj.pnl === undefined)
+        || (obj.won === null || obj.won === undefined);
+      obj._pending = isPending;
+      // Normalize null/undefined fields so frontend .toFixed() never crashes.
+      if (obj.pnl === null || obj.pnl === undefined || Number.isNaN(obj.pnl as number)) {
+        obj.pnl = 0 as unknown as number;
+      }
+      if (obj.won === null || obj.won === undefined) {
+        obj.won = false;
+      }
+      if (obj.exit_price === null || obj.exit_price === undefined) {
+        obj.exit_price = 0 as unknown as number;
+      }
+      // FIX retroactivo: pnl es source of truth. Motor C tuvo bug histórico
+      // donde partial sells a pérdida marcaban won=True. Rewrite: won = (pnl > 0).
+      // Solo para entries con pnl no-cero (preserva pending/unresolved).
+      if (!isPending && typeof obj.pnl === 'number' && obj.pnl !== 0) {
+        obj.won = obj.pnl > 0;
+      }
       entries.push(obj);
     } catch {
       // skip malformed lines
@@ -279,6 +308,68 @@ function autoEntriesToJournalEntries(entries: AutoBtcEntry[], leader: string): J
     }));
 }
 
+/** Read motor_c_journal.jsonl and return maps of live_buy entries and live resolves.
+ *  The join key between live_buy and journal.jsonl is: live_buy.cheap_token === journal.token_id.
+ */
+async function readMotorCJournal(): Promise<{
+  /** slug → resolve record for all LIVE motor_c_resolve events */
+  liveResolves: Map<string, { slug: string; pnl: number; won: boolean; asset: string; entry_ask: number; ts: number; stake: number }>;
+  /** slug → live_buy record */
+  liveBuys: Map<string, { slug: string; cheap_token: string; condition_id: string; entry_ask: number; ts: number; stake: number; asset: string }>;
+}> {
+  const liveResolves = new Map<string, { slug: string; pnl: number; won: boolean; asset: string; entry_ask: number; ts: number; stake: number }>();
+  const liveBuys = new Map<string, { slug: string; cheap_token: string; condition_id: string; entry_ask: number; ts: number; stake: number; asset: string }>();
+
+  if (!fs.existsSync(MOTOR_C_JOURNAL)) return { liveResolves, liveBuys };
+
+  const rl = readline.createInterface({
+    input: fs.createReadStream(MOTOR_C_JOURNAL, { encoding: 'utf8' }),
+    crlfDelay: Infinity,
+  });
+
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const r = JSON.parse(trimmed);
+      const slug: string = r.slug ?? '';
+      if (!slug) continue;
+
+      if (r.event === 'motor_c_live_buy' && !liveBuys.has(slug)) {
+        const cheapToken: string = r.cheap_token ?? '';
+        liveBuys.set(slug, {
+          slug,
+          cheap_token: cheapToken,
+          condition_id: r.condition_id ?? '',
+          entry_ask: r.entry_ask ?? 0,
+          ts: r.ts ?? 0,
+          stake: r.stake ?? 0,
+          asset: r.asset ?? '?',
+        });
+
+      } else if (r.event === 'motor_c_resolve' && (r.mode ?? '').toUpperCase() === 'LIVE') {
+        liveResolves.set(slug, {
+          slug,
+          pnl: r.pnl ?? 0,
+          won: !!r.cheap_won,
+          asset: r.asset ?? '?',
+          entry_ask: r.entry_ask ?? 0,
+          ts: r.ts ?? 0,
+          stake: 0, // filled from liveBuys below
+        });
+      }
+    } catch { /* skip malformed lines */ }
+  }
+
+  // Attach stake from live_buy to resolves
+  for (const [slug, res] of liveResolves) {
+    const buy = liveBuys.get(slug);
+    if (buy) res.stake = buy.stake;
+  }
+
+  return { liveResolves, liveBuys };
+}
+
 async function readJournal(): Promise<JournalEntry[]> {
   const isLocal = fs.existsSync(JOURNAL_PATH_LOCAL);
   const journalPath = isLocal ? JOURNAL_PATH_LOCAL : JOURNAL_PATH_BUNDLED;
@@ -299,17 +390,78 @@ async function readJournal(): Promise<JournalEntry[]> {
     return true;
   });
 
-  deduped.sort((a, b) => a.ts - b.ts);
-  return deduped;
+  // Motor C dedup: Motor C writes an OPEN entry (pnl=null→pending) to journal.jsonl,
+  // but writes the CLOSE (motor_c_resolve) only to motor_c_journal.jsonl.
+  // The join key is: journal.token_id === motor_c_live_buy.cheap_token.
+  // We read motor_c_journal.jsonl to find which cheap_tokens have been resolved,
+  // drop those phantom pending entries, then inject real resolved JournalEntry objects.
+  const { liveResolves, liveBuys } = await readMotorCJournal();
+
+  // Set of token_ids (cheap_tokens) that are resolved in motor_c_journal.jsonl
+  const resolvedCheapTokens = new Set<string>();
+  for (const [slug] of liveResolves) {
+    const buy = liveBuys.get(slug);
+    if (buy?.cheap_token) resolvedCheapTokens.add(buy.cheap_token);
+  }
+
+  // Also collect any Motor C entries already closed within journal.jsonl itself (legacy path)
+  const motorCClosedTokens = new Set(
+    deduped
+      .filter(e => (e.strategy === 'MOTOR_C' || e.leader === 'motor_c') && !(e as JournalEntry & { _pending?: boolean })._pending && e.token_id)
+      .map(e => e.token_id)
+  );
+
+  const filteredEntries = deduped.filter(e => {
+    if ((e.strategy === 'MOTOR_C' || e.leader === 'motor_c') && (e as JournalEntry & { _pending?: boolean })._pending && e.token_id) {
+      // Drop if resolved inside journal.jsonl (legacy) OR resolved in motor_c_journal.jsonl
+      if (motorCClosedTokens.has(e.token_id)) return false;
+      if (resolvedCheapTokens.has(e.token_id)) return false;
+    }
+    return true;
+  });
+
+  // Build proper JournalEntry objects for each LIVE resolved Motor C trade
+  const motorCResolvedEntries: JournalEntry[] = [];
+  for (const [slug, res] of liveResolves) {
+    const buy = liveBuys.get(slug);
+    motorCResolvedEntries.push({
+      ts: res.ts,
+      leader: 'motor_c',
+      strategy: 'MOTOR_C',
+      market_type: 'crypto',
+      token_id: buy?.cheap_token ?? slug,
+      title: `${res.asset} UpDown (Motor C LIVE)`,
+      entry_price: res.entry_ask,
+      exit_price: res.won ? 1.0 : 0.0,
+      size_usdc: res.stake > 0 ? res.stake : Math.abs(res.pnl),
+      pnl: res.pnl,
+      won: res.won,
+      p_win_estimated: res.entry_ask,
+      capital_allocated: res.stake > 0 ? res.stake : Math.abs(res.pnl),
+    } as JournalEntry);
+  }
+
+  const allEntries = [...filteredEntries, ...motorCResolvedEntries];
+  allEntries.sort((a, b) => a.ts - b.ts);
+  return allEntries;
 }
 
-const ALL_STRATEGIES = ['AUTO_BTC', 'AUTO_ETH', 'AUTO_SOL', 'AUTO_XRP', 'GENGAR', 'GENGAR_ELITE', 'LAT_ARB'] as const;
+const ALL_STRATEGIES = [
+  'WEEKLY_CRYPTO', 'DAILY_BTC',
+  'AUTO_BTC', 'AUTO_ETH', 'AUTO_SOL', 'AUTO_XRP',
+  'GENGAR', 'GENGAR_ELITE', 'LAT_ARB',
+  'LSE_LIVE', 'VATIC', 'PATTERN',
+  'MOTOR_C', // ← al final: se renderiza en sección "EXPERIMENTAL" aparte del core
+] as const;
 
 function leaderToStrategy(leader: string): string | null {
   if (!leader || leader === '?') return null; // pending auto_btc — handled separately
   const l = leader.toLowerCase();
   if (l === 'unknown' || l === 'swisstony') return 'GENGAR';
   if (l.startsWith('elite_')) return 'GENGAR_ELITE';
+  if (l === 'motor_c') return 'MOTOR_C';
+  if (l === 'lse' || l === 'lse_live') return 'LSE_LIVE';
+  if (l.startsWith('gengar_top') || l.startsWith('rank')) return 'GENGAR';
   return null; // unrecognized — skip from journal strategy breakdown
 }
 
@@ -328,12 +480,35 @@ function computeStrategyBreakdown(
 
   // Map journal.jsonl trades
   for (const t of trades) {
-    const strategy = leaderToStrategy(t.leader ?? '');
+    // Skip bogus double-journal entries: Motor C positions mis-attributed to GENGAR by
+    // copy_trader's loss paths. These have won=false but pnl>0 — mathematically impossible
+    // for a real loss. They are copy_trader incorrectly scanning Motor C positions.
+    if (t.won === false && typeof t.pnl === 'number' && t.pnl > 0) continue;
+
+    // If trade has a direct strategy tag (WEEKLY_CRYPTO, DAILY_BTC, etc.), use it directly.
+    // PERO: leader='motor_c' SIEMPRE manda — atrapa Motor C entries viejas que
+    // copy_trader pudo mis-tagear como strategy='GENGAR' en el journal.
+    let strategy: string | null = null;
+    const leaderLower = (t.leader ?? '').toLowerCase();
+    if (leaderLower === 'motor_c' || leaderLower.startsWith('motor_c')) {
+      strategy = 'MOTOR_C';
+    } else if (t.strategy && map.has(t.strategy)) {
+      strategy = t.strategy;
+    } else {
+      strategy = leaderToStrategy(t.leader ?? '');
+    }
     if (!strategy) continue;
     const row = map.get(strategy)!;
-    if (t.won) row.wins++;
-    else row.losses++;
-    row.pnl += t.pnl;
+    const isPending = (t as JournalEntry & { _pending?: boolean })._pending;
+    if (isPending) {
+      row.pending++;
+    } else if (t.won) {
+      row.wins++;
+      if (typeof t.pnl === 'number' && !Number.isNaN(t.pnl)) row.pnl += t.pnl;
+    } else {
+      row.losses++;
+      if (typeof t.pnl === 'number' && !Number.isNaN(t.pnl)) row.pnl += t.pnl;
+    }
     row.stakes.push(t.size_usdc ?? 0);
   }
 
@@ -386,19 +561,28 @@ function computeStrategyBreakdown(
 }
 
 function computeStats(trades: JournalEntry[], depositEvents?: DepositEvent[]): JournalStats {
-  const wins    = trades.filter(t => t.won).length;
-  const losses  = trades.filter(t => !t.won).length;
-  const total_trades = trades.length;
-  const total_pnl    = trades.reduce((acc, t) => acc + t.pnl, 0);
-  const win_rate     = total_trades > 0 ? wins / total_trades : 0;
+  // Only count RESOLVED trades (_pending flag marked on parse, pre-normalization).
+  const resolved = trades.filter(t => !(t as JournalEntry & { _pending?: boolean })._pending);
+  const wins    = resolved.filter(t => t.won).length;
+  const losses  = resolved.filter(t => !t.won).length;
+  const total_trades = resolved.length;
+  const total_pnl = resolved.reduce((acc, t) => {
+    if (typeof t.pnl === 'number' && !Number.isNaN(t.pnl)) return acc + t.pnl;
+    return acc;
+  }, 0);
+  const win_rate = total_trades > 0 ? wins / total_trades : 0;
 
   const by_type: Record<string, { wins: number; losses: number; pnl: number }> = {};
   for (const t of trades) {
     const mt = t.market_type ?? 'unknown';
     if (!by_type[mt]) by_type[mt] = { wins: 0, losses: 0, pnl: 0 };
+    const isPending = (t as JournalEntry & { _pending?: boolean })._pending;
+    if (isPending) continue;  // don't count pending
     if (t.won) by_type[mt].wins++;
     else by_type[mt].losses++;
-    by_type[mt].pnl += t.pnl;
+    if (typeof t.pnl === 'number' && !Number.isNaN(t.pnl)) {
+      by_type[mt].pnl += t.pnl;
+    }
   }
 
   // FRESH START 2026-04-09 00:00 local — seed = CLOB cash + positions at reset.

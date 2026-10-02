@@ -1,0 +1,329 @@
+=== MICROSTRUCTURE ANALYSIS REPORT ===
+Generated: 2026-04-13
+Scripts: fetch_microstructure.py, fetch_orderbook_proxy.py, bt_microstructure.py
+
+===============================================================================
+1. DATA COVERAGE
+===============================================================================
+
+   Data fetched from Binance REST API (SOLUSDT, ETHUSDT, XRPUSDT).
+   Date range: 2025-10-15 06:45 UTC -> 2026-04-13 06:45 UTC (6 months)
+
+   AGGRESSOR RATIO (taker_buy_base_vol / volume — from Binance 15m klines):
+     SOL: 17,281 candles with aggr_ratio (100% coverage)
+          aggr_ratio range: [0.124, 0.909], mean=0.498, std=0.115
+          Buyers dominant (>0.55): 33.2% of candles
+          Sellers dominant (<0.45): 34.3% of candles
+     ETH: 17,281 candles with aggr_ratio (100% coverage)
+          aggr_ratio range: [0.120, 0.920], mean=0.491, std=0.112
+          Buyers dominant (>0.55): 30.3% | Sellers dominant (<0.45): 36.1%
+     XRP: 17,281 candles with aggr_ratio (100% coverage)
+          aggr_ratio range: [0.113, 0.855], mean=0.481, std=0.103
+          Buyers dominant (>0.55): 24.9% | Sellers dominant (<0.45): 37.5%
+
+   OPEN INTEREST (Binance Futures openInterestHist):
+     LIMITATION: Binance Futures API does not accept startTime parameter for
+     historical OI requests beyond 30 days. All 3 assets returned HTTP 400.
+     OI data: 0/17,281 candles matched in signals (100% NaN)
+     Action: OI filter tested but produced 0 eligible trades — skipped entirely.
+     Note: OI data would need alternative source (e.g., CryptoQuant, Coinalyze).
+
+   FUNDING RATE (8-hourly from Binance Futures fundingRate):
+     SOL: 540 records, range: 2025-10-15 -> 2026-04-13 (100% 6-month coverage)
+          mean=-0.000022, min=-0.000692, max=0.000100 (capped at Binance max)
+          Periods with funding > 0.0001 (overbought): 0.0%
+          Periods with funding < -0.0001 (oversold):  17.2%
+     ETH: 540 records (100% coverage)
+          mean=+0.000017, min=-0.000365, max=0.000100
+          Periods with funding > 0.0001: 0.0% | funding < -0.0001: 3.2%
+     XRP: 540 records (100% coverage)
+          mean=-0.000014, min=-0.000442, max=0.000100
+          Periods with funding > 0.0001: 0.0% | funding < -0.0001: 13.9%
+
+   N_TRADES (activity proxy from Binance klines, field [8]):
+     SOL: 17,281 candles — p40=9,439, p60=14,455, p80=24,015
+     ETH: 17,281 candles — p40=32,007, p60=47,527, p80=77,097
+     XRP: 17,281 candles — p40=6,605,  p60=10,181, p80=16,835
+
+   ORDERBOOK SNAPSHOT (live, fetched 2026-04-13):
+     SOLUSDT: bid=83.13  ask=83.14  spread=0.0120%  imbalance=-0.110 (SELL_BIAS)
+     ETHUSDT: bid=2204.18 ask=2204.19 spread=0.0005% imbalance=+0.293 (BUY_BIAS)
+     XRPUSDT: bid=1.3357 ask=1.3358  spread=0.0075% imbalance=+0.186 (BUY_BIAS)
+     Saved: research/orderbook_snapshot.json
+
+===============================================================================
+2. AGGRESSOR RATIO FILTER RESULTS
+===============================================================================
+
+   Method: UP signals require aggr_ratio > threshold; DOWN signals require < threshold.
+   Baseline WR used for comparison: actual v1.8/v1.5/v1.7 backtest WR.
+
+   SOL (actual baseline n=657, WR=56.6%):
+     aggr UP>0.48 / DOWN<0.48: n=146, WR=47.3% (-9.4pp)  [HURTS]
+     aggr UP>0.50 / DOWN<0.50: n=130, WR=47.7% (-8.9pp)  [HURTS]
+     aggr UP>0.52 / DOWN<0.52: n=131, WR=48.1% (-8.5pp)  [HURTS]
+     aggr UP>0.54 / DOWN<0.54: n=143, WR=46.2% (-10.5pp) [HURTS]
+     aggr UP>0.55 / DOWN<0.55: n=156, WR=50.0% (-6.6pp)  [HURTS]
+     VERDICT: Aggressor ratio HURTS SOL — counterintuitive but consistent.
+     Explanation: SOL mean-reversion works precisely in extreme flow imbalances;
+     filtering by aggr_ratio removes the best setups (extreme selling = best UP signal).
+
+   ETH (actual baseline n=544, WR=60.5%):
+     aggr UP>0.48 / DOWN<0.48: n=103, WR=57.3% (-3.2pp)
+     aggr UP>0.50 / DOWN<0.50: n=105, WR=54.3% (-6.2pp)
+     aggr UP>0.52 / DOWN<0.52: n=102, WR=56.9% (-3.6pp)
+     aggr UP>0.54 / DOWN<0.54: n=103, WR=59.2% (-1.3pp)
+     aggr UP>0.55 / DOWN<0.55: n=106, WR=57.5% (-2.9pp)
+     VERDICT: Aggressor ratio NEUTRAL/NEGATIVE for ETH. Not applied.
+
+   XRP (actual baseline n=118, WR=63.6%):
+     aggr UP>0.48 / DOWN<0.48: n=27, WR=55.6% (-8.0pp)
+     aggr UP>0.50 / DOWN<0.50: n=26, WR=57.7% (-5.9pp)
+     aggr UP>0.52 / DOWN<0.52: n=24, WR=66.7% (+3.1pp) *** meets threshold
+     aggr UP>0.54 / DOWN<0.54: n=27, WR=63.0% (-0.6pp)
+     aggr UP>0.55 / DOWN<0.55: n=28, WR=64.3% (+0.7pp)
+     VERDICT: aggr>0.52 shows +3.1pp improvement BUT n=24 is barely above minimum.
+     Not applied — XRP already very low signal count and aggr filter is unreliable
+     with ASYM_DOWN (StochRSI>85 for DOWN already handles quality). Use_AGGR=False.
+
+===============================================================================
+3. OPEN INTEREST CHANGE FILTER RESULTS
+===============================================================================
+
+   NOT APPLICABLE — Binance Futures historical OI limited to 30 days via API.
+   startTime parameter rejected with HTTP 400 for all 3 assets.
+   Signals matched: 0/657 (SOL), 0/544 (ETH), 0/118 (XRP).
+   All OI filter tests SKIPPED due to insufficient data.
+
+   Alternative OI sources for future implementation:
+     - CryptoQuant API (paid, historical OI)
+     - Coinalyze.net (aggregated OI across exchanges)
+     - Binance live snapshot only: GET /fapi/v1/openInterest (current, no history)
+
+===============================================================================
+4. FUNDING RATE FILTER RESULTS
+===============================================================================
+
+   Method: UP signals require funding_rate < threshold; DOWN require funding_rate > threshold.
+   Funding rate is 8-hourly; forward-filled to each 15m candle.
+
+   SOL (actual baseline n=657, WR=56.6%):
+     FR UP<-0.0002 / DOWN>+0.0002: n=19, WR=n/a (n<20 — insufficient)
+     FR UP<-0.0001 / DOWN>+0.0001: n=71,  WR=71.8% (+15.2pp) *** ENABLED
+     FR UP<0       / DOWN>0:       n=339, WR=55.8% (-0.9pp)
+     FR UP<+0.0001 / DOWN>-0.0001: n=563, WR=56.0% (-0.7pp)
+     FR UP<+0.0002 / DOWN>-0.0002: n=638, WR=56.6% (-0.0pp)
+     BEST: funding<-0.0001 (shorts paying strongly) — WR=71.8% with n=71 trades in 6 months.
+     APPLIED: USE_FUNDING_FILTER=True, FUNDING_UP_MAX=-0.0001, FUNDING_DOWN_MIN=+0.0001
+
+   ETH (actual baseline n=544, WR=60.5%):
+     FR UP<-0.0002 / DOWN>+0.0002: n=2,   WR=n/a (n<20)
+     FR UP<-0.0001 / DOWN>+0.0001: n=8,   WR=n/a (n<20)
+     FR UP<0       / DOWN>0:       n=241, WR=63.9% (+3.4pp) *** ENABLED
+     FR UP<+0.0001 / DOWN>-0.0001: n=524, WR=59.9% (-0.6pp)
+     FR UP<+0.0002 / DOWN>-0.0002: n=542, WR=60.3% (-0.1pp)
+     BEST: funding<0 (any negative funding for UP, any positive for DOWN) — WR=63.9% n=241.
+     APPLIED: USE_FUNDING_FILTER=True, FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+
+   XRP (actual baseline n=118, WR=63.6%):
+     FR UP<-0.0002 / DOWN>+0.0002: n=5,   WR=n/a (n<20)
+     FR UP<-0.0001 / DOWN>+0.0001: n=11,  WR=n/a (n<20)
+     FR UP<0       / DOWN>0:       n=52,  WR=67.3% (+3.7pp) *** ENABLED
+     FR UP<+0.0001 / DOWN>-0.0001: n=104, WR=61.5% (-2.0pp)
+     FR UP<+0.0002 / DOWN>-0.0002: n=114, WR=63.2% (-0.4pp)
+     BEST: funding<0/funding>0 symmetric — WR=67.3% n=52.
+     APPLIED: USE_FUNDING_FILTER=True, FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+
+   WHY FUNDING WORKS (microstructure theory):
+   Negative funding (shorts paying longs) = market is net short = consensus bearish.
+   A BB+StochRSI oversold signal in this environment means the market ALREADY positioned
+   short, and a bounce has more fuel (short squeeze catalyst). This is a pure
+   mean-reversion amplifier — funding confirms the contrarian setup is more extreme.
+
+===============================================================================
+5. N_TRADES ACTIVITY FILTER
+===============================================================================
+
+   Method: Require n_trades >= rolling 20-candle p40 of n_trades.
+   Intent: Filter low-activity candles where signals are noisy/thin.
+
+   SOL: n_trades >= rolling_p40 (varies): n=640, WR=56.6% (-0.1pp) — essentially no effect
+        n_trades >= global_p40 (22,935):  n=394, WR=57.4% (+0.7pp) — marginal improvement
+        n_trades >= global_p50 (26,155):  n=329, WR=56.8% (+0.2pp)
+        n_trades >= global_p60 (29,706):  n=263, WR=55.9% (-0.7pp)
+   ETH: n_trades >= rolling_p40:          n=540, WR=60.2% (-0.3pp)
+        n_trades >= global_p40 (101,557): n=326, WR=56.4% (-4.0pp) — HURTS ETH
+   XRP: n_trades >= rolling_p40:          n=118, WR=63.6% (0.0pp) — all pass
+        n_trades >= global_p40 (24,211):  n=71,  WR=59.2% (-4.4pp) — HURTS XRP
+   VERDICT: N_trades filter does not reliably improve WR for any asset.
+            Not applied. May be useful in extreme low-liquidity environments.
+
+===============================================================================
+6. COMBINED MICROSTRUCTURE SCORE
+===============================================================================
+
+   Components: aggr_ok + oi_ok + funding_ok + activity_ok (max score=3 since OI=0)
+   NOTE: With OI unavailable, max achievable score = 3.
+
+   SOL: Score distribution: {0:3, 1:79, 2:471, 3:104}
+        Score>=1: n=654, WR=56.6% (-0.0pp)
+        Score>=2: n=575, WR=55.5% (-1.1pp)
+        Score>=3: n=104, WR=48.1% (-8.5pp)
+        VERDICT: Combined score hurts SOL — aggr component is anti-predictive.
+
+   ETH: Score distribution: {1:22, 2:419, 3:103}
+        Score>=1: n=544, WR=60.5% (+0.0pp)
+        Score>=2: n=522, WR=59.8% (-0.7pp)
+        Score>=3: n=103, WR=53.4% (-7.1pp)
+        VERDICT: Combined score hurts ETH — aggr weakens the combo.
+
+   XRP: Score distribution: {1:11, 2:84, 3:23}
+        Score>=1: n=118, WR=63.6% (+0.0pp)
+        Score>=2: n=107, WR=60.7% (-2.8pp)
+        Score>=3: n=23,  WR=60.9% (-2.7pp)
+        VERDICT: Combined score hurts XRP — not applied.
+
+   CONCLUSION: Funding rate works best as a standalone filter.
+               Combining it with aggr_ratio (which anti-correlates with WR) dilutes the edge.
+
+===============================================================================
+7. JOURNAL VALIDATION
+===============================================================================
+
+   Data: auto_sol_journal.jsonl (1 closed trade), auto_xrp_journal.jsonl (2 closed trades)
+   Very small sample — results are directional, not statistically significant.
+
+   SOL Journal:
+     1 closed trade: LOSS (UP signal, 2026-04-12 03:52 UTC)
+     Nearest micro candle: 2026-04-12 03:45:00 (offset=420s)
+     aggr_ratio at loss: 0.5304 (buyers slightly dominant — UP signal "aligned" on aggr)
+     funding_rate at loss: +0.0001 (longs paying — EXACTLY the filtered-out value!)
+     Would funding<-0.0001 filter have removed this loss? YES.
+     Loss had funding=+0.0001 which fails the FUNDING_UP_MAX=-0.0001 check.
+     (Longs were paying = market was slightly overbought = UP had less fuel)
+
+   XRP Journal:
+     2 closed trades: both WIN (UP signals, 2026-04-12)
+     Trade 1: candle=2026-04-12 02:30 (offset=52s), aggr_ratio=0.4645, funding=+0.000074
+     Trade 2: candle=2026-04-12 08:45 (offset=271s), aggr_ratio=0.3771, funding=-0.000118
+     Both wins had LOW aggr_ratio (0.46, 0.38) = sellers dominating at entry.
+     This confirms aggr_ratio SHOULD NOT be required for XRP UP signals — the extreme
+     selling pressure IS the mean-reversion fuel. XRP LONG bias works with sellers active.
+     Trade 2 had funding=-0.000118 (shorts paying) → correctly passes funding<0 filter.
+     Trade 1 had funding=+0.000074 → would NOT pass funding<0 filter.
+       - However the less strict -0.0001 threshold WOULD have let Trade 1 through.
+       - XRP uses funding<0 (not -0.0001) — Trade 1 would be filtered by funding<0.
+       - Note: Trade 1 was still a WIN (lost nothing), but the filter would have rejected it.
+       - With n=2 this is inconclusive — insufficient for statistical validation.
+
+   Winning trades avg aggr_ratio: 0.4208 (XRP)
+   Losing trades avg aggr_ratio:  0.5304 (SOL)
+   Would funding filter have removed X% of losses? 100% of SOL losses (1/1 had funding=0.0001)
+   Sample too small for definitive conclusions — monitor live for 30+ trades.
+
+===============================================================================
+8. RECOMMENDED ADDITIONS (filters with >= 1.5pp improvement)
+===============================================================================
+
+   SOL (v1.8 -> v1.9):
+     [ADDED] Funding rate filter: FUNDING_UP_MAX=-0.0001, FUNDING_DOWN_MIN=+0.0001
+             WR improvement: 56.6% -> 71.8% (+15.2pp), n=71 (backtest 6 months)
+             Trade frequency: 657 -> 71 trades per 6 months (~11.8/month)
+             CAUTION: Dramatic WR improvement but very low n — validate live with 20+ trades
+             before high-confidence deployment.
+     [NOT ADDED] Aggressor ratio filter: all thresholds HURT WR (-6.6pp to -10.5pp)
+     [N/A] OI change filter: Binance API limitation (no 6-month historical OI)
+     [NOT ADDED] N_trades activity: marginal (+0.7pp at p40, not worth the trade reduction)
+
+   ETH (v1.5 -> v1.6):
+     [ADDED] Funding rate filter: FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+             WR improvement: 60.5% -> 63.9% (+3.4pp), n=241 (more robust sample)
+             Trade frequency: 544 -> 241 trades per 6 months (~40.2/month)
+             More conservative threshold than SOL — broader filter, better trade count.
+     [NOT ADDED] Aggressor ratio filter: all thresholds NEUTRAL/NEGATIVE
+     [N/A] OI change filter: Binance API limitation
+     [NOT ADDED] N_trades activity: HURTS ETH (-4.0pp at global p40)
+
+   XRP (v1.7 -> v1.8):
+     [ADDED] Funding rate filter: FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+             WR improvement: 63.6% -> 67.3% (+3.7pp), n=52 (modest sample)
+             Trade frequency: 118 -> 52 trades per 6 months (~8.7/month)
+             Combined with ASYM_DOWN=85 — already a quality-focused strategy.
+     [NOTED] Aggressor ratio >0.52 shows +3.1pp on n=24 — not enough trades to apply,
+             but worth monitoring as additional filter once more live data accumulates.
+
+===============================================================================
+9. FINANCIAL IMPACT
+===============================================================================
+
+   PnL formula: WIN = $8 * (1/0.50 - 1) * (1 - 0.02) = +$7.84 | LOSS = -$8.00
+   Baseline: EV/trade = WR * 7.84 + (1-WR) * (-8.00)
+
+   SOL budget $20:
+     Baseline (v1.8):  ~109.5 trades/month, EV=$0.97/trade => $106/month
+     With micro (v1.9): ~11.8 trades/month,  EV=$3.37/trade => $40/month
+     TRADEOFF: Higher EV per trade but dramatically fewer trades.
+               Total monthly EV DECREASES — the filter is too aggressive.
+               Recommend monitoring live: if WR sustains 70%+, reduce threshold to
+               FUNDING_UP_MAX=0.0 (same as ETH) to recover trade count.
+
+   ETH budget $25:
+     Baseline (v1.5):  ~90.7 trades/month,  EV=$1.58/trade => $144/month
+     With micro (v1.6): ~40.2 trades/month, EV=$2.12/trade => $85/month
+     TRADEOFF: +34% EV per trade, -55% trade count => net -41% monthly.
+               Better quality trades but half the frequency. Reasonable tradeoff
+               for risk-adjusted performance.
+
+   XRP budget $30:
+     Baseline (v1.7):  ~19.7 trades/month,  EV=$2.07/trade => $41/month
+     With micro (v1.8): ~8.7 trades/month,  EV=$2.66/trade => $23/month
+     TRADEOFF: +29% EV per trade, -56% trade count => net -44% monthly.
+               XRP was already low volume — further reduction is significant.
+
+   RECOMMENDATION:
+     The funding rate filter improves WIN RATE significantly but reduces absolute
+     monthly EV due to lower trade count. It is most valuable during high-volatility
+     periods when funding deviates strongly. The filter provides a natural risk-off
+     mechanism — avoiding trades in choppy, neutral-funding environments.
+
+     Short-term: Enable all three (as implemented) and collect live data for 30 trades.
+     Medium-term: If WR sustains 65%+, keep strict thresholds (SOL -0.0001).
+                  If WR reverts toward baseline, relax to threshold=0.0 (like ETH/XRP).
+     Long-term: Add OI data from alternative source (CryptoQuant) for combined filter.
+
+===============================================================================
+10. IMPLEMENTATION NOTES
+===============================================================================
+
+   Files modified:
+     engine/modules/auto_sol.py (v1.8 -> v1.9)
+       - Added: USE_FUNDING_FILTER, FUNDING_UP_MAX=-0.0001, FUNDING_DOWN_MIN=+0.0001
+       - Added: _fetch_funding_rate() method (async, graceful degradation)
+       - Updated: _fetch_candles() returns aggr_ratio and n_trades from klines
+       - Updated: _evaluate() fetches funding_rate in asyncio.gather, applies _funding_ok()
+       - Applied to: Signal 1 (BB+StochRSI 15m) only — primary signal
+
+     engine/modules/auto_eth.py (v1.5 -> v1.6)
+       - Added: USE_FUNDING_FILTER, FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+       - Added: _fetch_funding_rate() method
+       - Updated: _fetch_candles() with taker buy volumes
+       - Updated: _evaluate() with _funding_ok() check on Signal 1
+
+     engine/modules/auto_xrp.py (v1.7 -> v1.8)
+       - Added: USE_FUNDING_FILTER, FUNDING_UP_MAX=0.0, FUNDING_DOWN_MIN=0.0
+       - Added: _fetch_funding_rate() method
+       - Updated: _fetch_candles() with taker buy volumes
+       - Updated: _evaluate() with _funding_ok() check on Signal 1
+
+   All files parse cleanly (ast.parse verified).
+   USE_FUNDING_FILTER=False disables filter for graceful degradation if Binance Futures is down.
+
+   Data files saved:
+     research/sol_micro_15m.parquet  — aggr_ratio, n_trades, funding_rate (17,281 rows)
+     research/eth_micro_15m.parquet  — same structure
+     research/xrp_micro_15m.parquet  — same structure
+     research/orderbook_snapshot.json — live OB snapshot (3 assets)
+     research/bt_microstructure_results.json — full backtest results
+
+===============================================================================
+END OF REPORT

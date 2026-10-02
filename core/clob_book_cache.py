@@ -22,7 +22,7 @@ _SSL_CTX = ssl.create_default_context()
 log = logging.getLogger(__name__)
 
 _WS_URL = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
-_PING_INTERVAL_S = 30
+_PING_INTERVAL_S = 10
 _BACKOFF_START_S = 1.0
 _BACKOFF_CAP_S = 30.0
 _TOP_DEPTH_LEVELS = 3  # levels used for depth_usdc calculation
@@ -119,7 +119,7 @@ class ClobBookCache:
     # ── Internal ───────────────────────────────────────────────────────────
 
     async def _connect_and_consume(self) -> None:
-        # Disable built-in ping — we manage our own 30s heartbeat.
+        # Disable protocol pings; Polymarket expects text PING/PONG.
         # Explicit ssl context required for websockets>=15 on Windows.
         async with websockets.connect(
             _WS_URL,
@@ -144,18 +144,22 @@ class ClobBookCache:
                 self._ws = None
 
     async def _heartbeat(self, ws: websockets.WebSocketClientProtocol) -> None:
-        """Send a PING every 30s to keep the connection alive."""
+        """Send Polymarket's text heartbeat every 10 seconds."""
         while True:
             await asyncio.sleep(_PING_INTERVAL_S)
             try:
-                await ws.ping()
+                await ws.send("PING")
             except Exception:
                 break  # connection died; _connect_and_consume will handle it
 
     async def _send_subscribe(self, token_ids: list[str]) -> None:
         if self._ws is None or not token_ids:
             return
-        msg = json.dumps({"type": "market", "assets_ids": token_ids})
+        msg = json.dumps({
+            "type": "market",
+            "assets_ids": token_ids,
+            "custom_feature_enabled": True,
+        })
         try:
             await self._ws.send(msg)
             log.info("[CLOB-WS] subscribed %d tokens", len(token_ids))
@@ -165,13 +169,19 @@ class ClobBookCache:
     async def _send_unsubscribe(self, token_ids: list[str]) -> None:
         if self._ws is None or not token_ids:
             return
-        msg = json.dumps({"type": "market", "assets_ids": token_ids, "unsubscribe": True})
+        msg = json.dumps({
+            "type": "market",
+            "assets_ids": token_ids,
+            "operation": "unsubscribe",
+        })
         try:
             await self._ws.send(msg)
         except Exception as e:
             log.warning("[CLOB-WS] unsubscribe send failed: %s", e)
 
     async def _handle_message(self, raw: str) -> None:
+        if raw == "PONG":
+            return
         try:
             # Polymarket sends arrays of events
             data = json.loads(raw)
@@ -188,6 +198,8 @@ class ClobBookCache:
                 self._handle_book(event)
             elif etype == "price_change":
                 self._handle_price_change(event)
+            elif etype == "best_bid_ask":
+                self._handle_best_bid_ask(event)
             # last_trade_price intentionally ignored
 
     def _handle_book(self, event: dict) -> None:
@@ -220,6 +232,19 @@ class ClobBookCache:
             "[CLOB-WS] book update %s... ask=$%.3f bid=$%.3f depth=$%.0f",
             token_id[:12], best_ask, best_bid, depth_usdc,
         )
+
+    def _handle_best_bid_ask(self, event: dict) -> None:
+        """Apply the server-computed BBO without discarding cached depth."""
+        token_id = event.get("asset_id") or event.get("market", "")
+        entry = self._cache.get(token_id)
+        if not token_id or entry is None:
+            return
+        try:
+            entry["bid"] = float(event["best_bid"])
+            entry["ask"] = float(event["best_ask"])
+            entry["recv_ts_ms"] = int(time.time() * 1000)
+        except (KeyError, TypeError, ValueError):
+            return
 
     def _handle_price_change(self, event: dict) -> None:
         # Real wire format: top-level "price_changes" list, each item keyed by asset_id.

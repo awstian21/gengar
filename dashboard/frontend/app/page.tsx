@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useGengarWS, type Position, type Heartbeat } from '@/hooks/useGengarWS';
+import { RedemptionPanel } from '@/components/RedemptionPanel';
 import { useJournalStats } from '@/hooks/useJournalStats';
 import { useEngineLogs } from '@/hooks/useEngineLogs';
 import { useXPState } from '@/components/XPBar';
@@ -99,6 +100,34 @@ const TRADE_THESES: Record<string, { short: string; thesis: string }> = {
     short: 'HAUNTER · DOWN',
     thesis: 'RSI overbought + Stochastic exhaustion confirmed. Crypto entering distribution phase, betting on NO resolution.',
   },
+  AUTO_BTC: {
+    short: 'AUTO · BTC',
+    thesis: 'Bollinger Band breakout on BTC/USD 5-min. Adaptive momentum signal with BB_STD=2.25. Excludes low-WR hours. Kelly-sized stake.',
+  },
+  AUTO_ETH: {
+    short: 'AUTO · ETH',
+    thesis: 'ETH intraday momentum signal. BB_STD=1.5 optimal from 6-month grid search (51744 rows). BTC conflict multiplier 0.5x on adverse direction.',
+  },
+  AUTO_SOL: {
+    short: 'AUTO · SOL',
+    thesis: 'SOL 5-minute Bollinger Band signal. Trend-following with momentum confirmation. Polymarket crypto markets.',
+  },
+  AUTO_XRP: {
+    short: 'AUTO · XRP',
+    thesis: 'XRP intraday directional signal. BB breakout with hourly WR filter. Correlated with broader crypto momentum.',
+  },
+  AUTO_STOCKS: {
+    short: 'AUTO · STOCKS',
+    thesis: 'US stock intraday momentum (AAPL/TSLA/NVDA/MSFT). Signal at 11AM ET vs prev close. Entry 12-3PM ET. Backtest WR=92.5% Z=11.8.',
+  },
+  AUTO_GOLD: {
+    short: 'AUTO · GOLD',
+    thesis: 'Gold (GC=F) intraday directional signal. Ret=(price_11AM/prev_close)-1 threshold 0.8%. Backtest WR=98.5% n=200 Z=12.08.',
+  },
+  AUTO_OIL: {
+    short: 'AUTO · OIL',
+    thesis: 'WTI Oil intraday momentum (CL=F). 11AM ET signal vs prev close. Entry UTC 16-19. Backtest WR=93.47% n=352 Z=14.13.',
+  },
   WIN: {
     short: 'RESOLVED · WIN',
     thesis: 'Position resolved successfully. Thesis validated by market outcome — strategy edge confirmed.',
@@ -117,7 +146,14 @@ function classifyTrade(actionType: string, title: string): string {
   if (a.includes('LAT_ARB') || a.includes('LATENCY')) return 'LAT_ARB';
   if (a.includes('ARB_SCAN') || a.includes('ZERO_SUM')) return 'ZERO_SUM_ARB';
   if (a.includes('WHALE')) return 'WHALE_DETECTOR';
-  if (a.includes('HAUNTER') || a.includes('AUTO_BTC')) {
+  if (a.includes('AUTO_BTC')) return (t.includes('up') || t.includes('bull')) ? 'HAUNTER_UP' : 'HAUNTER_DOWN';
+  if (a.includes('AUTO_ETH')) return 'AUTO_ETH';
+  if (a.includes('AUTO_SOL')) return 'AUTO_SOL';
+  if (a.includes('AUTO_XRP')) return 'AUTO_XRP';
+  if (a.includes('AUTO_STOCKS') || a.includes('STK')) return 'AUTO_STOCKS';
+  if (a.includes('AUTO_GOLD') || a.includes('GLD')) return 'AUTO_GOLD';
+  if (a.includes('AUTO_OIL') || a.includes('OIL')) return 'AUTO_OIL';
+  if (a.includes('HAUNTER')) {
     return (t.includes('up') || t.includes('bull')) ? 'HAUNTER_UP' : 'HAUNTER_DOWN';
   }
   if (a.includes('COPY')) {
@@ -197,8 +233,12 @@ function MuteButton() {
 
 type Period = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
-function MasterControlPeriod() {
-  const [period, setPeriod] = useState<Period>('DAILY');
+interface MasterControlPeriodProps {
+  period: Period;
+  onPeriodChange: (p: Period) => void;
+}
+
+function MasterControlPeriod({ period, onPeriodChange }: MasterControlPeriodProps) {
   const periods: Period[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 
   return (
@@ -211,7 +251,7 @@ function MasterControlPeriod() {
           <button
             key={p}
             className={`period-btn ${period === p ? 'active' : ''}`}
-            onClick={() => setPeriod(p)}
+            onClick={() => onPeriodChange(p)}
           >
             [{p}]
           </button>
@@ -236,9 +276,27 @@ function formatEntryTime(ts: number): string {
 
 // ── Open Positions (real-time from Polymarket API) ────────────────────────────
 
+const _POS_STRAT_ABBREV: Record<string, string> = {
+  WEEKLY_CRYPTO:      'WC',
+  DAILY_BTC:          'DLY',
+  AUTO_BTC:           'ABTC',
+  AUTO_ETH:           'AETH',
+  AUTO_SOL:           'ASOL',
+  AUTO_XRP:           'AXRP',
+  AUTO_STOCKS:        'STK',
+  AUTO_GOLD:          'GLD',
+  AUTO_OIL:           'OIL',
+  GENGAR:             'GNG',
+  GENGAR_ELITE:       'ELT',
+  LAT_ARB:            'ARB',
+  HAUNTER:            'HNT',
+  WHALE_DETECTOR:     'WHL',
+  PATTERN_TRADER:     'PAT',
+};
+
 function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = [] }: { positions: Record<string, Position>; trades?: import('@/hooks/useJournalStats').JournalEntry[] }) {
-  const { positions, closedPositions, loading, lastUpdated, totalValue, totalPnl, redeemableValue, closedPnl } = usePolyPositions(30_000);
-  const [view, setView] = useState<'open' | 'closed' | 'history'>('open');
+  const { positions, loading, lastUpdated, totalValue, totalPnl, redeemableValue } = usePolyPositions(30_000);
+  const [view, setView] = useState<'open' | 'history'>('open');
 
   const displayPositions = view === 'open'
     ? (positions.length > 0 ? positions : Object.values(wsPositions).map(p => ({
@@ -247,10 +305,9 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
         curPrice: p.entry_price, value: p.size_usdc, cost: p.size_usdc,
         pnl: 0, pnlPct: 0, redeemable: false, resolved: false, isOpen: true,
       })))
-    : view === 'closed' ? closedPositions
     : [];
 
-  const summaryPnl = view === 'open' ? totalPnl : view === 'closed' ? closedPnl : 0;
+  const summaryPnl = view === 'open' ? totalPnl : 0;
 
   const tabBtn = (label: string, key: typeof view) => (
     <button
@@ -269,7 +326,6 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-terminal-border shrink-0">
         <span className="text-xs font-mono text-matrix-mid">{'[>]'}</span>
         {tabBtn('OPEN', 'open')}
-        {tabBtn('CLOSED', 'closed')}
         {tabBtn('HISTORY', 'history')}
         <span className="ml-auto flex items-center gap-2">
           {view === 'open' && redeemableValue > 0 && (
@@ -284,7 +340,7 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
             <span className="text-2xs font-mono text-matrix-mid">${totalValue.toFixed(2)}</span>
           )}
           <span className="text-2xs font-mono text-terminal-muted">
-            {view === 'history' ? `${histTrades.length} TRADES` : `${displayPositions.length} ${view.toUpperCase()}`}
+            {view === 'history' ? `${histTrades.length} TRADES` : `${displayPositions.length} OPEN`}
           </span>
         </span>
       </div>
@@ -297,28 +353,46 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
           </div>
         ) : (
           <div className="overflow-y-auto flex-1">
+            {/* MARKET | STRAT | RESULT | ENTRY | EXIT | P&L */}
             <div className="grid items-center px-3 py-1 border-b border-terminal-border"
-                 style={{ gridTemplateColumns: '1fr 50px 50px 50px 52px' }}>
-              {['MARKET', 'ENTRY', 'EXIT', 'SIZE', 'P&L'].map(h => (
+                 style={{ gridTemplateColumns: '1fr 36px 24px 48px 48px 52px' }}>
+              {['MARKET', 'STRAT', '', 'ENTRY', 'EXIT', 'P&L'].map(h => (
                 <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
               ))}
             </div>
             {[...histTrades].sort((a, b) => b.ts - a.ts).map((t, i) => {
-              const pnlColor = t.pnl >= 0 ? 'text-matrix' : 'text-matrix/50';
+              const pnlColor = t.pnl >= 0 ? 'text-matrix' : 'text-red-accent';
+              // Strategy abbreviation: handle "COPY_LEADER" format
+              const rawStrat = t.strategy ?? '';
+              const stratAbbr = rawStrat.toUpperCase().startsWith('COPY_')
+                ? 'GNG'
+                : (_POS_STRAT_ABBREV[rawStrat.toUpperCase()] ?? (t.leader ? t.leader.slice(0, 4).toUpperCase() : '?'));
               return (
                 <div key={i}
                   className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
-                  style={{ gridTemplateColumns: '1fr 50px 50px 50px 52px' }}
+                  style={{ gridTemplateColumns: '1fr 36px 24px 48px 48px 52px' }}
                 >
                   <span className="text-2xs font-mono text-matrix truncate pr-1" title={t.title || t.leader}>
-                    {(t.title || t.leader || '').slice(0, 25)}
+                    {(t.title || t.leader || '').slice(0, 22)}
                   </span>
-                  <span className="text-2xs font-mono text-terminal-muted text-right">${t.entry_price.toFixed(3)}</span>
-                  <span className={`text-2xs font-mono text-right ${t.won ? 'text-matrix' : 'text-matrix/40'}`}>${t.exit_price.toFixed(3)}</span>
-                  <span className="text-2xs font-mono text-matrix-mid text-right">${t.size_usdc.toFixed(1)}</span>
-                  <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
-                    {t.pnl >= 0 ? '+' : ''}{t.pnl.toFixed(2)}
-                  </span>
+                  <span className="text-2xs font-mono text-cyan-accent text-right">{stratAbbr}</span>
+                  {(() => {
+                    const isPending = (t as unknown as { _pending?: boolean })._pending;
+                    const statusLabel = isPending ? 'P' : (t.won ? 'W' : 'L');
+                    const statusColor = isPending ? 'text-yellow-400' : (t.won ? 'text-matrix' : 'text-red-accent');
+                    const exitColor = isPending ? 'text-yellow-400/70' : (t.won ? 'text-matrix' : 'text-red-accent/70');
+                    const exitText = isPending ? '—' : `$${(t.exit_price ?? 0).toFixed(3)}`;
+                    const pnlText = isPending ? '—' : `${(t.pnl ?? 0) >= 0 ? '+' : ''}${(t.pnl ?? 0).toFixed(2)}`;
+                    const pnlCol = isPending ? 'text-yellow-400' : pnlColor;
+                    return (
+                      <>
+                        <span className={`text-2xs font-mono font-bold text-center ${statusColor}`}>{statusLabel}</span>
+                        <span className="text-2xs font-mono text-terminal-muted text-right">${(t.entry_price ?? 0).toFixed(3)}</span>
+                        <span className={`text-2xs font-mono text-right ${exitColor}`}>{exitText}</span>
+                        <span className={`text-2xs font-mono text-right font-bold ${pnlCol}`}>{pnlText}</span>
+                      </>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -336,32 +410,48 @@ function OpenPositionsEnhanced({ positions: wsPositions, trades: histTrades = []
           </div>
         ) : (
           <div className="overflow-y-auto flex-1">
+            {/* MARKET | STRAT | SIDE | CONF% | ENTRY | VALUE | P&L | TP */}
             <div className="grid items-center px-3 py-1 border-b border-terminal-border"
-                 style={{ gridTemplateColumns: '1fr 50px 50px 50px 58px 52px' }}>
-              {['MARKET', 'ENTRY', 'CUR', 'SIZE', 'VALUE', 'P&L'].map(h => (
+                 style={{ gridTemplateColumns: '1fr 36px 30px 38px 48px 50px 52px 90px' }}>
+              {['MARKET', 'STRAT', 'SIDE', 'CONF', 'ENTRY', 'VALUE', 'P&L', 'TP'].map(h => (
                 <span key={h} className="text-3xs font-mono text-terminal-muted tracking-widest uppercase text-right first:text-left">{h}</span>
               ))}
             </div>
             {displayPositions.map(pos => {
               const pnlColor = pos.pnl >= 0 ? 'text-matrix' : 'text-matrix/50';
-              const curColor = view === 'closed'
-                ? (pos.curPrice >= 0.95 ? 'text-matrix' : 'text-matrix/40')
-                : (pos.curPrice >= pos.avgPrice ? 'text-matrix' : 'text-matrix/60');
+              // Look up live WS data for strategy / side / confidence
+              const ws = wsPositions[pos.tokenId];
+              const strat = ws?.strategy
+                ? (_POS_STRAT_ABBREV[ws.strategy.toUpperCase()] ?? ws.strategy.slice(0, 5))
+                : '--';
+              const side = ws?.side ?? '--';
+              const conf = ws?.p_win != null ? `${Math.round(ws.p_win * 100)}%` : '--';
+              const sideColor = (side === 'YES' || side === 'UP') ? 'text-matrix glow-text-dim'
+                : (side === 'NO' || side === 'DOWN') ? 'text-red-accent'
+                : 'text-terminal-muted';
+              const confColor = ws?.p_win == null ? 'text-terminal-muted'
+                : ws.p_win >= 0.80 ? 'text-matrix'
+                : ws.p_win >= 0.65 ? 'text-gold-accent'
+                : 'text-terminal-muted';
               return (
                 <div key={pos.tokenId}
                   className="grid items-center px-3 py-1 border-b border-terminal-border/40 last:border-0 hover:bg-matrix/5 transition-colors"
-                  style={{ gridTemplateColumns: '1fr 50px 50px 50px 58px 52px' }}
+                  style={{ gridTemplateColumns: '1fr 36px 30px 38px 48px 50px 52px 90px' }}
                 >
                   <span className="text-2xs font-mono text-matrix truncate pr-1" title={pos.title}>
-                    {pos.title.length > 26 ? pos.title.slice(0, 25) + '…' : pos.title}
+                    {pos.title.length > 22 ? pos.title.slice(0, 21) + '…' : pos.title}
                   </span>
+                  <span className="text-2xs font-mono text-cyan-accent text-right truncate" title={ws?.strategy}>{strat}</span>
+                  <span className={`text-2xs font-mono font-bold text-right ${sideColor}`}>{side}</span>
+                  <span className={`text-2xs font-mono text-right ${confColor}`}>{conf}</span>
                   <span className="text-2xs font-mono text-terminal-muted text-right">${pos.avgPrice.toFixed(3)}</span>
-                  <span className={`text-2xs font-mono text-right font-bold ${curColor}`}>${pos.curPrice.toFixed(3)}</span>
-                  <span className="text-2xs font-mono text-matrix-mid text-right">{pos.size.toFixed(1)}</span>
                   <span className="text-2xs font-mono text-matrix text-right">${pos.value.toFixed(2)}</span>
                   <span className={`text-2xs font-mono text-right font-bold ${pnlColor}`}>
                     {pos.pnl >= 0 ? '+' : ''}{pos.pnl.toFixed(2)}
                   </span>
+                  <div className="flex justify-end pl-1">
+                    <TakeProfitButton tokenId={pos.tokenId} title={pos.title} value={pos.value} />
+                  </div>
                 </div>
               );
             })}
@@ -443,10 +533,14 @@ function GlobalTradeBreakdown({
   trades,
   strategyBreakdown,
   liveBalance = 0,
+  onChainCash,
+  onChainPositions,
 }: {
   trades: JEntry[];
   strategyBreakdown: StrategyRow[];
   liveBalance?: number;
+  onChainCash?: number;        // real available cash (USDC.e + native)
+  onChainPositions?: number;   // real open positions current value
 }) {
   const [showTrades, setShowTrades] = useState(false);
 
@@ -459,9 +553,11 @@ function GlobalTradeBreakdown({
   const totalDeployed  = strategyBreakdown.reduce((s, r) => s + (r.deployed_est ?? 0), 0);
   const totalBudgetCap = strategyBreakdown.reduce((s, r) => s + (r.budget ?? 0), 0);
 
-  // Real liquidity from CLOB live balance
-  const liquidCash  = Math.max(0, liveBalance - totalDeployed);
-  const deployedPct = liveBalance > 0 ? Math.round((totalDeployed / liveBalance) * 100) : 0;
+  // Prefer real on-chain data; fall back to estimates from journal
+  const displayCash      = onChainCash     ?? Math.max(0, liveBalance - totalDeployed);
+  const displayPositions = onChainPositions ?? totalDeployed;
+  const deployedPct      = liveBalance > 0 ? Math.round((displayPositions / liveBalance) * 100) : 0;
+  const liquidCash       = displayCash;
 
   const sorted = [...trades].sort((a, b) => b.ts - a.ts);
 
@@ -473,20 +569,22 @@ function GlobalTradeBreakdown({
           <span className="text-xs font-mono text-matrix tracking-widest">BUDGET OVERVIEW</span>
         </div>
 
-        {/* ── Fila top: balance real CLOB ───────────── */}
+        {/* ── Fila top: balance real on-chain ───────────── */}
         <div className="grid font-mono text-2xs mb-1 gap-px" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
           <div className="flex flex-col gap-0.5">
-            <span className="text-3xs text-terminal-muted tracking-widest">BALANCE CLOB</span>
+            <span className="text-3xs text-terminal-muted tracking-widest">TOTAL CAPITAL</span>
             <span className="text-matrix font-bold text-sm">${liveBalance > 0 ? liveBalance.toFixed(2) : '--'}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-3xs text-terminal-muted tracking-widest">EN POSICIONES</span>
-            <span className="text-yellow-400 font-bold text-sm">~${totalDeployed.toFixed(2)}</span>
+            <span className="text-yellow-400 font-bold text-sm">
+              {onChainPositions != null ? '$' : '~$'}{displayPositions.toFixed(2)}
+            </span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-3xs text-terminal-muted tracking-widest">CASH LIBRE</span>
             <span className={`font-bold text-sm ${liquidCash > 20 ? 'text-matrix' : 'text-red-accent'}`}>
-              ~${liquidCash.toFixed(2)}
+              {onChainCash != null ? '$' : '~$'}{liquidCash.toFixed(2)}
             </span>
           </div>
         </div>
@@ -776,6 +874,113 @@ function WalletHubTab({ positions }: { positions: Record<string, Position> }) {
   );
 }
 
+// ── Take-Profit Button (per position) ─────────────────────────────────────────
+
+function TakeProfitButton({ tokenId, title, value }: { tokenId: string; title: string; value: number }) {
+  const [status, setStatus] = useState<'idle' | 'confirm' | 'loading' | 'ok' | 'err'>('idle');
+  const [msg, setMsg] = useState('');
+  const [sellPct, setSellPct] = useState(100);
+
+  const fire = async (orderType: 'FAK' | 'GTC' | 'AUTO') => {
+    setStatus('loading');
+    setMsg(orderType);
+    try {
+      const r = await fetch('/engine/api/take-profit', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          token_id:    tokenId,
+          sell_pct:    sellPct / 100,
+          price_floor: 0.90,
+          order_type:  orderType,
+        }),
+      });
+      const d = await r.json() as {
+        ok: boolean; message?: string; error?: string;
+        sell_size?: number; sell_price?: number; order_id?: string; order_type?: string;
+      };
+      if (d.ok) {
+        setStatus('ok');
+        const tag = d.order_type ?? orderType;
+        setMsg(`${tag} ${d.sell_size}@$${d.sell_price}`);
+      } else {
+        setStatus('err');
+        setMsg((d.error ?? 'Error').slice(0, 40));
+      }
+    } catch {
+      setStatus('err');
+      setMsg('Network');
+    }
+    setTimeout(() => { setStatus('idle'); setMsg(''); }, 6000);
+  };
+
+  // Idle: just show [TP] button
+  if (status === 'idle') {
+    return (
+      <button
+        onClick={(e) => { e.stopPropagation(); setStatus('confirm'); }}
+        title={`Take profit on ${title} (value $${value.toFixed(2)})`}
+        className="text-3xs font-mono px-1.5 py-0.5 border border-gold-accent/70 text-gold-accent hover:bg-gold-accent/10 transition-colors tracking-widest"
+      >
+        TP
+      </button>
+    );
+  }
+
+  // Confirm: show % + [FAK] [GTC] [AUTO] [×]
+  if (status === 'confirm') {
+    return (
+      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="number"
+          min={10} max={100} step={10}
+          value={sellPct}
+          onChange={(e) => setSellPct(Math.max(10, Math.min(100, parseInt(e.target.value) || 100)))}
+          className="w-10 text-3xs font-mono px-1 py-0.5 bg-terminal-bg border border-gold-accent/70 text-gold-accent text-center"
+          title="% of position to sell"
+        />
+        <span className="text-3xs font-mono text-gold-accent">%</span>
+        <button
+          onClick={() => fire('FAK')}
+          title="FAK: fill now or cancel (no order left in book)"
+          className="text-3xs font-mono px-1 py-0.5 border border-cyan-accent/70 text-cyan-accent hover:bg-cyan-accent/10 tracking-widest"
+        >
+          FAK
+        </button>
+        <button
+          onClick={() => fire('GTC')}
+          title="GTC: resting order in book until filled or cancelled"
+          className="text-3xs font-mono px-1 py-0.5 border border-gold-accent/70 text-gold-accent hover:bg-gold-accent/10 tracking-widest"
+        >
+          GTC
+        </button>
+        <button
+          onClick={() => fire('AUTO')}
+          title="AUTO: try FAK first, fall back to GTC if no match"
+          className="text-3xs font-mono px-1 py-0.5 border border-matrix text-matrix hover:bg-matrix/10 tracking-widest"
+        >
+          AUTO
+        </button>
+        <button
+          onClick={() => { setStatus('idle'); }}
+          className="text-3xs font-mono px-1 py-0.5 border border-terminal-border text-terminal-muted hover:text-red-accent"
+        >
+          ×
+        </button>
+      </div>
+    );
+  }
+
+  // Loading / OK / ERR
+  const color = status === 'ok' ? 'text-matrix' : status === 'err' ? 'text-red-accent' : 'text-gold-accent';
+  const label = status === 'loading' ? '…' : status === 'ok' ? '✓' : '✗';
+  return (
+    <span className={`text-3xs font-mono ${color} tracking-widest`} title={msg}>
+      [{label}]{msg ? ` ${msg}` : ''}
+    </span>
+  );
+}
+
 // ── Redeem Button ─────────────────────────────────────────────────────────────
 
 function RedeemButton() {
@@ -893,7 +1098,7 @@ function GamificationStrip({ heartbeat, xpState }: { heartbeat: Heartbeat | null
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
-  const { wsStatus, heartbeat, execLogs, positions, btcHistory } = useGengarWS();
+  const { wsStatus, heartbeat, execLogs, positions, btcHistory, redeemerState, redeemHistory } = useGengarWS();
   const { trades, stats, balanceHistory, loading: journalLoading, adjustWithLiveBalance, strategyBreakdown, projections, capitalSummary } = useJournalStats();
   const engineLogs = useEngineLogs(3000);
   const { xpState, addXP } = useXPState();
@@ -908,6 +1113,9 @@ export default function Dashboard() {
   const [winCount, setWinCount]           = useState(0);
   const [tradeThesis, setTradeThesis]     = useState<{ short: string; thesis: string } | null>(null);
   const [realBalance, setRealBalance]     = useState<number | undefined>(undefined);
+  const [onChainCash, setOnChainCash]     = useState<number | undefined>(undefined);
+  const [onChainPositions, setOnChainPositions] = useState<number | undefined>(undefined);
+  const [masterPeriod, setMasterPeriod]   = useState<Period>('DAILY');
 
   // Fetch on-chain wallet value every 60s — source of truth
   useEffect(() => {
@@ -915,8 +1123,13 @@ export default function Dashboard() {
       try {
         const r = await fetch('/api/wallet-value');
         if (!r.ok) return;
-        const d = await r.json() as { value: number };
-        if (d.value > 0) setRealBalance(d.value);
+        const d = await r.json() as {
+          value: number; total: number;
+          cash: number; positions_value: number;
+        };
+        if (d.total > 0) setRealBalance(d.total);
+        if (d.cash >= 0)            setOnChainCash(d.cash);
+        if (d.positions_value >= 0) setOnChainPositions(d.positions_value);
       } catch { /* ignore */ }
     };
     doFetch();
@@ -1165,6 +1378,11 @@ export default function Dashboard() {
               <div className="bg-terminal-bg overflow-hidden flex-1 min-h-0">
                 <OpenPositionsEnhanced positions={positions} trades={trades} />
               </div>
+              {redeemerState && redeemerState.winners_count > 0 && (
+                <div className="bg-terminal-bg shrink-0 border-t border-terminal-border flex flex-col" style={{ maxHeight: '140px' }}>
+                  <RedemptionPanel state={redeemerState} history={redeemHistory} />
+                </div>
+              )}
               <div className="bg-terminal-bg overflow-hidden shrink-0" style={{ height: '200px' }}>
                 <AchievementsPanel heartbeat={heartbeat} trades={trades} />
               </div>
@@ -1242,7 +1460,7 @@ export default function Dashboard() {
 
                 {/* Master Control Period — prominent center */}
                 <div className="bg-terminal-bg border-b border-terminal-border">
-                  <MasterControlPeriod />
+                  <MasterControlPeriod period={masterPeriod} onPeriodChange={setMasterPeriod} />
                 </div>
 
                 {/* Strategy panel: AgentCards + BayesGauge side by side */}
@@ -1262,6 +1480,7 @@ export default function Dashboard() {
                     currentWR={currentWR}
                     currentKelly={currentKelly}
                     projections={projections ?? undefined}
+                    period={masterPeriod}
                   />
                 </div>
 
@@ -1334,7 +1553,13 @@ export default function Dashboard() {
 
                 {/* Global Trade Breakdown — all strategies, all numbers */}
                 <div className="bg-terminal-bg">
-                  <GlobalTradeBreakdown trades={trades} strategyBreakdown={strategyBreakdown} liveBalance={heartbeat?.balance ?? 0} />
+                  <GlobalTradeBreakdown
+                    trades={trades}
+                    strategyBreakdown={strategyBreakdown}
+                    liveBalance={liveBalance ?? heartbeat?.balance ?? 0}
+                    onChainCash={onChainCash}
+                    onChainPositions={onChainPositions}
+                  />
                 </div>
               </div>
             )}

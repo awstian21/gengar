@@ -1,8 +1,22 @@
 """
-BracketSniper — Detecta wallets que compran 5+ tokens distintos del mismo mercado
+BracketSniper — Detecta wallets que compran 3+ tokens distintos del mismo mercado
 en <60s ("bracket bots") y registra el token 'overweight' (el que recibió más USDC).
 
-Fase 1: BACKTEST_MODE=True — solo logging y escritura a JSONL, cero trades reales.
+PAPER MODE — Solo observación. Cero trades reales hasta tener muestra significativa.
+
+Mercados objetivo (paper research):
+  - POLÍTICA: elecciones multi-candidato (5-32 outcomes) — mejor caso de uso
+    Ej: "Who wins Iowa?" con Biden/Trump/DeSantis/Haley = 4 tokens por conditionId
+  - DEPORTES: torneos (copa del mundo, NBA playoffs) con 4-32 equipos por grupo
+    Ej: "Who wins the 2026 World Cup?" = 32 tokens, bracket bot compra 5 favoritos
+  - CLIMA/WEATHER: "What will the high temp be?" con rangos de temperatura
+
+Por qué MIN_OUTCOMES era 5 y nunca disparó:
+  - Polymarket es ~90% binary (YES/NO = 2 tokens por conditionId)
+  - Solo mercados de elecciones/torneos tienen ≥3 tokens
+  - Reducido a 3 para capturar datos reales y validar el patrón
+
+Fase 2 (real): cuando tengamos ≥50 bursts documentados con WR paper > 65%.
 """
 from __future__ import annotations
 
@@ -26,19 +40,30 @@ from engine.modules.trade_journal import TradeJournal, JournalEntry, classify_ma
 
 # ── Constantes ────────────────────────────────────────────────────────────────
 BURST_WINDOW_S       = 60.0
-MIN_OUTCOMES         = 5
-MIN_BURST_USDC       = 100.0
-MIN_PRICE            = 0.45
+MIN_OUTCOMES         = 3       # reducido 5→3: la mayoría de mercados multi-outcome tienen 3-6 tokens
+MIN_BURST_USDC       = 50.0    # reducido 100→50: capturar bracket bots de menor tamaño también
+MIN_PRICE            = 0.10    # ampliado: torneos — outsiders a 0.10 también son interesantes
 MAX_PRICE            = 0.78
-OVERWEIGHT_MIN_RATIO = 0.15
-BRACKET_TOTAL_BUDGET = float(os.environ.get("BRACKET_TOTAL_BUDGET", "8.0"))
+OVERWEIGHT_MIN_RATIO = 0.20    # el token favorito debe tener ≥20% del USDC del burst
+
+# Paper budget (nunca se usa en PAPER_MODE, solo referencial)
+BRACKET_TOTAL_BUDGET = float(os.environ.get("BRACKET_TOTAL_BUDGET", "0.0"))   # $0 — paper
 BRACKET_MAX_TRADE    = float(os.environ.get("BRACKET_MAX_TRADE", "1.00"))
-BACKTEST_MODE        = os.environ.get("BRACKET_BACKTEST_MODE", "true").lower() != "false"
+BACKTEST_MODE        = True   # SIEMPRE paper hasta ≥50 bursts documentados con WR>65%
+
+# Mercados objetivo para paper research (por market_type de classify_market)
+PAPER_TARGET_TYPES   = {"politics", "sports"}   # clima también OK pero menos señales
+# Mínimo de tokens en el conditionId para considerar multi-outcome real
+MIN_MARKET_OUTCOMES  = 3   # politics: 3-8 candidatos | sports: 4-32 equipos
 
 COOLDOWN_S           = 300
-MARKET_REFRESH_S     = 1800   # 2026-04-12: 600→1800s — en BACKTEST_MODE no necesitamos datos frescos cada 10min
-CLEANUP_INTERVAL_S   = 300    # 120→300s — reducir overhead en sesión silenciosa
+MARKET_REFRESH_S     = 3600   # cada hora — solo paper, no necesitamos datos tan frescos
+CLEANUP_INTERVAL_S   = 600
 EVENT_TTL_S          = 180
+
+# Synthetic scanner — genera logs de simulación analizando libros de órdenes
+# de mercados multi-outcome sin depender de eventos on-chain en tiempo real.
+SYNTHETIC_SCAN_S     = 600    # cada 10 min en BACKTEST_MODE
 
 # Gamma API
 _GAMMA_MARKETS_URL = "https://gamma-api.polymarket.com/markets?closed=false&limit=500"
@@ -128,22 +153,28 @@ class BracketSniper:
     # ── Entry point ───────────────────────────────────────────────────────────
 
     async def run(self):
+        tasks = [
+            self._refresh_markets_loop(),
+            self._cleanup_loop(),
+        ]
+
         # If SharedLogHub provided, skip own WSS — hub feeds _handle_log
         if self._log_hub is not None:
             self._log_hub.register(self._handle_log)
             logging.info("[BRACKET] Usando SharedLogHub (sin WSS propio)")
-            await asyncio.gather(
-                self._refresh_markets_loop(),
-                self._cleanup_loop(),
-                # No _subscribe_loop — hub handles WSS
-            )
-            return
+        else:
+            tasks.append(self._subscribe_loop())
 
-        await asyncio.gather(
-            self._refresh_markets_loop(),
-            self._subscribe_loop(),
-            self._cleanup_loop(),
-        )
+        # Synthetic scanner: en BACKTEST_MODE genera logs de simulación analizando
+        # libros de órdenes de mercados multi-outcome sin necesitar eventos on-chain.
+        if BACKTEST_MODE:
+            tasks.append(self._synthetic_scan_loop())
+            logging.info(
+                f"[BRACKET] Synthetic scanner ACTIVADO — análisis de orderbooks "
+                f"cada {SYNTHETIC_SCAN_S}s para generar datos de simulación"
+            )
+
+        await asyncio.gather(*tasks)
 
     # ── Mercados ──────────────────────────────────────────────────────────────
 
@@ -172,6 +203,7 @@ class BracketSniper:
         new_cid_to_tokens: dict[str, set] = {}
         new_cid_to_title: dict[str, str]  = {}
 
+        multi_outcome_count = 0
         for m in markets:
             cid    = m.get("conditionId", "")
             tokens = m.get("clobTokenIds", [])
@@ -180,20 +212,30 @@ class BracketSniper:
                     tokens = json.loads(tokens)
                 except Exception:
                     tokens = []
-            if not isinstance(tokens, list) or len(tokens) < 2 or not cid:
+            if not isinstance(tokens, list) or len(tokens) < MIN_MARKET_OUTCOMES or not cid:
+                continue  # skip binary (YES/NO) markets — bracket bots need 3+ outcomes
+
+            title  = m.get("question", m.get("slug", cid[:12]))
+            mtype  = classify_market(title)
+
+            # Paper research: solo política y deportes multi-outcome
+            # (elecciones con 3+ candidatos, torneos con 4+ equipos)
+            if mtype not in PAPER_TARGET_TYPES:
                 continue
-            title = m.get("question", m.get("slug", cid[:12]))
+
             for token in tokens:
                 new_token_to_cid[token] = cid
             new_cid_to_tokens[cid]  = set(tokens)
             new_cid_to_title[cid]   = title
+            multi_outcome_count += 1
 
         self._token_to_cid  = new_token_to_cid
         self._cid_to_tokens = new_cid_to_tokens
         self._cid_to_title  = new_cid_to_title
         self._market_ts     = time.time()
         logging.info(
-            f"[BRACKET] Markets cargados: {len(new_cid_to_tokens)} mercados, "
+            f"[BRACKET] Markets cargados [PAPER politics+sports]: "
+            f"{multi_outcome_count} multi-outcome ({MIN_MARKET_OUTCOMES}+ tokens), "
             f"{len(new_token_to_cid)} tokens indexados"
         )
 
@@ -436,6 +478,137 @@ class BracketSniper:
         if would_buy and ask_now is not None:
             await self._execute(token_id, ask_now, BRACKET_MAX_TRADE)
 
+    # ── Synthetic scanner (BACKTEST_MODE) ────────────────────────────────────
+
+    async def _synthetic_scan_loop(self):
+        """
+        Genera logs de simulación analizando la distribución de bid-depth
+        en mercados multi-outcome sin requerir eventos on-chain en tiempo real.
+
+        Cada SYNTHETIC_SCAN_S segundos examina los libros de órdenes de todos
+        los mercados multi-outcome cargados. Si un token tiene ≥20% más bid-depth
+        que la distribución uniforme, simula un BracketPattern y llama a
+        _process_pattern() para generar el log de backtest.
+
+        Propósito: poblar bracket_sniper_backtest.jsonl durante la fase paper
+        para validar qué umbral de imbalance predice correctamente al ganador.
+        """
+        # Esperar a que los mercados se carguen antes del primer scan
+        await asyncio.sleep(30)
+        while True:
+            if BACKTEST_MODE:
+                try:
+                    await self._synthetic_scan()
+                except Exception as e:
+                    logging.debug(f"[BRACKET] synthetic scan error: {e}")
+            await asyncio.sleep(SYNTHETIC_SCAN_S)
+
+    async def _synthetic_scan(self):
+        """
+        Analiza bid-depth de cada mercado multi-outcome buscando tokens overweight.
+        Usa solo datos públicos del CLOB (sin eventos on-chain).
+        """
+        if not self._cid_to_tokens:
+            logging.debug("[BRACKET] Synthetic scan — sin mercados cargados, skip")
+            return
+
+        now = time.time()
+        markets_scanned = 0
+        patterns_found  = 0
+
+        for cid, tokens in list(self._cid_to_tokens.items()):
+            token_list = list(tokens)
+            if len(token_list) < MIN_MARKET_OUTCOMES:
+                continue
+
+            title = self._cid_to_title.get(cid, cid[:12])
+            markets_scanned += 1
+
+            # Obtener libro de órdenes para cada token
+            token_depth: dict[str, float] = {}
+            token_ask:   dict[str, float] = {}
+
+            for token in token_list:
+                book = await self._get_book(token)
+                if not book:
+                    continue
+
+                asks = book.get("asks", [])
+                bids = book.get("bids", [])
+
+                if not asks:
+                    continue
+                best_ask = float(asks[0]["price"])
+                if not (MIN_PRICE <= best_ask <= MAX_PRICE):
+                    continue
+
+                # Bid depth = suma de (price × size) en los 5 mejores niveles de bid
+                depth = sum(
+                    float(b.get("price", 0)) * float(b.get("size", 0))
+                    for b in bids[:5]
+                )
+                token_depth[token] = depth
+                token_ask[token]   = best_ask
+
+            if len(token_depth) < MIN_OUTCOMES:
+                continue
+
+            total_depth = sum(token_depth.values())
+            if total_depth < MIN_BURST_USDC:
+                # Mercado con poca liquidez — ignorar
+                continue
+
+            overweight_token = max(token_depth, key=token_depth.__getitem__)
+            overweight_depth  = token_depth[overweight_token]
+            uniform           = total_depth / len(token_depth)
+            ratio             = (overweight_depth - uniform) / (uniform or 1e-9)
+
+            if ratio < OVERWEIGHT_MIN_RATIO:
+                continue
+
+            overweight_ask = token_ask.get(overweight_token, 0.0)
+            if overweight_ask == 0:
+                continue
+
+            # Crear patrón sintético (fuente: orderbook, no on-chain)
+            pattern = BracketPattern(
+                wallet           = "SYNTHETIC_ORDERBOOK",
+                tokens           = list(token_depth.keys()),
+                usdc_per_token   = {t: round(d, 2) for t, d in token_depth.items()},
+                burst_window_s   = SYNTHETIC_SCAN_S,
+                detected_at      = now,
+                overweight_token = overweight_token,
+                overweight_usdc  = overweight_depth,
+                overweight_price = overweight_ask,
+                overweight_ratio = ratio,
+                total_usdc       = total_depth,
+                condition_id     = cid,
+                game             = classify_market(title),
+            )
+            await self._process_pattern(pattern)
+            patterns_found += 1
+
+        logging.info(
+            f"[BRACKET] Synthetic scan completo: {markets_scanned} mercados analizados, "
+            f"{patterns_found} imbalances detectados"
+        )
+
+    async def _get_book(self, token_id: str) -> Optional[dict]:
+        """Obtiene libro de órdenes completo del CLOB para un token."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"{_CLOB_API}/book",
+                    params={"token_id": token_id},
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as r:
+                    if r.status != 200:
+                        return None
+                    return await r.json()
+        except Exception as e:
+            logging.debug(f"[BRACKET] _get_book error token={token_id[:12]}...: {e}")
+            return None
+
     # ── CLOB ask ─────────────────────────────────────────────────────────────
 
     async def _get_current_ask(self, token_id: str) -> Optional[float]:
@@ -492,13 +665,19 @@ class BracketSniper:
         would_buy: bool,
         skip_reason: str = "",
     ):
+        title     = self._cid_to_title.get(pattern.condition_id, pattern.game)
+        mtype     = classify_market(title)
+        n_outcomes = len(self._cid_to_tokens.get(pattern.condition_id, set()))
         entry = {
             **asdict(pattern),
-            "ask_now":    ask_now,
-            "would_buy":  would_buy,
+            "ask_now":     ask_now,
+            "would_buy":   would_buy,
             "skip_reason": skip_reason,
-            "log_ts":     time.time(),
-            "mode":       "BACKTEST" if BACKTEST_MODE else "LIVE",
+            "log_ts":      time.time(),
+            "mode":        "PAPER",
+            "market_type": mtype,
+            "n_outcomes":  n_outcomes,   # cuántos tokens tiene el mercado (3=elección, 32=mundial)
+            "title":       title[:60],
         }
         try:
             with _BACKTEST_LOG.open("a", encoding="utf-8") as f:

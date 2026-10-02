@@ -48,7 +48,7 @@ export function usePolyPositions(intervalMs = 30_000) {
           const isResolved = redeemable || cur >= 0.99 || cur <= 0.01;
           const isOpen     = !isResolved;
           return {
-            tokenId:   String(p.conditionId ?? ''),
+            tokenId:   String(p.asset ?? p.conditionId ?? ''),
             title:     String(p.title ?? p.market ?? ''),
             size,
             avgPrice:  avg,

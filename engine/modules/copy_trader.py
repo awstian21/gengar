@@ -230,68 +230,66 @@ LEADERS = [
         "poll_s_override":         0.5,
     },
     {
+        # 2026-04-27 AUDIT v2 (cashflow-only + slug-based): TRUE ROI -4.9% (N=1276, ~3σ).
+        # Survivorship-bias bug en legacy audit ocultaba pérdida real. KILL.
         "name":        "gengar_top2",
         "wallet":      "0xeafbd9f06a2294a6ee33d13cc42d14f796c8f246",
         "only_asset":  None,
         "max_age_s":   600,
         "max_slippage": 0.20,
-        "budget_override": 2.00,       # real ROI -1.2% break-even — mantenemos mínimo
-        "daily_loss_limit": 1.00,      # 50% del budget (mini leader, KS conservador)
+        "budget_override": 0.01,        # PAPER (era $2, true ROI -4.9%)
+        "daily_loss_limit": 0.05,       # KS instant
     },
     {
-        # 2026-04-26 AUDIT MATEMÁTICO: ajuste a deep-analysis.
-        # RE-AUDIT decía +28.5% pero deep-analysis cruzado N=2745 dice +18.3%.
-        # Sigue siendo +EV, mantenemos LIVE pero conservamos exposure.
-        # Budget $15 → $5 (3× reducción, alineado a true ROI).
+        # 2026-04-27 AUDIT v2 (cashflow-only + slug-based): TRUE ROI -7.6%, hedge 41.6%.
+        # Survivorship-bias bug ocultaba pérdida + hedge bot pattern. KILL.
         "name":        "gengar_top3",
         "wallet":      "0xaf2ebcdfadc60f8c56549d2663ce05fc3d66dd28",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 5.00,        # vuelta a deep-analysis (era $15)
+        "budget_override": 0.01,        # PAPER (era $5, true ROI -7.6%)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP3",
-        "max_concurrent_override": 2,
+        "max_concurrent_override": 1,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        2.00,  # 40% de $5
+        "daily_loss_limit":        0.05,  # KS instant
         "poll_s_override":         0.5,
     },
     {
-        # 2026-04-26 AUDIT MATEMÁTICO: deep-analysis confirma +9.2% ROI
-        # (este es el blueprint pattern source). Mantenemos LIVE pero
-        # alineamos budget con true ROI verified. $10 → $5.
+        # 2026-04-27 AUDIT v2 (cashflow-only + slug-based): TRUE ROI -0.96%, hedge 49%.
+        # Negative EV after fees, also hedge bot pattern. KILL.
         "name":        "gengar_top4",
         "wallet":      "0x636a7413ab8cee5e5689c038aeb5abc432e41140",
         "only_asset":  None,
         "max_age_s":   180,             # 15m markets, más tiempo
         "max_slippage": 0.20,
-        "budget_override": 5.00,        # alineado true ROI +9.2% (era $10)
+        "budget_override": 0.01,        # PAPER (era $5, true ROI -0.96%)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP4",
-        "max_concurrent_override": 2,
-        "price_range_override":    (0.30, 0.65),  # entra 0.40-0.55 avg (mean reversion 15m)
-        "daily_loss_limit":        2.00,  # 40% de $5
+        "max_concurrent_override": 1,
+        "price_range_override":    (0.30, 0.65),
+        "daily_loss_limit":        0.05,  # KS instant
         "poll_s_override":         0.5,
     },
     {
-        # 2026-04-26 AUDIT MATEMÁTICO: revertir RE-AUDIT inflado.
-        # Claimed +84.2% era PHANTOM REDEEM (RE-AUDIT incorrecto).
-        # Deep-analysis cross-referenced TRUE ROI: +9.5% (real positivo, pequeño).
-        # Budget $10 → $3 (de vuelta al original deep-analysis).
+        # 2026-04-27 AUDIT v2 (cashflow-only + slug-based + currentValue):
+        # TRUE ROI +19.23% / DIR ROI +23.66% / N=221 / WR Wilson lo 50.01% / hedge 9.7%.
+        # ÚNICO leader genuinamente +EV post-bug-fix. Subimos $3 → $5.
         "name":        "gengar_top5",
         "wallet":      "0x0a67dce598eded48079fa02d3fa9745cd08988e2",
         "only_asset":  None,
         "max_age_s":   120,
         "max_slippage": 0.20,
-        "budget_override": 3.00,        # vuelta a original (era $10 inflado)
+        "budget_override": 5.00,        # único viable (era $3, true DIR ROI +23.66%)
         "allowed_types_override":  {"crypto_5m", "other"},
         "allow_event_overlap":     True,
         "strategy_tag":            "COPY_GTOP5",
         "max_concurrent_override": 2,
         "price_range_override":    (0.10, 0.95),
-        "daily_loss_limit":        1.50,  # 50% de $3
+        "daily_loss_limit":        2.00,  # 40% de $5
         "poll_s_override":         0.5,
     },
     {
@@ -334,6 +332,35 @@ LEADERS = [
         "poll_s_override":         0.5,   # sigue logueando para data
     },
     # ── fin GENGAR top 7 ─────────────────────────────────────────────────────
+    # ── SCIENCE_SPEC_A — NEW PAPER LEADER 2026-04-27 ───────────────────────
+    # Discovery: multi-sector hunt round 4, especialista politics+tech+geopolitics+macro.
+    # AUDIT v2 (cashflow-only + slug-based + currentValue):
+    #   N=148 resolved, DIR ROI +39.9%, WR 61.5% [Wilson 95% 53.5%-68.7%],
+    #   hedge ratio 4.9%, avg ticket $6.13, days_since_last_buy 0.5 (ACTIVE).
+    # Tier: $50K wallet ($9012 open positions) → portfolio-style trader.
+    # Top wins: ChatGPT outage (+$430), Crude oil $120 (+$349), Iran-Bahrain (+$136),
+    #   crude oil $130 (+$135), Republicans NY-21 (+$131), Alphabet 2nd largest (+$95).
+    # Caveats:
+    #   - Mezcla algunos hedges (~5%) — leg-filter no implementado todavía
+    #   - Mucho intra-mercado SELL → copy infra debe handle exits (allow_event_overlap=True)
+    #   - Categorías diversas (politics 39%, tech 15%, oil/macro, geo)
+    # Plan: PAPER 14 días. Si N≥30 con DIR ROI sostenido >25% → promote a $3 LIVE.
+    {
+        "name":        "science_spec_a",
+        "wallet":      "0x8b4410e877fa826c7e986dfb30a5be73d72163fb",
+        "only_asset":  None,
+        "max_age_s":   3600,                          # 1h — markets de días, ok delay
+        "max_slippage": 0.18,
+        "budget_override": 0.01,                      # PAPER tier ($0.01 effective)
+        "allowed_types_override":  {"other", "weather", "tech"},  # excluir crypto_5m, sports
+        "allow_event_overlap":     True,              # él sí escala mismo cid
+        "strategy_tag":            "COPY_SCIENCE",
+        "max_concurrent_override": 3,                 # múltiples markets en paralelo
+        "price_range_override":    (0.10, 0.90),      # opera amplio
+        "daily_loss_limit":        0.05,              # KS instant (paper)
+        "poll_s_override":         60.0,              # slow poll, no es 5m
+        "max_days_to_expiry":      30.0,              # max 30 días resolución
+    },
     # ── LUCKY — EXPERIMENTAL 2026-04-24 (budget $3 después audit) ───────────
     # Contradicción aparente:
     #   - Histórico wallet (1000+ trades): ROI real -45.6% ($-8,608)

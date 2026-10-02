@@ -72,9 +72,23 @@ class KillSwitch:
             if self.state.triggered:
                 reason = self.state.reason or ""
                 recoverable = "nodo" in reason or "latency" in reason or "latencia" in reason
-                if recoverable and block_monitor.is_healthy and block_monitor.latency_ms < 2000:
-                    logging.info("[KILL SWITCH] Auto-reset: nodo Polygon saludable de nuevo")
-                    self.state = KillSwitchState()
+                if recoverable:
+                    # latency_ms puede ser negativa (reloj local atrasado vs Polygon) → abs()
+                    lat = abs(block_monitor.latency_ms)
+                    healthy = block_monitor.is_healthy and lat < 2000
+                    # Safety: si lleva >10 min y el nodo ya recibe bloques, forzar reset
+                    stuck_min = (time.time() - (self.state.triggered_at or 0)) / 60
+                    timeout_reset = stuck_min > 10 and block_monitor.is_healthy
+                    logging.info(
+                        f"[KILL SWITCH] auto-reset check: healthy={block_monitor.is_healthy} "
+                        f"lat={block_monitor.latency_ms:.0f}ms stuck={stuck_min:.1f}min"
+                    )
+                    if healthy or timeout_reset:
+                        why = "nodo saludable" if healthy else f"timeout {stuck_min:.0f}min"
+                        logging.info(f"[KILL SWITCH] Auto-reset: {why}")
+                        self.state = KillSwitchState()
+                    else:
+                        return True
                 else:
                     return True
 

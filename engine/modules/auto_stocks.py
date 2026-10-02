@@ -1,5 +1,5 @@
 """
-AutoStocks — Intraday Momentum para mercados de Acciones en Polymarket. v1.1
+AutoStocks — Intraday Momentum para mercados de Acciones en Polymarket. v1.2
 
 HALLAZGO CRÍTICO (backtest 2y, 2024-2026):
   Si una acción está +0.5% vs cierre previo a las 11AM ET → cierra UP con WR=92-95%**
@@ -62,6 +62,10 @@ from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOp
 
 from core.config import CONFIG
 from engine.modules.risk_manager import KillSwitch
+from core.tradfi_market_catalog import (
+    ET, TradFiAssetSpec, discover_daily_contract, in_et_window,
+    seconds_until_et_window,
+)
 
 TAG = "[STOCKS]"
 BUY  = "BUY"
@@ -164,6 +168,8 @@ STOCK_ASSETS = {
 # Validado en backtest 2y (2024-2026):
 # Si retorno vs prev_close > SIGNAL_THRESHOLD a las SIGNAL_HOUR_ET → WR=92%+
 SIGNAL_THRESHOLD = 0.005   # 0.5% vs cierre anterior → señal significativa
+SIGNAL_FETCH_TIMEOUT_SECONDS = 8.0
+TRADINGVIEW_SCAN_URL = "https://scanner.tradingview.com/america/scan"
 SIGNAL_HOUR_ET   = 11      # 11AM ET (1.5h después del open = señal más sólida)
 
 # Ventana de entrada (entre SIGNAL_HOUR_ET y END_HOUR_ET)
@@ -261,7 +267,7 @@ class AutoStocksEngine:
         self._day_reset    = datetime.now(timezone.utc).date()
         mode_str = "LOG_ONLY (validacion)" if STOCKS_LOG_ONLY else "LIVE"
         logging.info(
-            f"{TAG} v1.1 iniciado | {len(STOCK_ASSETS)} activos | "
+            f"{TAG} v1.2 iniciado | {len(STOCK_ASSETS)} activos | "
             f"window={ENTRY_WINDOW_START_UTC}-{ENTRY_WINDOW_END_UTC}UTC ({ENTRY_WINDOW_START_UTC-4}AM-{ENTRY_WINDOW_END_UTC-4}PM ET) | "
             f"max_daily=${MAX_DAILY_BUDGET:.0f} | max_stake=${MAX_STAKE_PER_TRADE:.2f} | "
             f"WR_backtest=92% | MODO={mode_str}"
@@ -314,24 +320,11 @@ class AutoStocksEngine:
 
     def _is_market_hours(self, dt: datetime) -> bool:
         """True si estamos en horario de mercado US (lunes-viernes, 9AM-4PM ET aprox)."""
-        if dt.weekday() >= 5:  # sábado o domingo
-            return False
-        hour_utc = dt.hour
-        # Ventana de evaluación: después de las 11AM ET (~15 UTC en EDT)
-        return ENTRY_WINDOW_START_UTC <= hour_utc < ENTRY_WINDOW_END_UTC
+        return in_et_window(dt, SIGNAL_HOUR_ET, 15)
 
     def _secs_to_next_market(self, now: datetime) -> int:
         """Segundos hasta la próxima ventana de mercado."""
-        next_open = now.replace(hour=ENTRY_WINDOW_START_UTC, minute=5, second=0, microsecond=0)
-        if now >= next_open:
-            # Ya pasó la ventana de hoy → ir al próximo día hábil
-            days_ahead = 1
-            next_open = (now + timedelta(days=days_ahead)).replace(
-                hour=ENTRY_WINDOW_START_UTC, minute=5, second=0, microsecond=0)
-        # Si el día calculado es fin de semana, avanzar al lunes
-        while next_open.weekday() >= 5:
-            next_open += timedelta(days=1)
-        return max(60, int((next_open - now).total_seconds()))
+        return seconds_until_et_window(now, SIGNAL_HOUR_ET)
 
     # ── Evaluación de señales ─────────────────────────────────────────────────
 
@@ -383,8 +376,7 @@ class AutoStocksEngine:
         risk_info = f" [risk×{risk_mult:.0%}]" if risk_mult < 1.0 else ""
         logging.info(f"{TAG} evaluando activos | budget restante: ${remaining:.2f}/${MAX_DAILY_BUDGET:.0f}{risk_info}")
 
-        # Descargar datos de forma lazy (1 descarga para todos)
-        loop = asyncio.get_event_loop()
+        signals = await self._get_signals_batch()
 
         for sym, cfg in STOCK_ASSETS.items():
             try:
@@ -397,8 +389,7 @@ class AutoStocksEngine:
                     logging.info(f"{TAG} {sym} SKIP — bloqueado por calendario de riesgo ({today_str})")
                     continue
 
-                # Calcular señal en executor para no bloquear event loop
-                signal_ret = await loop.run_in_executor(None, self._get_signal, sym)
+                signal_ret = signals.get(sym)
 
                 if signal_ret is None:
                     continue
@@ -466,10 +457,96 @@ class AutoStocksEngine:
 
                 # Ejecutar trade
                 logging.info(f"{TAG} SEÑAL {sym}: ret={signal_ret:+.2%} → {direction} | stake=${stake:.2f} | price={price:.3f}")
-                await self._place_order(sym, direction, token_id, price, stake, market["title"])
+                await self._place_order(
+                    sym, direction, token_id, price, stake, market["title"],
+                    market.get("tick_size", "0.01"),
+                )
 
             except Exception as e:
                 logging.error(f"{TAG} error evaluando {sym}: {e}")
+
+    async def _get_signals_batch(self) -> dict[str, Optional[float]]:
+        """Fetch all stock moves in one TradingView scanner request."""
+        tickers = [f"NASDAQ:{sym}" for sym in STOCK_ASSETS]
+        body = {
+            "symbols": {"tickers": tickers, "query": {"types": []}},
+            "columns": ["close", "change"],
+        }
+        session = await self._get_session()
+        try:
+            async with session.post(
+                TRADINGVIEW_SCAN_URL,
+                json=body,
+                timeout=aiohttp.ClientTimeout(total=SIGNAL_FETCH_TIMEOUT_SECONDS),
+            ) as resp:
+                if resp.status != 200:
+                    logging.warning(f"{TAG} TradingView HTTP {resp.status}")
+                    return {}
+                payload = await resp.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            logging.warning(f"{TAG} TradingView DATA-TIMEOUT/error: {exc}")
+            return {}
+
+        signals: dict[str, Optional[float]] = {}
+        for row in payload.get("data", []):
+            try:
+                sym = row["s"].split(":", 1)[1]
+                current, change_pct = map(float, row["d"][:2])
+                ret = change_pct / 100.0
+                previous = current / (1.0 + ret)
+                logging.info(
+                    f"{TAG} {sym}: prev_close=${previous:.2f} | "
+                    f"current=${current:.2f} | ret={ret:+.2%}"
+                )
+                signals[sym] = ret if abs(ret) >= SIGNAL_THRESHOLD else None
+            except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):
+                continue
+        return signals
+
+    async def _get_signal_async(self, sym: str) -> Optional[float]:
+        """Return the 11AM ET momentum signal from Yahoo's chart endpoint."""
+        session = await self._get_session()
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
+        params = {"range": "5d", "interval": "1h", "includePrePost": "false"}
+        try:
+            async with session.get(url, params=params) as resp:
+                if resp.status != 200:
+                    logging.warning(f"{TAG} {sym} Yahoo HTTP {resp.status}")
+                    return None
+                payload = await resp.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            logging.warning(f"{TAG} error Yahoo {sym}: {exc}")
+            return None
+
+        try:
+            result = payload["chart"]["result"][0]
+            timestamps = result["timestamp"]
+            closes = result["indicators"]["quote"][0]["close"]
+            bars = [
+                (datetime.fromtimestamp(ts, timezone.utc).astimezone(ET), float(close))
+                for ts, close in zip(timestamps, closes)
+                if close is not None
+            ]
+            trading_days = sorted({stamp.date() for stamp, _ in bars})
+            today = datetime.now(timezone.utc).astimezone(ET).date()
+            previous_days = [day for day in trading_days if day < today]
+            today_bars = [(stamp, close) for stamp, close in bars if stamp.date() == today]
+            if not previous_days or not today_bars:
+                return None
+            prev_day = previous_days[-1]
+            prev_close = [close for stamp, close in bars if stamp.date() == prev_day][-1]
+            current_stamp, current_price = today_bars[-1]
+            if current_stamp.hour < SIGNAL_HOUR_ET:
+                return None
+            ret = (current_price / prev_close) - 1
+            logging.info(
+                f"{TAG} {sym}: prev_close=${prev_close:.2f} | "
+                f"current=${current_price:.2f} | ret={ret:+.2%}"
+            )
+            return ret if abs(ret) >= SIGNAL_THRESHOLD else None
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            logging.warning(f"{TAG} respuesta Yahoo invalida {sym}: {exc}")
+            return None
 
     def _get_signal(self, sym: str) -> Optional[float]:
         """
@@ -549,6 +626,32 @@ class AutoStocksEngine:
         """
         session = await self._get_session()
         try:
+            slug_prefixes = ("ndx", "qqq") if sym == "QQQ" else (sym.lower(),)
+            spec = TradFiAssetSpec(sym, tuple(keywords), slug_prefixes)
+            contract = await discover_daily_contract(
+                session, spec, datetime.now(timezone.utc).astimezone(ET).date()
+            )
+            if contract:
+                try:
+                    from core.clob_book_cache import get_clob_book_cache
+                    get_clob_book_cache().subscribe([contract.token_up, contract.token_down])
+                except Exception:
+                    pass
+                end_ts = datetime.fromisoformat(
+                    contract.end_date.replace("Z", "+00:00")
+                ).timestamp()
+                return {
+                    "title": contract.title,
+                    "token_yes": contract.token_up,
+                    "token_no": contract.token_down,
+                    "condition": "",
+                    "market_type": "updown_daily",
+                    "remaining_h": max(0.0, (end_ts - time.time()) / 3600),
+                    "tick_size": contract.tick_size,
+                    "liquidity": contract.liquidity,
+                    "slug": contract.slug,
+                }
+
             params = {"active": "true", "limit": "500", "closed": "false",
                       "order": "volume", "ascending": "false"}
             async with session.get(
@@ -722,7 +825,8 @@ class AutoStocksEngine:
     # ── Order execution ───────────────────────────────────────────────────────
 
     async def _place_order(self, sym: str, direction: str, token_id: str,
-                           price: float, stake: float, title: str):
+                           price: float, stake: float, title: str,
+                           tick_size: str = "0.01"):
         """
         Coloca orden FOK en Polymarket CLOB.
         v1.1 fixes:
@@ -766,7 +870,7 @@ class AutoStocksEngine:
                     None,
                     lambda: self._client.create_order(
                         order_args,
-                        PartialCreateOrderOptions(tick_size="0.01"),  # v1.1: string not float
+                        PartialCreateOrderOptions(tick_size=tick_size),
                     ),
                 )
             except Exception as e:

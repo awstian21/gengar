@@ -34,14 +34,14 @@ import asyncio
 import json
 import logging
 import math
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 import aiohttp
-from py_clob_client.client import ClobClient
-from py_clob_client.clob_types import OrderArgs, OrderType, PartialCreateOrderOptions
+from typing import Any
 
 from core.config import CONFIG
 from engine.modules.risk_manager import KillSwitch
@@ -174,13 +174,41 @@ class AutoBTC:
     # Clase-nivel: maximo ID de evento conocido (se actualiza en runtime)
     _event_scan_max_id: int = 403500   # seed actualizado 2026-04-21 — mercados reales en 403000+ (PAUSADO — no abrir posiciones sin revisión)
 
-    def __init__(self, client: ClobClient, kill_switch: KillSwitch):
+    @staticmethod
+    def should_consider_daily_fallback() -> bool:
+        """The live pilot is restricted to the validated 5m/15m market family."""
+        return False
+
+    def __init__(
+        self,
+        client: Any,
+        kill_switch: KillSwitch,
+        status_file: Optional[str] = None,
+    ):
         self.client = client
         self.ks     = kill_switch
+        self._live_pilot = (
+            not CONFIG.dry_run
+            and os.environ.get("LIVE_PILOT", "false").lower() == "true"
+        )
+        self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if self._live_pilot else SUPPORTED_ASSETS
+        self._positions_file = (
+            "logs/auto_btc_positions_live_pilot.json" if self._live_pilot else POSITIONS_FILE
+        )
+        self._journal_file = (
+            "logs/auto_btc_journal_live_pilot.jsonl" if self._live_pilot else JOURNAL_FILE
+        )
+        self._status_file = status_file or (
+            "logs/auto_btc_status_live_pilot.json" if self._live_pilot else "logs/auto_btc_status.json"
+        )
+        self._status: dict[str, object] = {}
 
         self._deployed_usdc:  float = 0.0
         self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
         self._recent_signals: set[str] = set()      # token_ids operados recientemente
+        self._scan_day = ""
+        self._scans_today = 0
+        self._raw_signals_today = 0
         # Pre-populate from journal so dedup survives restarts (key = market title)
         self._journaled_resolved: set[str] = self._load_journaled_resolved()
 
@@ -196,16 +224,24 @@ class AutoBTC:
         self._session: Optional[aiohttp.ClientSession] = None
 
         # Presupuesto por asset (no comparte budget)
-        self._asset_deployed: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+        self._asset_deployed: dict[str, float] = {a: 0.0 for a in self._assets}
 
         # Pérdidas del día por asset — para MAX_LOSS_PER_ASSET guard
-        self._asset_losses_today: dict[str, float] = {a: 0.0 for a in SUPPORTED_ASSETS}
+        self._asset_losses_today: dict[str, float] = {a: 0.0 for a in self._assets}
         self._losses_day: str = ""   # fecha YYYY-MM-DD para reset diario
 
-        assets_str = "+".join(SUPPORTED_ASSETS.keys())
+        assets_str = "+".join(self._assets.keys())
         logging.info(
             f"[AUTO_BTC] Iniciado v13.MA multi-asset | Budget=${TOTAL_BUDGET} "
             f"| Assets: {assets_str} | BB+StochRSI+VOL + SMA5 | Dual-TF: ON"
+        )
+        self._write_status(
+            phase="boot",
+            mode="LIVE_PILOT" if self._live_pilot else ("DRY_RUN" if CONFIG.dry_run else "LIVE"),
+            assets=list(self._assets.keys()),
+            last_action="boot",
+            scans_today=0,
+            raw_signals_today=0,
         )
 
     # ── Utilities ─────────────────────────────────────────────────────────────
@@ -506,22 +542,37 @@ class AutoBTC:
 
     # ── Descubrimiento de mercados ────────────────────────────────────────────
 
+    @staticmethod
+    def _updown_event_slugs(asset_keywords: list, timeframe: str, now_ts: float) -> list[str]:
+        """Return current/nearby deterministic Gamma slugs in chronological order."""
+        joined = " ".join(asset_keywords).lower()
+        if "eth" in joined or "ether" in joined:
+            asset = "eth"
+        elif "sol" in joined:
+            asset = "sol"
+        elif "xrp" in joined:
+            asset = "xrp"
+        else:
+            asset = "btc"
+
+        window_s = 300 if timeframe == "5m" else 900
+        anchor = int(now_ts) // window_s * window_s
+        return [
+            f"{asset}-updown-{timeframe}-{anchor + offset * window_s}"
+            for offset in (-1, 0, 1, 2)
+        ]
+
     async def _scan_btc_updown_events(
         self,
         asset_keywords: list = None,
+        timeframe: str = "15m",
         scan_window: int = 6000,
         step: int = 50,
     ) -> list:
         """
-        v13 FIX: El endpoint Gamma /markets NO indexa los mercados 'Bitcoin Up or Down'
-        de corto plazo. Estos existen solo en Gamma /events/{id} con IDs altos
-        (ej. 378000-382000+ para Abril 2026).
-
-        Escanea IDs hacia atras desde _event_scan_max_id en pasos de `step`,
-        retorna lista de mercados abiertos con tiempo restante adecuado.
-
-        Cada scan cubre ~scan_window IDs = ~2-3 dias de eventos.
-        Con step=50 y 6000 IDs -> 120 requests * ~50ms = ~6s (async no bloquea).
+        v19: Discover short-window markets by deterministic time-based slug.
+        Four bounded requests replace the stale numeric-ID sweep (up to 120
+        requests), so newly-created windows are found without runtime drift.
         """
         if asset_keywords is None:
             asset_keywords = ["btc", "bitcoin"]
@@ -533,29 +584,17 @@ class AutoBTC:
         now_ts  = time.time()
         results = []
 
-        # Rango de scan: desde max_id+500 hacia atras
-        start_id = AutoBTC._event_scan_max_id + 500
-        end_id   = max(0, start_id - scan_window)
+        slugs = self._updown_event_slugs(asset_keywords, timeframe, now_ts)
+        reqs = [
+            session.get(
+                f"{GAMMA_API}/events/slug/{slug}",
+                timeout=aiohttp.ClientTimeout(total=4),
+            )
+            for slug in slugs
+        ]
+        responses = await asyncio.gather(*reqs, return_exceptions=True)
 
-        tasks = []
-        ids_to_check = list(range(start_id, end_id, -step))
-
-        # Fetch concurrente en batches de 20
-        BATCH = 20
-        for i in range(0, len(ids_to_check), BATCH):
-            batch = ids_to_check[i:i+BATCH]
-            reqs  = []
-            for eid in batch:
-                reqs.append(session.get(
-                    f"{GAMMA_API}/events/{eid}",
-                    timeout=aiohttp.ClientTimeout(total=4),
-                ))
-
-            # gather responses
-            import asyncio
-            responses = await asyncio.gather(*reqs, return_exceptions=True)
-
-            for eid, resp in zip(batch, responses):
+        for slug, resp in zip(slugs, responses):
                 try:
                     if isinstance(resp, Exception):
                         continue
@@ -571,10 +610,6 @@ class AutoBTC:
                     is_updown = "up or down" in title
                     if not (is_btc and is_updown):
                         continue
-
-                    # Update max known ID
-                    if eid > AutoBTC._event_scan_max_id:
-                        AutoBTC._event_scan_max_id = eid
 
                     for mkt in event.get("markets", []):
                         if mkt.get("closed", False):
@@ -617,15 +652,15 @@ class AutoBTC:
                             "end_time":       end_ts,
                             "secs_remaining": secs_remaining,
                             "slug":           event.get("ticker") or event.get("slug") or "",
-                            "event_id":       eid,
+                            "event_id":       int(event.get("id") or 0),
                             "liquidity":      liq,
                         })
                 except Exception:
                     continue
 
         logging.info(
-            f"[AUTO_BTC] event-scan [{end_id}-{start_id}] step={step}: "
-            f"{len(results)} mercados open | max_id={AutoBTC._event_scan_max_id}"
+            f"[AUTO_BTC] slug-scan {timeframe} ({len(slugs)} requests): "
+            f"{len(results)} mercados open"
         )
         return results
 
@@ -643,12 +678,13 @@ class AutoBTC:
         try:
             candidates = await self._scan_btc_updown_events(
                 asset_keywords=asset_keywords,
+                timeframe=timeframe,
             )
 
             if not candidates:
                 logging.info(
                     f"[AUTO_BTC] _find_active_market: 0 candidatos {timeframe} "
-                    f"({'+'.join(asset_keywords)}) | max_event_id={AutoBTC._event_scan_max_id}"
+                    f"({'+'.join(asset_keywords)})"
                 )
                 return None
 
@@ -921,9 +957,29 @@ class AutoBTC:
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
+        if self._live_pilot:
+            allow_single_tf_sma5 = signal_name == "SMA5_15M_BTC"
+            allow_single_tf_rsi = signal_name == "RSI_15M_BTC"
+            if not dual_tf and not (allow_single_tf_sma5 or allow_single_tf_rsi):
+                self._write_status(
+                    phase="trade_gate",
+                    signal=signal_name,
+                    last_action="skip_live_pilot_gate",
+                    reason="requires_dual_tf",
+                )
+                logging.info(
+                    f"[AUTO_BTC] PILOT SKIP {signal_name} — requiere confirmación dual-TF"
+                )
+                return
+            if allow_single_tf_sma5 and not dual_tf:
+                stake = min(stake, 2.0)
+            else:
+                stake = min(stake, 1.0)
+
         # Kill switch check
         killed = await self.ks.check(0.0, 0.0)
         if killed:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_kill_switch", reason="kill_switch")
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — kill switch activo")
             return
 
@@ -934,6 +990,7 @@ class AutoBTC:
                                  for p in TG_STATE.get("open_positions", {}).values())
             wallet_bal = TG_STATE.get("balance", 170.0)
             if wallet_bal > 0 and (total_deployed + stake) / wallet_bal > 0.85:
+                self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_global_deploy_cap", reason="global_deploy_cap")
                 logging.info(f"[AUTO_BTC] SKIP {signal_name} — global deploy "
                              f"${total_deployed:.0f}+${stake:.0f} > 85% of ${wallet_bal:.0f}")
                 return
@@ -942,6 +999,7 @@ class AutoBTC:
 
         # Budget check
         if self._budget_remaining() < stake:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_budget", reason="budget_insuficiente")
             logging.warning(
                 f"[AUTO_BTC] SKIP {signal_name} — budget insuficiente "
                 f"(restante=${self._budget_remaining():.2f})"
@@ -949,9 +1007,11 @@ class AutoBTC:
             return
 
         # Max open positions
-        if len(self._open_positions) >= MAX_OPEN_POS:
+        max_open = 1 if self._live_pilot else MAX_OPEN_POS
+        if len(self._open_positions) >= max_open:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_max_open_positions", reason="max_open_positions")
             logging.info(
-                f"[AUTO_BTC] SKIP {signal_name} — max {MAX_OPEN_POS} posiciones abiertas"
+                f"[AUTO_BTC] SKIP {signal_name} — max {max_open} posiciones abiertas"
             )
             return
 
@@ -965,6 +1025,7 @@ class AutoBTC:
 
         # Price filter
         if not (MIN_ENTRY_PRICE <= price <= MAX_ENTRY_PRICE):
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_price_band", reason="price_out_of_band", market_price=round(float(price), 3))
             logging.info(
                 f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
                 f"| price={price:.3f} | ATR={atr:.0f} "
@@ -984,6 +1045,7 @@ class AutoBTC:
         ev  = stake * (win_prob * (1.0 - price) - (1.0 - win_prob) * price) - fee
 
         if ev < MIN_EV_USDC:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_low_ev", reason="ev_below_floor", ev=round(float(ev), 4), market_price=round(float(price), 3))
             logging.info(
                 f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
                 f"| price={price:.3f} | ATR={atr:.0f} "
@@ -991,7 +1053,13 @@ class AutoBTC:
             )
             return
 
-        # PRECISION FIX v2: Use integer arithmetic to guarantee
+        # The official SDK accepts an exact USDC amount for a market order.
+        # Keep legacy precision handling only for the obsolete client path.
+        if hasattr(self.client, "place_market_order"):
+            stake_floor = round(float(stake), 2)
+            size = 0.0
+        else:
+            # PRECISION FIX v2: Use integer arithmetic to guarantee
         # maker_amount (USDC) has exactly ≤2 decimal places AND
         # taker_amount (shares) has exactly ≤4 decimal places.
         #
@@ -1002,22 +1070,23 @@ class AutoBTC:
         #   maker = P_cents × S_ten_k / 1_000_000  → exact 2-decimal iff P_cents × S_ten_k % 10000 == 0
         #   i.e. S_ten_k must be a multiple of 10000 / gcd(P_cents, 10000)
         # Equivalent: find largest valid maker_cents ≤ stake such that maker_cents / P_cents is exact.
-        price = round(price, 2)
-        P_cents = round(price * 100)          # price in cents (integer, e.g. 51 for $0.51)
-        stake_cents = round(stake * 100)      # target stake in cents (e.g. 75 for $0.75)
+            price = round(price, 2)
+            P_cents = round(price * 100)
+            stake_cents = round(stake * 100)
 
-        d = math.gcd(P_cents, 10000)
-        step_cents = P_cents // d             # minimum USDC step for valid orders at this price
-        n_steps = int(stake_cents) // step_cents
-        if n_steps == 0:
-            n_steps = 1
-        actual_maker_cents = n_steps * step_cents
+            d = math.gcd(P_cents, 10000)
+            step_cents = P_cents // d
+            n_steps = int(stake_cents) // step_cents
+            if n_steps == 0:
+                n_steps = 1
+            actual_maker_cents = n_steps * step_cents
 
-        stake_floor = actual_maker_cents / 100    # USDC to deploy (2-decimal guaranteed)
-        size = round(actual_maker_cents / P_cents, 4)  # shares (4-decimal, exact rational)
+            stake_floor = actual_maker_cents / 100
+            size = round(actual_maker_cents / P_cents, 4)
 
         MIN_ORDER_USDC = 1.00
         if stake_floor < MIN_ORDER_USDC:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_min_order", reason="below_clob_min_order", adjusted_stake=round(float(stake_floor), 2))
             logging.info(
                 f"[AUTO_BTC] SKIP {signal_name} — stake ajustado ${stake_floor:.2f} "
                 f"< ${MIN_ORDER_USDC} mínimo CLOB (price={price:.2f} step=${step_cents/100:.2f})"
@@ -1033,35 +1102,37 @@ class AutoBTC:
         order_id = "DRY_RUN"
         if not CONFIG.dry_run:
             try:
+                from core.polymarket_execution import submit_fok_buy
+
                 loop  = asyncio.get_event_loop()
-                order = await loop.run_in_executor(
+                accepted, order_id, rejection_reason = await loop.run_in_executor(
                     None,
-                    lambda: self.client.create_order(
-                        OrderArgs(token_id=token_id, price=price, size=size, side=BUY),
-                        options=PartialCreateOrderOptions(tick_size="0.01"),
+                    lambda: submit_fok_buy(
+                        self.client,
+                        token_id=token_id,
+                        amount=stake_floor,
+                        max_price=price,
                     ),
                 )
-                resp = await loop.run_in_executor(
-                    None,
-                    lambda: self.client.post_order(order, OrderType.FOK),
-                )
-                if not resp.get("success"):
+                if not accepted:
+                    self._write_status(phase="trade_post", signal=signal_name, last_action="order_rejected", reason=rejection_reason)
                     logging.warning(
-                        f"[AUTO_BTC] Orden rechazada: {resp.get('errorMsg')}"
+                        f"[AUTO_BTC] Orden rechazada: {rejection_reason}"
                     )
                     return
-                order_id = resp.get("orderID", "")
                 logging.info(
                     f"[AUTO_BTC] ORDER FILLED  {signal_name} -> {title[:35]}  "
                     f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
                 )
             except Exception as e:
+                self._write_status(phase="trade_post", signal=signal_name, last_action="order_exception", reason=str(e))
                 logging.warning(f"[AUTO_BTC] _place_trade CLOB error: {e}")
                 return
 
         # Reserve in global budget
         ok = await _gb.reserve(token_id, stake, "AutoBTC")
         if not ok:
+            self._write_status(phase="trade_post", signal=signal_name, last_action="skip_global_budget", reason="global_budget_agotado")
             logging.info(f"[AUTO_BTC] SKIP — GlobalBudget agotado")
             return
 
@@ -1081,6 +1152,16 @@ class AutoBTC:
         }
         self._open_positions[token_id] = pos_dict
         self._save_positions()  # persist after opening
+        self._write_status(
+            phase="trade_open",
+            signal=signal_name,
+            last_action="trade_opened",
+            title=title,
+            direction=direction,
+            market_price=round(float(price), 3),
+            stake=round(float(stake), 2),
+            dual_tf=bool(dual_tf),
+        )
         # v9: sync to TG_STATE so dashboard sees auto positions + capital util
         try:
             from engine.modules.tg_commands import TG_STATE
@@ -1115,6 +1196,27 @@ class AutoBTC:
             "dual_tf":      dual_tf,
             "order_id":     order_id,
         })
+        from core.telegram_alerts import notify_trade_opened
+        notify_trade_opened({
+            "asset": title,
+            "direction": direction,
+            "size_usdc": stake,
+            "entry_price": price,
+            "strategy": "AUTO_BTC",
+        })
+        try:
+            from core.event_bus import bus
+            await bus.publish("TRADE_OPENED", {
+                "token_id": token_id,
+                "asset": title,
+                "direction": direction,
+                "size_usdc": stake,
+                "entry_price": price,
+                "ev_net": ev,
+                "strategy": "AUTO_BTC",
+            })
+        except Exception as event_error:
+            logging.warning(f"[AUTO_BTC] open event publish error: {event_error}")
 
     # ── Logica de evaluacion de senales ───────────────────────────────────────
 
@@ -1152,10 +1254,36 @@ class AutoBTC:
             pass
 
         signals = self._get_signals(candles_15m, candles_5m)
+        self._record_scan(signals)
         hour    = signals["hour_utc"]
         atr_15m = signals["atr_15m"] or 0.0
+        dual_tf         = signals["dual_tf"]
+        high_conviction = signals["high_conviction"]
+        last_close_15m = candles_15m[-2]["close"] if len(candles_15m) >= 2 else candles_15m[-1]["close"]
+
+        self._write_status(
+            phase="signals",
+            asset=asset_name,
+            symbol=symbol,
+            hour_utc=hour,
+            price=round(float(last_close_15m), 2),
+            atr_15m=round(float(atr_15m), 2),
+            rsi_15m=round(float(signals.get("rsi_val_15m") or 0.0), 2) if signals.get("rsi_val_15m") is not None else None,
+            quiet_market=bool(signals.get("quiet_market")),
+            vol_ok_15m=bool(signals.get("vol_ok_15m")),
+            vol_ok_5m=bool(signals.get("vol_ok_5m")),
+            bb_15m=signals.get("bb_stochrsi_15m"),
+            sma5_15m=signals.get("sma5_15m"),
+            rsi_signal_15m=signals.get("rsi_15m"),
+            bb_5m=signals.get("bb_stochrsi_5m"),
+            dual_tf=bool(dual_tf),
+            last_action="signals_ready",
+            scans_today=self._scans_today,
+            raw_signals_today=self._raw_signals_today,
+        )
 
         if signals["excluded_hour"]:
+            self._write_status(last_action="skip_excluded_hour", reason=f"excluded_hour_{hour}")
             return  # ya logueado en el primer asset
 
         # v8: ATR como % del precio (portable entre assets)
@@ -1163,16 +1291,18 @@ class AutoBTC:
         # Usamos el check del propio _get_signals — si no hay señal, no hay trade
         # El log de skip ya ocurre dentro de _get_signals si no pasa el filtro ATR_PCT
 
-        dual_tf         = signals["dual_tf"]
-        high_conviction = signals["high_conviction"]
-
         # ── MAX_LOSS_PER_ASSET guard: reset diario y check ────────────────────
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         if self._losses_day != today_str:
             self._losses_day = today_str
-            self._asset_losses_today = {a: 0.0 for a in SUPPORTED_ASSETS}
+            self._asset_losses_today = {a: 0.0 for a in self._assets}
             logging.info(f"[AUTO_BTC] Nuevo día {today_str} — pérdidas por asset reseteadas")
         if self._asset_losses_today.get(asset_name, 0.0) >= MAX_LOSS_PER_ASSET:
+            self._write_status(
+                last_action="skip_daily_loss_cap",
+                reason=f"{asset_name}_daily_loss_cap",
+                daily_loss=round(self._asset_losses_today[asset_name], 2),
+            )
             logging.info(
                 f"{tag} MAX_LOSS_PER_ASSET alcanzado "
                 f"(${self._asset_losses_today[asset_name]:.2f} >= ${MAX_LOSS_PER_ASSET}) "
@@ -1187,6 +1317,7 @@ class AutoBTC:
         vol_ok = signals["vol_ok_15m"]
         if sig_bb is not None:
             if not vol_ok:
+                self._write_status(last_action="skip_bb_no_volume", reason=f"{asset_name}_bb_no_volume", signal=sig_bb)
                 logging.info(
                     f"{tag} SIGNAL {sig_bb} BB_STOCHRSI | skip: vol sin spike "
                     f"(vol_ok={vol_ok})"
@@ -1198,6 +1329,7 @@ class AutoBTC:
                 # Para activar live: cambiar el `True` siguiente a `False` directamente en código.
                 _OPT01_PAPER_LOCKED = True  # PAPER LOCK — irrompible vía env var
                 if signals.get("quiet_market", False) and _OPT01_PAPER_LOCKED:
+                    self._write_status(last_action="skip_opt01_paper_lock", reason=f"{asset_name}_quiet_market_paper_lock", signal=signal_name)
                     logging.info(
                         f"{tag} [PAPER-OPT01] {signal_name} — quiet market (ATR_pct<0.002, "
                         f"mult={VOL_SPIKE_MULT_QUIET}x). dir={sig_bb} — PAPER LOCKED en código."
@@ -1205,6 +1337,7 @@ class AutoBTC:
                 else:
                     market = await self._find_active_market(sig_bb, "15m", asset_keywords=asset_kw)
                     if market is None:
+                        self._write_status(last_action="skip_bb_no_market_15m", reason=f"{asset_name}_bb_no_market_15m", signal=signal_name)
                         logging.info(f"{tag} SIGNAL {sig_bb} ({signal_name}) | skip: no hay mercado activo 15m")
                     else:
                         token_id = market["token_id_yes"] if sig_bb == "UP" else market["token_id_no"]
@@ -1222,6 +1355,7 @@ class AutoBTC:
         if sig_sma is not None and sig_sma not in executed_directions:
             market = await self._find_active_market(sig_sma, "15m", asset_keywords=asset_kw)
             if market is None:
+                self._write_status(last_action="skip_sma_no_market_15m", reason=f"{asset_name}_sma_no_market_15m", signal=f"SMA5_15M_{asset_name}")
                 logging.info(f"{tag} SIGNAL {sig_sma} SMA5_15M | skip: no hay mercado activo 15m")
             else:
                 token_id = market["token_id_yes"] if sig_sma == "UP" else market["token_id_no"]
@@ -1242,12 +1376,14 @@ class AutoBTC:
         if sig_5m is not None and sig_5m not in executed_directions and vol_5m:
             market_5m = await self._find_active_market(sig_5m, "5m", asset_keywords=asset_kw)
             if market_5m is None:
+                self._write_status(last_action="skip_bb_no_market_5m", reason=f"{asset_name}_bb_no_market_5m", signal=f"BB_5M_{asset_name}")
                 logging.info(f"{tag} SIGNAL {sig_5m} BB_5M | skip: no hay mercado activo 5m")
             else:
                 token_id = market_5m["token_id_yes"] if sig_5m == "UP" else market_5m["token_id_no"]
                 price    = await self._get_market_price(token_id)
                 if price is not None:
                     if price > MAX_ENTRY_PRICE_5M:
+                        self._write_status(last_action="skip_5m_price_too_high", reason=f"{asset_name}_5m_price_too_high", signal=f"BB_5M_{asset_name}", market_price=round(float(price), 3))
                         logging.info(
                             f"{tag} SIGNAL {sig_5m} BB_5M | skip: precio {price:.3f} "
                             f"> max 5m {MAX_ENTRY_PRICE_5M} (15m threshold {MAX_ENTRY_PRICE})"
@@ -1264,6 +1400,7 @@ class AutoBTC:
         if sig_rsi is not None and sig_rsi not in executed_directions:
             market = await self._find_active_market(sig_rsi, "15m", asset_keywords=asset_kw)
             if market is None:
+                self._write_status(last_action="skip_rsi_no_market_15m", reason=f"{asset_name}_rsi_no_market_15m", signal=f"RSI_15M_{asset_name}")
                 logging.info(f"{tag} RSI={signals.get('rsi_val_15m', 0) or 0:.1f} signal {sig_rsi} | skip: no hay mercado activo 15m")
             else:
                 token_id = market["token_id_yes"] if sig_rsi == "UP" else market["token_id_no"]
@@ -1276,9 +1413,12 @@ class AutoBTC:
                     )
                     executed_directions.add(sig_rsi)
 
-        # ── Daily BTC price markets — fallback when no intraday market found ──
-        # Only applies for BTC asset (this module is BTC-only)
-        if asset_name == "BTC" and not executed_directions:
+        # Legacy daily fallback is disabled for the 5m/15m live pilot.
+        if (
+            asset_name == "BTC"
+            and not executed_directions
+            and self.should_consider_daily_fallback()
+        ):
             btc_price_now = candles_15m[-1]["close"] if candles_15m else None
             if btc_price_now:
                 daily_market = await self._find_daily_btc_market(float(btc_price_now))
@@ -1290,6 +1430,13 @@ class AutoBTC:
                         "rsi_signal_15m":  signals.get("rsi_15m"),
                     }
                     await self._handle_daily_market(daily_market, float(btc_price_now), daily_indicators)
+                else:
+                    self._write_status(last_action="idle_no_daily_market", reason="btc_no_daily_market")
+        elif asset_name == "BTC" and not executed_directions:
+            self._write_status(
+                last_action="idle_no_intraday_execution",
+                reason="btc_no_5m_15m_execution",
+            )
 
     async def _evaluate_signals(self) -> None:
         """v10: evalua señales para BTC (BTC-only desde v10)."""
@@ -1303,8 +1450,21 @@ class AutoBTC:
         logging.info(f"[AUTO_BTC] Evaluando señales hora UTC={hour_utc}")
         await asyncio.gather(*[
             self._evaluate_signals_for_asset(name, cfg)
-            for name, cfg in SUPPORTED_ASSETS.items()
+            for name, cfg in self._assets.items()
         ])
+
+    def _record_scan(self, signals: dict) -> None:
+        """Persist scan activity separately from executable orders."""
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if day != self._scan_day:
+            self._scan_day = day
+            self._scans_today = 0
+            self._raw_signals_today = 0
+        self._scans_today += 1
+        self._raw_signals_today += sum(
+            signals.get(name) is not None
+            for name in ("bb_stochrsi_15m", "sma5_15m", "rsi_15m", "bb_stochrsi_5m")
+        )
 
     # ── Monitor de posiciones ─────────────────────────────────────────────────
 
@@ -1339,10 +1499,14 @@ class AutoBTC:
                 title     = pos["title"]
                 direction = pos["direction"]
 
-                if won:
-                    pnl = size * (1.0 - entry_px) - stake * FEE_RATE * (1 - entry_px)
-                else:
-                    pnl = -stake
+                from core.auto_btc_reporting import settlement_pnl
+                pnl = settlement_pnl(
+                    stake=stake,
+                    entry_price=entry_px,
+                    recorded_size=size,
+                    won=won,
+                    fee_rate=FEE_RATE,
+                )
 
                 self._total_trades += 1
                 self._pnl_total    += pnl
@@ -1362,7 +1526,7 @@ class AutoBTC:
                     asyncio.create_task(self.ks.record_loss(abs(pnl)))
                     # Acumular pérdida del día por asset para MAX_LOSS_PER_ASSET
                     signal_name_pos = pos.get("signal_name", "")
-                    for asset_name in SUPPORTED_ASSETS:
+                    for asset_name in self._assets:
                         if asset_name in signal_name_pos.upper():
                             self._asset_losses_today[asset_name] = (
                                 self._asset_losses_today.get(asset_name, 0.0) + abs(pnl)
@@ -1397,6 +1561,27 @@ class AutoBTC:
                         "atr":          round(pos.get("atr", 0.0), 2),
                         "dual_tf":      pos.get("dual_tf", False),
                     })
+                    from core.telegram_alerts import notify_trade_closed
+                    notify_trade_closed({
+                        "asset": title,
+                        "direction": direction,
+                        "pnl_usdc": pnl,
+                        "strategy": "AUTO_BTC",
+                    })
+                    try:
+                        from core.event_bus import bus
+                        await bus.publish("TRADE_CLOSED", {
+                            "token_id": token_id,
+                            "asset": title,
+                            "direction": direction,
+                            "pnl_usdc": round(pnl, 4),
+                            "entry_price": entry_px,
+                            "exit_price": price,
+                            "duration_s": round(time.time() - pos.get("ts", time.time()), 1),
+                            "strategy": "AUTO_BTC",
+                        })
+                    except Exception as event_error:
+                        logging.warning(f"[AUTO_BTC] close event publish error: {event_error}")
                 else:
                     logging.debug(f"[AUTO_BTC] journal dedup — '{dedup_key[:40]}' ya registrado")
 
@@ -1447,7 +1632,7 @@ class AutoBTC:
     def _load_positions(self) -> dict:
         """Load open positions from disk on startup."""
         try:
-            path = Path(POSITIONS_FILE)
+            path = Path(self._positions_file)
             if path.exists():
                 data = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and data:
@@ -1460,7 +1645,7 @@ class AutoBTC:
     def _save_positions(self) -> None:
         """Persist open positions to disk after every change."""
         try:
-            path = Path(POSITIONS_FILE)
+            path = Path(self._positions_file)
             path.parent.mkdir(exist_ok=True)
             path.write_text(json.dumps(self._open_positions, default=str), encoding="utf-8")
         except Exception as e:
@@ -1470,12 +1655,22 @@ class AutoBTC:
 
     def _journal_write(self, entry: dict) -> None:
         try:
-            path = Path(JOURNAL_FILE)
+            path = Path(self._journal_file)
             path.parent.mkdir(exist_ok=True)
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry) + "\n")
         except Exception as e:
             logging.warning(f"[AUTO_BTC] journal_write error: {e}")
+
+    def _write_status(self, **fields) -> None:
+        try:
+            self._status.update(fields)
+            self._status["ts"] = int(time.time())
+            path = Path(self._status_file)
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(self._status, ensure_ascii=True), encoding="utf-8")
+        except Exception as e:
+            logging.debug(f"[AUTO_BTC] status_write error: {e}")
 
     # ── Loop principal ────────────────────────────────────────────────────────
 
@@ -1510,6 +1705,13 @@ class AutoBTC:
                             await self._evaluate_signals()
                         except Exception as e:
                             logging.warning(f"[AUTO_BTC] _evaluate_signals: {e}")
+                    else:
+                        self._write_status(
+                            phase="waiting_next_eval",
+                            last_action="waiting_entry_delay",
+                            secs_into_period=secs_into_period,
+                            next_eval_in_s=max(0, ENTRY_DELAY_S - secs_into_period),
+                        )
 
                 # Monitor de posiciones cada ciclo (30s efectivo via sleep)
                 try:
