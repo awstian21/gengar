@@ -84,6 +84,28 @@ def test_live_pilot_accepts_wallet_signer(monkeypatch):
     live_pilot._assert_wallet_signer()
 
 
+def test_live_pilot_enforces_one_dollar_order_limits(monkeypatch):
+    monkeypatch.setattr(auto_btc, "STAKE_NORMAL", 8.0)
+    monkeypatch.setattr(auto_btc, "STAKE_HIGH_CONV", 15.0)
+    monkeypatch.setattr(auto_btc, "STAKE_5M", 7.0)
+    monkeypatch.setattr(auto_btc, "STAKE_SMA5", 7.0)
+    monkeypatch.setattr(auto_btc, "STAKE_RSI", 6.0)
+    monkeypatch.setattr(auto_btc, "TOTAL_BUDGET", 300.0)
+    monkeypatch.setattr(auto_btc, "MAX_OPEN_POS", 16)
+    monkeypatch.setitem(auto_btc.SUPPORTED_ASSETS["BTC"], "budget", 55.0)
+
+    live_pilot._configure_pilot_limits()
+
+    assert auto_btc.STAKE_NORMAL == 1.0
+    assert auto_btc.STAKE_HIGH_CONV == 1.0
+    assert auto_btc.STAKE_5M == 1.0
+    assert auto_btc.STAKE_SMA5 == 1.0
+    assert auto_btc.STAKE_RSI == 1.0
+    assert auto_btc.TOTAL_BUDGET == 2.0
+    assert auto_btc.MAX_OPEN_POS == 1
+    assert auto_btc.SUPPORTED_ASSETS["BTC"]["budget"] == 1.0
+
+
 class _FakeKillSwitch:
     async def check(self, *_args):
         return False

@@ -8,6 +8,7 @@ import sys
 from core.config import CONFIG
 from core import live_bankroll
 from core.polymarket_execution import create_live_client
+from engine.modules import auto_btc as auto_btc_module
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 
@@ -25,12 +26,25 @@ def _assert_wallet_signer() -> None:
         raise RuntimeError("POLYMARKET_PRIVATE_KEY is invalid") from exc
 
 
+def _configure_pilot_limits() -> None:
+    """Apply the advertised small-capital limits before AutoBTC is created."""
+    auto_btc_module.STAKE_NORMAL = 1.0
+    auto_btc_module.STAKE_HIGH_CONV = 1.0
+    auto_btc_module.STAKE_5M = 1.0
+    auto_btc_module.STAKE_SMA5 = 1.0
+    auto_btc_module.STAKE_RSI = 1.0
+    auto_btc_module.TOTAL_BUDGET = 2.0
+    auto_btc_module.MAX_OPEN_POS = 1
+    auto_btc_module.SUPPORTED_ASSETS["BTC"]["budget"] = 1.0
+
+
 async def main() -> None:
     if CONFIG.dry_run or os.environ.get("LIVE_PILOT", "false").lower() != "true":
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
     if CONFIG.poly_signature_type != 3 or not CONFIG.poly_account_wallet_address:
         raise RuntimeError("deposit wallet configuration is incomplete")
     _assert_wallet_signer()
+    _configure_pilot_limits()
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
