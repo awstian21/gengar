@@ -20,6 +20,8 @@ class BotConfig:
     poly_api_passphrase: str
     poly_private_key:    str
     poly_funder_address: str
+    relayer_api_key:     str
+    relayer_api_key_address: str
     poly_signature_type: int
     polygon_rpc_url:     str
     telegram_token:      str
@@ -31,12 +33,15 @@ class BotConfig:
     haunter_budget_usdc: float
 
 def load_config() -> BotConfig:
+    relayer_api_key_address = _optional("RELAYER_API_KEY_ADDRESS")
     return BotConfig(
         poly_api_key        = _require("POLY_API_KEY"),
         poly_api_secret     = _require("POLY_API_SECRET"),
         poly_api_passphrase = _require("POLY_API_PASSPHRASE"),
         poly_private_key    = _require("POLY_PRIVATE_KEY"),
-        poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
+        poly_funder_address = _optional("POLY_FUNDER_ADDRESS", relayer_api_key_address),
+        relayer_api_key     = _optional("RELAYER_API_KEY"),
+        relayer_api_key_address = relayer_api_key_address,
         poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
         polygon_rpc_url     = _optional("POLYGON_RPC_URL", "https://polygon-rpc.com"),
         telegram_token      = _require("TELEGRAM_BOT_TOKEN"),
