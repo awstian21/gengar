@@ -4,6 +4,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from engine import live_pilot
 from engine.modules import auto_btc
 from engine.modules.auto_btc import AutoBTC
 
@@ -34,6 +35,46 @@ def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
                   status_file=str(tmp_path / "status.json"))
     assert bot._live_pilot is False
     assert "live_pilot" not in bot._positions_file
+
+
+def test_live_pilot_rejects_relayer_signer_mismatch(monkeypatch):
+    monkeypatch.setattr(
+        live_pilot,
+        "CONFIG",
+        replace(
+            live_pilot.CONFIG,
+            poly_private_key="private-key-not-used",
+            relayer_api_key_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
+        ),
+    )
+    monkeypatch.setattr(
+        live_pilot,
+        "_derive_signer_address",
+        lambda _private_key: "0x76622FF6E56d831337c781305772004440980B03",
+    )
+
+    try:
+        live_pilot._assert_account_identity()
+    except RuntimeError as exc:
+        assert "relayer key address does not match" in str(exc)
+    else:
+        raise AssertionError("expected signer mismatch to fail")
+
+
+def test_live_pilot_accepts_matching_relayer_signer(monkeypatch):
+    address = "0x176fe77794c6C3FedDEA38F0baa4f431D5E83318"
+    monkeypatch.setattr(
+        live_pilot,
+        "CONFIG",
+        replace(
+            live_pilot.CONFIG,
+            poly_private_key="private-key-not-used",
+            relayer_api_key_address=address,
+        ),
+    )
+    monkeypatch.setattr(live_pilot, "_derive_signer_address", lambda _private_key: address)
+
+    live_pilot._assert_account_identity()
 
 
 class _FakeKillSwitch:

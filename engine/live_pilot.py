@@ -13,11 +13,30 @@ from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 
 
+def _derive_signer_address(private_key: str) -> str:
+    from eth_account import Account
+
+    return Account.from_key(private_key).address
+
+
+def _assert_account_identity() -> None:
+    """Prevent mixing a new relayer key with an old account signer."""
+    if not CONFIG.relayer_api_key_address:
+        return
+    signer = _derive_signer_address(CONFIG.poly_private_key)
+    if signer.lower() != CONFIG.relayer_api_key_address.lower():
+        raise RuntimeError(
+            "relayer key address does not match POLY_PRIVATE_KEY signer: "
+            f"signer={signer} relayer={CONFIG.relayer_api_key_address}"
+        )
+
+
 async def main() -> None:
     if CONFIG.dry_run or os.environ.get("LIVE_PILOT", "false").lower() != "true":
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
     if CONFIG.poly_signature_type != 2 or not CONFIG.poly_funder_address:
         raise RuntimeError("proxy wallet configuration is incomplete")
+    _assert_account_identity()
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
