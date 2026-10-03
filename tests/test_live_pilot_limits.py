@@ -1,5 +1,7 @@
 import os
+import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from engine.modules import auto_btc
@@ -32,3 +34,112 @@ def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
                   status_file=str(tmp_path / "status.json"))
     assert bot._live_pilot is False
     assert "live_pilot" not in bot._positions_file
+
+
+class _FakeKillSwitch:
+    async def check(self, *_args):
+        return False
+
+
+class _FakeBudget:
+    def __init__(self, calls):
+        self.calls = calls
+
+    async def reserve(self, trade_id, amount, module):
+        self.calls.append(("reserve", trade_id, amount, module))
+        return True
+
+    async def release(self, trade_id):
+        self.calls.append(("release", trade_id))
+
+
+class _AcceptedClient:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def place_market_order(self, **kwargs):
+        self.calls.append(("place_market_order", kwargs))
+        return SimpleNamespace(ok=True, order_id="order-1")
+
+
+class _RejectedClient:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def place_market_order(self, **kwargs):
+        self.calls.append(("place_market_order", kwargs))
+        return SimpleNamespace(ok=False, message="no fill")
+
+
+async def _noop_publish(*_args, **_kwargs):
+    return None
+
+
+def test_autobtc_reserves_before_live_order_and_persists(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+
+    import core.telegram_alerts as telegram_alerts
+    import core.event_bus as event_bus
+
+    monkeypatch.setattr(
+        telegram_alerts,
+        "notify_trade_opened",
+        lambda _data: asyncio.create_task(asyncio.sleep(0)),
+    )
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+
+    bot = AutoBTC(
+        client=_AcceptedClient(calls),
+        kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(
+        bot._place_trade(
+            "UP",
+            "token-1",
+            0.5,
+            1.0,
+            "Bitcoin Up or Down",
+            "RSI_15M_BTC",
+            100.0,
+            False,
+        )
+    )
+
+    assert calls[0][0] == "reserve"
+    assert calls[1][0] == "place_market_order"
+    assert "token-1" in bot._open_positions
+    assert bot._open_positions["token-1"]["stake"] == 1.0
+
+
+def test_autobtc_releases_budget_when_live_order_rejected(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+
+    bot = AutoBTC(
+        client=_RejectedClient(calls),
+        kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(
+        bot._place_trade(
+            "UP",
+            "token-1",
+            0.5,
+            1.0,
+            "Bitcoin Up or Down",
+            "RSI_15M_BTC",
+            100.0,
+            False,
+        )
+    )
+
+    assert [c[0] for c in calls] == ["reserve", "place_market_order", "release"]
+    assert bot._open_positions == {}

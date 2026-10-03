@@ -1099,6 +1099,14 @@ class AutoBTC:
             f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
         )
 
+        # Reserve before sending a live order so an accepted fill always has
+        # budget and can be persisted locally.
+        ok = await _gb.reserve(token_id, stake_floor, "AutoBTC")
+        if not ok:
+            self._write_status(phase="trade_post", signal=signal_name, last_action="skip_global_budget", reason="global_budget_agotado")
+            logging.info(f"[AUTO_BTC] SKIP — GlobalBudget agotado")
+            return
+
         order_id = "DRY_RUN"
         if not CONFIG.dry_run:
             try:
@@ -1115,6 +1123,7 @@ class AutoBTC:
                     ),
                 )
                 if not accepted:
+                    await _gb.release(token_id)
                     self._write_status(phase="trade_post", signal=signal_name, last_action="order_rejected", reason=rejection_reason)
                     logging.warning(
                         f"[AUTO_BTC] Orden rechazada: {rejection_reason}"
@@ -1122,28 +1131,22 @@ class AutoBTC:
                     return
                 logging.info(
                     f"[AUTO_BTC] ORDER FILLED  {signal_name} -> {title[:35]}  "
-                    f"${stake:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
+                    f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
                 )
             except Exception as e:
+                await _gb.release(token_id)
                 self._write_status(phase="trade_post", signal=signal_name, last_action="order_exception", reason=str(e))
                 logging.warning(f"[AUTO_BTC] _place_trade CLOB error: {e}")
                 return
 
-        # Reserve in global budget
-        ok = await _gb.reserve(token_id, stake, "AutoBTC")
-        if not ok:
-            self._write_status(phase="trade_post", signal=signal_name, last_action="skip_global_budget", reason="global_budget_agotado")
-            logging.info(f"[AUTO_BTC] SKIP — GlobalBudget agotado")
-            return
-
         # Update state
-        self._deployed_usdc += stake
+        self._deployed_usdc += stake_floor
         pos_dict = {
             "title":        title,
             "direction":    direction,
             "signal_name":  signal_name,
             "entry_price":  price,
-            "stake":        stake,
+            "stake":        stake_floor,
             "size":         size,
             "ts":           time.time(),
             "order_id":     order_id,
@@ -1159,14 +1162,14 @@ class AutoBTC:
             title=title,
             direction=direction,
             market_price=round(float(price), 3),
-            stake=round(float(stake), 2),
+            stake=round(float(stake_floor), 2),
             dual_tf=bool(dual_tf),
         )
         # v9: sync to TG_STATE so dashboard sees auto positions + capital util
         try:
             from engine.modules.tg_commands import TG_STATE
             TG_STATE["open_positions"][token_id] = {
-                "asset":           title, "size_usdc": stake,
+                "asset":           title, "size_usdc": stake_floor,
                 "entry_price":     price, "live_price": price,
                 "strategy":        "AUTO_BTC",
                 "side":            direction,   # "UP" or "DOWN" — more informative than YES/NO
@@ -1189,7 +1192,7 @@ class AutoBTC:
             "direction":    direction,
             "title":        title,
             "entry_price":  price,
-            "stake":        stake,
+            "stake":        stake_floor,
             "outcome":      None,
             "pnl":          None,
             "atr":          round(atr, 2),
@@ -1200,7 +1203,7 @@ class AutoBTC:
         notify_trade_opened({
             "asset": title,
             "direction": direction,
-            "size_usdc": stake,
+            "size_usdc": stake_floor,
             "entry_price": price,
             "strategy": "AUTO_BTC",
         })
@@ -1210,7 +1213,7 @@ class AutoBTC:
                 "token_id": token_id,
                 "asset": title,
                 "direction": direction,
-                "size_usdc": stake,
+                "size_usdc": stake_floor,
                 "entry_price": price,
                 "ev_net": ev,
                 "strategy": "AUTO_BTC",

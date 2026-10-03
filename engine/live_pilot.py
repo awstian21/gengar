@@ -7,11 +7,8 @@ import sys
 
 from py_clob_client.client import ClobClient
 
-from core.block_monitor import block_monitor
 from core.config import CONFIG
-from core.event_bus import bus
 from core import live_bankroll
-from engine.modules import tg_commands, ws_broadcaster
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 
@@ -44,6 +41,10 @@ async def main() -> None:
     snapshot = live_bankroll.refresh()
     if not 5.0 <= snapshot.clob_cash <= 25.0:
         raise RuntimeError(f"pilot bankroll outside approved range: ${snapshot.clob_cash:.2f}")
+
+    from core.block_monitor import block_monitor
+    from core.event_bus import bus
+    from engine.modules import tg_commands, ws_broadcaster
 
     await bus.connect()
     shared = KillSwitch()
