@@ -44,6 +44,7 @@ import aiohttp
 from typing import Any
 
 from core.config import CONFIG
+from core.autobtc_regime import classify as classify_regime
 from engine.modules.risk_manager import KillSwitch
 from engine.modules.shared_budget import get_global_budget
 
@@ -202,6 +203,7 @@ class AutoBTC:
             "logs/auto_btc_status_live_pilot.json" if self._live_pilot else "logs/auto_btc_status.json"
         )
         self._status: dict[str, object] = {}
+        self._active_regime: dict[str, object] = {"label": "unknown"}
 
         self._deployed_usdc:  float = 0.0
         self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
@@ -425,6 +427,8 @@ class AutoBTC:
             "excluded_hour":   hour_utc in EXCLUDED_HOURS_UTC,
             "dual_tf":         False,
             "high_conviction": False,
+            "regime": "unknown",
+            "regime_features": {},
         }
 
         atr_pct = 0.0  # OPT-01 fallback: si no hay suficientes velas 15m, low-vol = False
@@ -458,6 +462,16 @@ class AutoBTC:
                 vol_ratio = volumes_15m[-1] / vol_ma if vol_ma else 0.0
             # Compute RSI here for heartbeat log (before the ATR gate)
             _rsi_hb = self._calc_rsi(closes_15m, period=14)
+            regime = classify_regime(
+                close=price_ref,
+                sma20=self._calc_sma(closes_15m, 20),
+                sma50=self._calc_sma(closes_15m, 50),
+                atr_pct=atr_pct,
+                volume_ratio=vol_ratio,
+                rsi14=_rsi_hb,
+            )
+            result["regime"] = regime["label"]
+            result["regime_features"] = regime
             _rsi_hb_str = f"{_rsi_hb:.1f}" if _rsi_hb is not None else "n/a"
             _quiet_tag = "*QUIET-OPT01" if atr_pct < 0.002 else ""
             logging.info(
@@ -1152,6 +1166,8 @@ class AutoBTC:
             "order_id":     order_id,
             "atr":          atr,
             "dual_tf":      dual_tf,
+            "regime":       self._active_regime.get("label", "unknown"),
+            "regime_features": self._active_regime,
         }
         self._open_positions[token_id] = pos_dict
         self._save_positions()  # persist after opening
@@ -1197,6 +1213,8 @@ class AutoBTC:
             "pnl":          None,
             "atr":          round(atr, 2),
             "dual_tf":      dual_tf,
+            "regime":       self._active_regime.get("label", "unknown"),
+            "regime_features": self._active_regime,
             "order_id":     order_id,
         })
         from core.telegram_alerts import notify_trade_opened
@@ -1257,6 +1275,7 @@ class AutoBTC:
             pass
 
         signals = self._get_signals(candles_15m, candles_5m)
+        self._active_regime = signals.get("regime_features") or {"label": "unknown"}
         self._record_scan(signals)
         hour    = signals["hour_utc"]
         atr_15m = signals["atr_15m"] or 0.0
@@ -1280,6 +1299,8 @@ class AutoBTC:
             rsi_signal_15m=signals.get("rsi_15m"),
             bb_5m=signals.get("bb_stochrsi_5m"),
             dual_tf=bool(dual_tf),
+            regime=signals.get("regime"),
+            regime_features=self._active_regime,
             last_action="signals_ready",
             scans_today=self._scans_today,
             raw_signals_today=self._raw_signals_today,
@@ -1563,6 +1584,8 @@ class AutoBTC:
                         "pnl":          round(pnl, 4),
                         "atr":          round(pos.get("atr", 0.0), 2),
                         "dual_tf":      pos.get("dual_tf", False),
+                        "regime":       pos.get("regime", "unknown"),
+                        "regime_features": pos.get("regime_features", {}),
                     })
                     from core.telegram_alerts import notify_trade_closed
                     notify_trade_closed({
