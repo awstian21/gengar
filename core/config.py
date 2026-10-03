@@ -22,6 +22,9 @@ class BotConfig:
     poly_funder_address: str
     relayer_api_key:     str
     relayer_api_key_address: str
+    poly_builder_api_key: str
+    poly_builder_api_secret: str
+    poly_builder_api_passphrase: str
     jev_api_key:         str
     poly_signature_type: int
     polygon_rpc_url:     str
@@ -43,6 +46,9 @@ def load_config() -> BotConfig:
         poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
         relayer_api_key     = _optional("RELAYER_API_KEY"),
         relayer_api_key_address = relayer_api_key_address,
+        poly_builder_api_key = _optional("POLY_BUILDER_API_KEY"),
+        poly_builder_api_secret = _optional("POLY_BUILDER_API_SECRET"),
+        poly_builder_api_passphrase = _optional("POLY_BUILDER_API_PASSPHRASE"),
         jev_api_key         = _optional("JEV_API_KEY"),
         poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
         polygon_rpc_url     = _optional("POLYGON_RPC_URL", "https://polygon-rpc.com"),
