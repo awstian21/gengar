@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import urllib.request
+import urllib.parse
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -21,6 +22,7 @@ load_dotenv(ROOT / ".env", override=True)
 
 ADDRESS_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 PUSD = "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB"
+RELAYER_URL = "https://relayer-v2.polymarket.com"
 LEGACY_KEYS = (
     "POLY_API_KEY",
     "POLY_API_SECRET",
@@ -76,6 +78,36 @@ def _erc20_balance(token: str, owner: str) -> float | None:
     return None
 
 
+def _relayer_readonly_params(address: str) -> dict | None:
+    if not ADDRESS_RE.match(address):
+        return None
+    relayer_key = _env("RELAYER_API_KEY")
+    relayer_address = _env("RELAYER_API_KEY_ADDRESS")
+    if not relayer_key or not ADDRESS_RE.match(relayer_address):
+        return None
+
+    query = urllib.parse.urlencode({"address": address, "type": "WALLET"})
+    req = urllib.request.Request(
+        f"{RELAYER_URL}/v1/account/transactions/params?{query}",
+        headers={
+            "User-Agent": "polybot-preflight/1.0",
+            "Accept": "application/json",
+            "RELAYER_API_KEY": relayer_key,
+            "RELAYER_API_KEY_ADDRESS": relayer_address,
+        },
+    )
+    try:
+        payload = json.loads(urllib.request.urlopen(req, timeout=10).read())
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return {
+        "address": payload.get("address"),
+        "nonce": payload.get("nonce"),
+    }
+
+
 def _signer_address(private_key: str) -> str | None:
     if not private_key:
         return None
@@ -99,6 +131,7 @@ def build_report() -> tuple[dict, list[str]]:
     signer_private_key = _env("SIGNER_PRIVATE_KEY")
     signer_address = _signer_address(signer_private_key)
     pusd_balance = _erc20_balance(PUSD, wallet_address) if ADDRESS_RE.match(wallet_address) else None
+    relayer_readonly = _relayer_readonly_params(wallet_address)
 
     errors: list[str] = []
     if missing:
@@ -117,6 +150,8 @@ def build_report() -> tuple[dict, list[str]]:
         errors.append("SIGNER_PRIVATE_KEY does not match RELAYER_API_KEY_ADDRESS")
     if pusd_balance is None:
         errors.append("pUSD balance could not be read for POLYMARKET_WALLET_ADDRESS")
+    if relayer_readonly is None:
+        errors.append("Relayer read-only transaction params could not be fetched")
 
     report = {
         "ok": not errors,
@@ -130,6 +165,8 @@ def build_report() -> tuple[dict, list[str]]:
         "relayer_credentials": "configured"
         if not relayer_missing and ADDRESS_RE.match(relayer_address)
         else "incomplete",
+        "relayer_readonly": "ok" if relayer_readonly is not None else "failed",
+        "relayer_nonce": relayer_readonly.get("nonce") if relayer_readonly else None,
         "legacy_credentials": "clear" if not legacy_active else "active",
         "signature_type": signature_type,
         "relayer_address": relayer_address,
@@ -156,6 +193,8 @@ def main() -> int:
         print(f"ok: {report['ok']}")
         print(f"builder_credentials: {report['builder_credentials']}")
         print(f"relayer_credentials: {report['relayer_credentials']}")
+        print(f"relayer_readonly: {report['relayer_readonly']}")
+        print(f"relayer_nonce: {report['relayer_nonce']}")
         print(f"legacy_credentials: {report['legacy_credentials']}")
         print(f"signature_type: {report['signature_type']}")
         print(f"wallet: {report['polymarket_wallet_address']}")

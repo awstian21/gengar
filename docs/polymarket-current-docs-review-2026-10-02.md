@@ -36,8 +36,9 @@ La documentación vigente ya está orientada al **Unified SDK** y a cuentas **De
 ## Validación local nueva
 
 - `scripts/check_polymarket_new_creds.py --json` valida que las credenciales Builder/Relayer están presentes, que no quedan credenciales legacy activas y que el pUSD del Deposit Wallet se puede leer.
-- Resultado de la validación del 2026-10-02: Builder configurado, Relayer configurado, credenciales legacy limpias, `signature_type=3`, pUSD `16.850295`.
+- Resultado de la validación del 2026-10-02: Builder configurado, Relayer configurado, Relayer read-only OK (`nonce=0`), credenciales legacy limpias, `signature_type=3`, pUSD `16.850295`.
 - `live_order_ready` queda en `false` mientras no haya signer/session key compatible con el Relayer. Esto evita volver a mezclar la cuenta antigua con la cuenta nueva.
+- El SDK `polymarket-client==0.12.0` valida `private_key is required` al crear `SecureClient`; Builder/Relayer autentican requests, pero no sustituyen la firma del signer.
 
 ## Fuentes oficiales
 
