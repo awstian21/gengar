@@ -5,6 +5,7 @@ This produces a baseline only. It does not tune or enable AutoBTC rules.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 from pathlib import Path
 
@@ -16,9 +17,17 @@ DEFAULT_DATA = Path("research/btc_ohlcv_15m_binance.json")
 
 
 def load(path: Path) -> pd.DataFrame:
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    x = pd.DataFrame(raw)
-    x["ts"] = pd.to_datetime(x["timestamp"].astype("int64"), unit="s", utc=True)
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            raw = json.load(handle)
+    else:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    if raw and isinstance(raw[0], list):
+        x = pd.DataFrame(raw, columns=["open_ms", "open", "high", "low", "close", "volume", "close_ms", "quote_volume", "trades", "taker_volume", "taker_quote_volume", "ignore"])
+        x["ts"] = pd.to_datetime(x["open_ms"].astype("int64"), unit="ms", utc=True)
+    else:
+        x = pd.DataFrame(raw)
+        x["ts"] = pd.to_datetime(x["timestamp"].astype("int64"), unit="s", utc=True)
     for col in ("open", "high", "low", "close", "volume"):
         x[col] = x[col].astype(float)
     return x.sort_values("ts").drop_duplicates("ts").reset_index(drop=True)
@@ -51,7 +60,7 @@ def add_features(x: pd.DataFrame) -> pd.DataFrame:
     return x
 
 
-def summary(x: pd.DataFrame) -> dict:
+def summary(x: pd.DataFrame, source: Path) -> dict:
     valid = x.dropna(subset=["atr_pct", "efficiency_4h"])
     def stats(frame: pd.DataFrame) -> dict:
         r = frame.close.pct_change().dropna()
@@ -94,7 +103,7 @@ def summary(x: pd.DataFrame) -> dict:
             "early_low_then_session_close_above_open_pct": float((sessions.loc[sessions.early_low, "session_return_pct"] > 0).mean() * 100) if sessions.early_low.any() else 0.0,
         }
     return {
-        "source": {"path": str(DEFAULT_DATA), "bars": int(len(x)), "start": str(x.ts.min()), "end": str(x.ts.max()), "timeframe": "15m", "venue": "Binance proxy"},
+        "source": {"path": str(source), "bars": int(len(x)), "start": str(x.ts.min()), "end": str(x.ts.max()), "timeframe": "15m", "venue": "Binance proxy"},
         "warning": "Descriptive diagnostic sample; not native Polymarket prices and not sufficient for promotion.",
         "by_hour_utc": by_hour,
         "by_regime": by_regime,
@@ -108,7 +117,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("research/btc_session_regime_results.json"))
     args = parser.parse_args()
     x = add_features(load(args.data))
-    payload = summary(x)
+    payload = summary(x, args.data)
     args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(json.dumps(payload, indent=2))
 
