@@ -5,10 +5,9 @@ import logging
 import os
 import sys
 
-from py_clob_client.client import ClobClient
-
 from core.config import CONFIG
 from core import live_bankroll
+from core.polymarket_execution import create_live_client
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 
@@ -53,14 +52,12 @@ async def main() -> None:
         handlers=[logging.StreamHandler(sys.stdout)],
     )
 
-    client = ClobClient(
-        "https://clob.polymarket.com",
-        key=CONFIG.poly_private_key,
-        chain_id=137,
-        signature_type=CONFIG.poly_signature_type,
-        funder=CONFIG.poly_account_wallet_address,
+    client = create_live_client(
+        private_key=CONFIG.poly_private_key,
+        wallet=CONFIG.poly_account_wallet_address,
+        relayer_key=CONFIG.relayer_api_key,
+        relayer_address=CONFIG.relayer_api_key_address,
     )
-    client.set_api_creds(client.create_or_derive_api_creds())
 
     snapshot = live_bankroll.refresh()
     if not 5.0 <= snapshot.clob_cash <= 25.0:
