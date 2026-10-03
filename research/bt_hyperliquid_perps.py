@@ -32,6 +32,8 @@ import json
 import math
 from pathlib import Path
 
+BASE = Path(__file__).resolve().parent
+
 # Reuse same indicator logic as bt_altcoin_autobot
 BB_PERIOD = 20
 STOCHRSI_RSI = 14
@@ -64,6 +66,7 @@ HL_TAKER_FEE = 0.00045   # 0.045% taker
 HL_MAKER_FEE = 0.00015   # 0.015% maker (not applicable for aggressive entries)
 HL_SLIPPAGE  = 0.0002    # 0.02% estimated slippage
 NOTIONAL     = 100.0     # $100 position size (1x leverage)
+MAX_CANDLES  = 1200      # recent paper window; keeps the O(n^2) indicator sim quick
 
 
 def calc_bb(closes, period, std_dev):
@@ -271,7 +274,7 @@ def main():
     all_results = {}
 
     for asset_name, cfg in ASSETS.items():
-        ticker_file = Path(rf"D:\claude\polybot\research\{asset_name.lower()}_15m.json")
+        ticker_file = BASE / f"{asset_name.lower()}_15m.json"
         if not ticker_file.exists():
             print(f"[SKIP] {asset_name}: no cached data")
             continue
@@ -280,6 +283,8 @@ def main():
         if len(candles) < 200:
             print(f"[SKIP] {asset_name}: only {len(candles)} candles")
             continue
+        if len(candles) > MAX_CANDLES:
+            candles = candles[-MAX_CANDLES:]
 
         print(f"{asset_name}  ({len(candles)} candles)")
         result = simulate_hyperliquid(candles, cfg)
@@ -295,7 +300,7 @@ def main():
         print()
 
     # Save results
-    out = Path(r"D:\claude\polybot\research\hyperliquid_results.json")
+    out = BASE / "hyperliquid_results.json"
     serializable = {
         asset: {k: stats(v) for k, v in r.items()}
         for asset, r in all_results.items()
