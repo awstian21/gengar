@@ -22,6 +22,7 @@ class BotConfig:
     poly_funder_address: str
     relayer_api_key:     str
     relayer_api_key_address: str
+    jev_api_key:         str
     poly_signature_type: int
     polygon_rpc_url:     str
     telegram_token:      str
@@ -42,6 +43,7 @@ def load_config() -> BotConfig:
         poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
         relayer_api_key     = _optional("RELAYER_API_KEY"),
         relayer_api_key_address = relayer_api_key_address,
+        jev_api_key         = _optional("JEV_API_KEY"),
         poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
         polygon_rpc_url     = _optional("POLYGON_RPC_URL", "https://polygon-rpc.com"),
         telegram_token      = _require("TELEGRAM_BOT_TOKEN"),
