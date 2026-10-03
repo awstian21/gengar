@@ -23,10 +23,15 @@ def _assert_account_identity() -> None:
     """Prevent mixing a new relayer key with an old account signer."""
     if not CONFIG.relayer_api_key_address:
         return
+    if not CONFIG.poly_private_key:
+        raise RuntimeError(
+            "live pilot requires SIGNER_PRIVATE_KEY matching RELAYER_API_KEY_ADDRESS; "
+            "legacy POLY_PRIVATE_KEY was removed from the active config"
+        )
     signer = _derive_signer_address(CONFIG.poly_private_key)
     if signer.lower() != CONFIG.relayer_api_key_address.lower():
         raise RuntimeError(
-            "relayer key address does not match POLY_PRIVATE_KEY signer: "
+            "relayer key address does not match configured signer: "
             f"signer={signer} relayer={CONFIG.relayer_api_key_address}"
         )
 
@@ -34,8 +39,8 @@ def _assert_account_identity() -> None:
 async def main() -> None:
     if CONFIG.dry_run or os.environ.get("LIVE_PILOT", "false").lower() != "true":
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
-    if CONFIG.poly_signature_type != 2 or not CONFIG.poly_funder_address:
-        raise RuntimeError("proxy wallet configuration is incomplete")
+    if CONFIG.poly_signature_type != 3 or not CONFIG.poly_account_wallet_address:
+        raise RuntimeError("deposit wallet configuration is incomplete")
     _assert_account_identity()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -53,7 +58,7 @@ async def main() -> None:
         key=CONFIG.poly_private_key,
         chain_id=137,
         signature_type=CONFIG.poly_signature_type,
-        funder=CONFIG.poly_funder_address,
+        funder=CONFIG.poly_account_wallet_address,
     )
     client.set_api_creds(client.create_or_derive_api_creds())
 

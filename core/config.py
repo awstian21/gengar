@@ -39,11 +39,12 @@ class BotConfig:
 
 def load_config() -> BotConfig:
     relayer_api_key_address = _optional("RELAYER_API_KEY_ADDRESS")
+    signer_private_key = _optional("SIGNER_PRIVATE_KEY") or _optional("POLY_PRIVATE_KEY")
     return BotConfig(
         poly_api_key        = _optional("POLY_API_KEY"),
         poly_api_secret     = _optional("POLY_API_SECRET"),
         poly_api_passphrase = _optional("POLY_API_PASSPHRASE"),
-        poly_private_key    = _require("POLY_PRIVATE_KEY"),
+        poly_private_key    = signer_private_key,
         poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
         poly_account_wallet_address = _optional(
             "POLYMARKET_WALLET_ADDRESS",

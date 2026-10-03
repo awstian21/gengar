@@ -327,9 +327,16 @@ async def main():
         logging.critical("[DEMO_GUARD] AutoBTC is paper-only; no live client is created")
         client = None
     else:
+        if not CONFIG.poly_private_key:
+            raise RuntimeError(
+                "live trading requires SIGNER_PRIVATE_KEY for the current Polymarket SDK; "
+                "Builder and Relayer API keys are configured separately"
+            )
         client = create_live_client(
             private_key=CONFIG.poly_private_key,
-            wallet=CONFIG.poly_funder_address or None,
+            wallet=CONFIG.poly_account_wallet_address or None,
+            relayer_key=CONFIG.relayer_api_key,
+            relayer_address=CONFIG.relayer_api_key_address,
         )
         logging.info("[ENGINE] Official Polymarket unified SDK ready")
 

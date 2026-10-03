@@ -9,11 +9,29 @@ from __future__ import annotations
 from typing import Any
 
 
-def create_live_client(*, private_key: str, wallet: str | None) -> Any:
+def create_live_client(
+    *,
+    private_key: str,
+    wallet: str | None,
+    relayer_key: str = "",
+    relayer_address: str = "",
+) -> Any:
     """Create the supported authenticated SDK client without exposing secrets."""
     from polymarket import SecureClient
 
-    return SecureClient.create(private_key=private_key, wallet=wallet or None)
+    kwargs: dict[str, Any] = {
+        "private_key": private_key,
+        "wallet": wallet or None,
+    }
+    if relayer_key and relayer_address:
+        try:
+            from polymarket import RelayerApiKey
+        except ImportError:
+            pass
+        else:
+            kwargs["api_key"] = RelayerApiKey(key=relayer_key, address=relayer_address)
+
+    return SecureClient.create(**kwargs)
 
 
 def submit_fok_buy(

@@ -26,9 +26,18 @@ La documentación vigente ya está orientada al **Unified SDK** y a cuentas **De
 ## Estado de Gengar
 
 - La lectura de colateral pUSD ya está corregida y separa `account_pusd` de `tradeable_total`.
-- El guard de identidad detiene el piloto actual porque el `POLY_PRIVATE_KEY` local todavía deriva una dirección distinta del signer nuevo.
+- La configuración local activa ya no exige ni carga la private key antigua como requisito global.
+- Las credenciales legacy `POLY_API_*`, `POLY_PRIVATE_KEY` y `POLY_FUNDER_ADDRESS` fueron retiradas del `.env` activo y archivadas fuera del repo.
+- El `.env` activo usa `RELAYER_API_KEY`, `RELAYER_API_KEY_ADDRESS`, `POLY_BUILDER_API_*`, `POLYMARKET_WALLET_ADDRESS` y `POLY_SIGNATURE_TYPE=3`.
+- El guard de identidad detiene órdenes reales si no existe `SIGNER_PRIVATE_KEY` que firme como `RELAYER_API_KEY_ADDRESS`.
 - No se envió ninguna orden ni transacción real.
 - La migración de SDK y el alta de Session Key quedan pendientes antes de activar AutoBTC.
+
+## Validación local nueva
+
+- `scripts/check_polymarket_new_creds.py --json` valida que las credenciales Builder/Relayer están presentes, que no quedan credenciales legacy activas y que el pUSD del Deposit Wallet se puede leer.
+- Resultado de la validación del 2026-10-02: Builder configurado, Relayer configurado, credenciales legacy limpias, `signature_type=3`, pUSD `16.850295`.
+- `live_order_ready` queda en `false` mientras no haya signer/session key compatible con el Relayer. Esto evita volver a mezclar la cuenta antigua con la cuenta nueva.
 
 ## Fuentes oficiales
 

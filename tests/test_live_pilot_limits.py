@@ -61,6 +61,25 @@ def test_live_pilot_rejects_relayer_signer_mismatch(monkeypatch):
         raise AssertionError("expected signer mismatch to fail")
 
 
+def test_live_pilot_rejects_missing_signer_for_relayer(monkeypatch):
+    monkeypatch.setattr(
+        live_pilot,
+        "CONFIG",
+        replace(
+            live_pilot.CONFIG,
+            poly_private_key="",
+            relayer_api_key_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
+        ),
+    )
+
+    try:
+        live_pilot._assert_account_identity()
+    except RuntimeError as exc:
+        assert "requires SIGNER_PRIVATE_KEY" in str(exc)
+    else:
+        raise AssertionError("expected missing signer to fail")
+
+
 def test_live_pilot_accepts_matching_relayer_signer(monkeypatch):
     address = "0x176fe77794c6C3FedDEA38F0baa4f431D5E83318"
     monkeypatch.setattr(

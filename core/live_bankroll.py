@@ -69,6 +69,9 @@ _cached: Optional[BankrollSnapshot] = None
 
 def _query_clob_cash() -> float | None:
     """Query CLOB collateral (USDC.e available for trading)."""
+    if not CONFIG.poly_private_key:
+        _log.info("[LIVE_BANKROLL] CLOB cash skipped: signer private key is not configured")
+        return None
     try:
         from py_clob_client.client import ClobClient
         from py_clob_client.clob_types import AssetType, BalanceAllowanceParams

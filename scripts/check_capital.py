@@ -92,12 +92,16 @@ def native_balance(rpc: str, owner: str) -> float | None:
 
 def get_clob_collateral() -> float | None:
     """Query CLOB collateral via py_clob_client — authoritative cash balance."""
+    private_key = os.getenv("SIGNER_PRIVATE_KEY") or os.getenv("POLY_PRIVATE_KEY")
+    if not private_key:
+        print("[info] CLOB query skipped: signer private key is not configured", file=sys.stderr)
+        return None
     try:
         from py_clob_client.client import ClobClient
         from py_clob_client.clob_types import AssetType, BalanceAllowanceParams
         client = ClobClient(
             "https://clob.polymarket.com",
-            key=os.getenv("POLY_PRIVATE_KEY"),
+            key=private_key,
             chain_id=137,
             signature_type=SIGNATURE_TYPE,
             funder=FUNDER,
