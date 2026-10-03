@@ -27,7 +27,9 @@ def load(path: Path) -> pd.DataFrame:
         x["ts"] = pd.to_datetime(x["open_ms"].astype("int64"), unit="ms", utc=True)
     else:
         x = pd.DataFrame(raw)
-        x["ts"] = pd.to_datetime(x["timestamp"].astype("int64"), unit="s", utc=True)
+        timestamps = x["timestamp"].astype("int64")
+        unit = "ms" if timestamps.abs().median() >= 100_000_000_000 else "s"
+        x["ts"] = pd.to_datetime(timestamps, unit=unit, utc=True)
     for col in ("open", "high", "low", "close", "volume"):
         x[col] = x[col].astype(float)
     return x.sort_values("ts").drop_duplicates("ts").reset_index(drop=True)
@@ -103,7 +105,7 @@ def summary(x: pd.DataFrame, source: Path) -> dict:
             "early_low_then_session_close_above_open_pct": float((sessions.loc[sessions.early_low, "session_return_pct"] > 0).mean() * 100) if sessions.early_low.any() else 0.0,
         }
     return {
-        "source": {"path": str(source), "bars": int(len(x)), "start": str(x.ts.min()), "end": str(x.ts.max()), "timeframe": "15m", "venue": "Binance proxy"},
+        "source": {"path": str(source), "bars": int(len(x)), "start": str(x.ts.min()), "end": str(x.ts.max()), "timeframe": "15m", "venue": "source-defined"},
         "warning": "Descriptive diagnostic sample; not native Polymarket prices and not sufficient for promotion.",
         "by_hour_utc": by_hour,
         "by_regime": by_regime,
@@ -115,8 +117,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--out", type=Path, default=Path("research/btc_session_regime_results.json"))
+    parser.add_argument("--from-utc", help="Optional inclusive ISO-8601 UTC cutoff for a comparable subperiod.")
     args = parser.parse_args()
-    x = add_features(load(args.data))
+    x = load(args.data)
+    if args.from_utc:
+        cutoff = pd.Timestamp(args.from_utc)
+        if cutoff.tzinfo is None:
+            cutoff = cutoff.tz_localize("UTC")
+        else:
+            cutoff = cutoff.tz_convert("UTC")
+        x = x[x.ts >= cutoff].reset_index(drop=True)
+    x = add_features(x)
     payload = summary(x, args.data)
     args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(json.dumps(payload, indent=2))
