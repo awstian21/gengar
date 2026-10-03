@@ -39,7 +39,7 @@ def load_config() -> BotConfig:
         poly_api_secret     = _require("POLY_API_SECRET"),
         poly_api_passphrase = _require("POLY_API_PASSPHRASE"),
         poly_private_key    = _require("POLY_PRIVATE_KEY"),
-        poly_funder_address = _optional("POLY_FUNDER_ADDRESS", relayer_api_key_address),
+        poly_funder_address = _optional("POLY_FUNDER_ADDRESS"),
         relayer_api_key     = _optional("RELAYER_API_KEY"),
         relayer_api_key_address = relayer_api_key_address,
         poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
