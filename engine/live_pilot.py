@@ -7,32 +7,9 @@ import sys
 
 from core.config import CONFIG
 from core import live_bankroll
-from core.polymarket_execution import create_live_client
+from core.polymarket_execution import create_session_client
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
-
-
-def _derive_signer_address(private_key: str) -> str:
-    from eth_account import Account
-
-    return Account.from_key(private_key).address
-
-
-def _assert_account_identity() -> None:
-    """Prevent mixing a new relayer key with an old account signer."""
-    if not CONFIG.relayer_api_key_address:
-        return
-    if not CONFIG.poly_private_key:
-        raise RuntimeError(
-            "live pilot requires SIGNER_PRIVATE_KEY matching RELAYER_API_KEY_ADDRESS; "
-            "legacy POLY_PRIVATE_KEY was removed from the active config"
-        )
-    signer = _derive_signer_address(CONFIG.poly_private_key)
-    if signer.lower() != CONFIG.relayer_api_key_address.lower():
-        raise RuntimeError(
-            "relayer key address does not match configured signer: "
-            f"signer={signer} relayer={CONFIG.relayer_api_key_address}"
-        )
 
 
 async def main() -> None:
@@ -40,7 +17,11 @@ async def main() -> None:
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
     if CONFIG.poly_signature_type != 3 or not CONFIG.poly_account_wallet_address:
         raise RuntimeError("deposit wallet configuration is incomplete")
-    _assert_account_identity()
+    if not CONFIG.poly_session_private_key:
+        raise RuntimeError(
+            "live pilot requires POLYMARKET_SESSION_PRIVATE_KEY: an authorized "
+            "CLOB session signer for the Deposit Wallet"
+        )
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -52,11 +33,9 @@ async def main() -> None:
         handlers=[logging.StreamHandler(sys.stdout)],
     )
 
-    client = create_live_client(
-        private_key=CONFIG.poly_private_key,
+    client = create_session_client(
+        session_private_key=CONFIG.poly_session_private_key,
         wallet=CONFIG.poly_account_wallet_address,
-        relayer_key=CONFIG.relayer_api_key,
-        relayer_address=CONFIG.relayer_api_key_address,
     )
 
     snapshot = live_bankroll.refresh()

@@ -108,7 +108,7 @@ def _relayer_readonly_params(address: str) -> dict | None:
     }
 
 
-def _signer_address(private_key: str) -> str | None:
+def _session_address(private_key: str) -> str | None:
     if not private_key:
         return None
     try:
@@ -128,8 +128,8 @@ def build_report() -> tuple[dict, list[str]]:
     relayer_address = _env("RELAYER_API_KEY_ADDRESS")
     wallet_address = _env("POLYMARKET_WALLET_ADDRESS")
     signature_type = _env("POLY_SIGNATURE_TYPE") or "0"
-    signer_private_key = _env("SIGNER_PRIVATE_KEY")
-    signer_address = _signer_address(signer_private_key)
+    session_private_key = _env("POLYMARKET_SESSION_PRIVATE_KEY")
+    session_address = _session_address(session_private_key)
     pusd_balance = _erc20_balance(PUSD, wallet_address) if ADDRESS_RE.match(wallet_address) else None
     relayer_readonly = _relayer_readonly_params(wallet_address)
 
@@ -144,10 +144,8 @@ def build_report() -> tuple[dict, list[str]]:
         errors.append("POLYMARKET_WALLET_ADDRESS is not a valid EVM address")
     if signature_type != "3":
         errors.append("POLY_SIGNATURE_TYPE must be 3 for Deposit Wallet flow")
-    if signer_private_key and not signer_address:
-        errors.append("SIGNER_PRIVATE_KEY is present but cannot be parsed")
-    if signer_address and relayer_address and signer_address.lower() != relayer_address.lower():
-        errors.append("SIGNER_PRIVATE_KEY does not match RELAYER_API_KEY_ADDRESS")
+    if session_private_key and not session_address:
+        errors.append("POLYMARKET_SESSION_PRIVATE_KEY is present but cannot be parsed")
     if pusd_balance is None:
         errors.append("pUSD balance could not be read for POLYMARKET_WALLET_ADDRESS")
     if relayer_readonly is None:
@@ -157,9 +155,7 @@ def build_report() -> tuple[dict, list[str]]:
         "ok": not errors,
         "live_order_ready": bool(
             not errors
-            and signer_address
-            and relayer_address
-            and signer_address.lower() == relayer_address.lower()
+            and session_address
         ),
         "builder_credentials": "configured" if not builder_missing else "incomplete",
         "relayer_credentials": "configured"
@@ -171,10 +167,7 @@ def build_report() -> tuple[dict, list[str]]:
         "signature_type": signature_type,
         "relayer_address": relayer_address,
         "polymarket_wallet_address": wallet_address,
-        "signer_private_key": "configured" if signer_private_key else "not_configured",
-        "signer_matches_relayer": bool(
-            signer_address and relayer_address and signer_address.lower() == relayer_address.lower()
-        ),
+        "session_key": "configured" if session_address else "not_configured",
         "pusd_balance": pusd_balance,
     }
     return report, errors
@@ -200,6 +193,7 @@ def main() -> int:
         print(f"wallet: {report['polymarket_wallet_address']}")
         print(f"pUSD balance: {report['pusd_balance']}")
         print(f"live_order_ready: {report['live_order_ready']}")
+        print(f"session_key: {report['session_key']}")
         if errors:
             print("errors:")
             for error in errors:

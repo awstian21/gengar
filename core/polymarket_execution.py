@@ -34,6 +34,22 @@ def create_live_client(
     return SecureClient.create(**kwargs)
 
 
+def create_session_client(*, session_private_key: str, wallet: str) -> Any:
+    """Create the current SDK client for an already-authorized CLOB session key.
+
+    The session signer is intentionally the only private key present in the
+    execution process.  Builder credentials are used once to authorize the
+    session key; normal CLOB orders are then signed by this scoped key.
+    """
+    from polymarket import SecureClient
+
+    if not session_private_key:
+        raise ValueError("POLYMARKET_SESSION_PRIVATE_KEY is required for API execution")
+    if not wallet:
+        raise ValueError("POLYMARKET_WALLET_ADDRESS is required for API execution")
+    return SecureClient.create(private_key=session_private_key, wallet=wallet)
+
+
 def submit_fok_buy(
     client: Any,
     *,
