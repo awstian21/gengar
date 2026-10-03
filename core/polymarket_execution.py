@@ -13,17 +13,32 @@ def create_live_client(
     *,
     private_key: str,
     wallet: str | None,
+    builder_key: str = "",
+    builder_secret: str = "",
+    builder_passphrase: str = "",
     relayer_key: str = "",
     relayer_address: str = "",
 ) -> Any:
-    """Create the supported authenticated SDK client without exposing secrets."""
+    """Build orders with a pilot-wallet signer and Builder/Relayer credentials.
+
+    ``private_key`` is supplied only by ``POLYMARKET_PRIVATE_KEY`` through the
+    runtime configuration.  It is never logged, persisted, or returned.
+    """
     from polymarket import SecureClient
 
     kwargs: dict[str, Any] = {
         "private_key": private_key,
         "wallet": wallet or None,
     }
-    if relayer_key and relayer_address:
+    if builder_key and builder_secret and builder_passphrase:
+        from polymarket import BuilderApiKey
+
+        kwargs["api_key"] = BuilderApiKey(
+            key=builder_key,
+            secret=builder_secret,
+            passphrase=builder_passphrase,
+        )
+    elif relayer_key and relayer_address:
         try:
             from polymarket import RelayerApiKey
         except ImportError:
@@ -32,22 +47,6 @@ def create_live_client(
             kwargs["api_key"] = RelayerApiKey(key=relayer_key, address=relayer_address)
 
     return SecureClient.create(**kwargs)
-
-
-def create_session_client(*, session_private_key: str, wallet: str) -> Any:
-    """Create the current SDK client for an already-authorized CLOB session key.
-
-    The session signer is intentionally the only private key present in the
-    execution process.  Builder credentials are used once to authorize the
-    session key; normal CLOB orders are then signed by this scoped key.
-    """
-    from polymarket import SecureClient
-
-    if not session_private_key:
-        raise ValueError("POLYMARKET_SESSION_PRIVATE_KEY is required for API execution")
-    if not wallet:
-        raise ValueError("POLYMARKET_WALLET_ADDRESS is required for API execution")
-    return SecureClient.create(private_key=session_private_key, wallet=wallet)
 
 
 def submit_fok_buy(

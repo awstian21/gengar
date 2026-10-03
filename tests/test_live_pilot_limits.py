@@ -37,63 +37,51 @@ def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
     assert "live_pilot" not in bot._positions_file
 
 
-def test_live_pilot_rejects_relayer_signer_mismatch(monkeypatch):
+def test_live_pilot_rejects_invalid_wallet_signer(monkeypatch):
     monkeypatch.setattr(
         live_pilot,
         "CONFIG",
         replace(
             live_pilot.CONFIG,
-            poly_private_key="private-key-not-used",
-            relayer_api_key_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
+            poly_private_key="not-a-private-key",
         ),
     )
-    monkeypatch.setattr(
-        live_pilot,
-        "_derive_signer_address",
-        lambda _private_key: "0x76622FF6E56d831337c781305772004440980B03",
-    )
-
     try:
-        live_pilot._assert_account_identity()
+        live_pilot._assert_wallet_signer()
     except RuntimeError as exc:
-        assert "relayer key address does not match" in str(exc)
+        assert str(exc) == "POLYMARKET_PRIVATE_KEY is invalid"
     else:
-        raise AssertionError("expected signer mismatch to fail")
+        raise AssertionError("expected invalid signer to fail")
 
 
-def test_live_pilot_rejects_missing_signer_for_relayer(monkeypatch):
+def test_live_pilot_rejects_missing_wallet_signer(monkeypatch):
     monkeypatch.setattr(
         live_pilot,
         "CONFIG",
         replace(
             live_pilot.CONFIG,
             poly_private_key="",
-            relayer_api_key_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
         ),
     )
 
     try:
-        live_pilot._assert_account_identity()
+        live_pilot._assert_wallet_signer()
     except RuntimeError as exc:
-        assert "requires SIGNER_PRIVATE_KEY" in str(exc)
+        assert str(exc) == "live pilot requires POLYMARKET_PRIVATE_KEY"
     else:
         raise AssertionError("expected missing signer to fail")
 
 
-def test_live_pilot_accepts_matching_relayer_signer(monkeypatch):
-    address = "0x176fe77794c6C3FedDEA38F0baa4f431D5E83318"
+def test_live_pilot_accepts_wallet_signer(monkeypatch):
     monkeypatch.setattr(
         live_pilot,
         "CONFIG",
         replace(
             live_pilot.CONFIG,
-            poly_private_key="private-key-not-used",
-            relayer_api_key_address=address,
+            poly_private_key="0x" + "11" * 32,
         ),
     )
-    monkeypatch.setattr(live_pilot, "_derive_signer_address", lambda _private_key: address)
-
-    live_pilot._assert_account_identity()
+    live_pilot._assert_wallet_signer()
 
 
 class _FakeKillSwitch:

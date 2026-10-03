@@ -1,6 +1,11 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from core.polymarket_execution import submit_fok_buy
+import pytest
+
+from polymarket import BuilderApiKey
+
+from core.polymarket_execution import create_live_client, submit_fok_buy
 
 
 class _AcceptedClient:
@@ -59,6 +64,7 @@ class _PyClobClient:
 
 
 def test_submit_fok_buy_supports_py_clob_client_market_orders():
+    pytest.importorskip("py_clob_client")
     client = _PyClobClient()
 
     ok, order_id, reason = submit_fok_buy(
@@ -72,3 +78,22 @@ def test_submit_fok_buy_supports_py_clob_client_market_orders():
     assert client.market_order.side == "BUY"
     assert str(client.market_order.order_type) == "FOK"
     assert str(client.posted[1]) == "FOK"
+
+
+def test_live_client_uses_pilot_signer_and_builder_authentication():
+    with patch("polymarket.SecureClient.create", return_value=object()) as create:
+        client = create_live_client(
+            private_key="0x" + "11" * 32,
+            wallet="0xcA72912fBc17054bBA0e366189ea163689Ff1689",
+            builder_key="builder-key",
+            builder_secret="builder-secret",
+            builder_passphrase="builder-passphrase",
+            relayer_key="relayer-key",
+            relayer_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
+        )
+
+    assert client is not None
+    kwargs = create.call_args.kwargs
+    assert kwargs["private_key"] == "0x" + "11" * 32
+    assert kwargs["wallet"] == "0xcA72912fBc17054bBA0e366189ea163689Ff1689"
+    assert isinstance(kwargs["api_key"], BuilderApiKey)

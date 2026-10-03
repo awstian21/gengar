@@ -7,9 +7,22 @@ import sys
 
 from core.config import CONFIG
 from core import live_bankroll
-from core.polymarket_execution import create_session_client
+from core.polymarket_execution import create_live_client
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
+
+
+def _assert_wallet_signer() -> None:
+    """Fail closed before a live order if the pilot signer is not usable."""
+    private_key = CONFIG.poly_private_key
+    if not private_key:
+        raise RuntimeError("live pilot requires POLYMARKET_PRIVATE_KEY")
+    try:
+        from eth_account import Account
+
+        Account.from_key(private_key)
+    except Exception as exc:
+        raise RuntimeError("POLYMARKET_PRIVATE_KEY is invalid") from exc
 
 
 async def main() -> None:
@@ -17,11 +30,7 @@ async def main() -> None:
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
     if CONFIG.poly_signature_type != 3 or not CONFIG.poly_account_wallet_address:
         raise RuntimeError("deposit wallet configuration is incomplete")
-    if not CONFIG.poly_session_private_key:
-        raise RuntimeError(
-            "live pilot requires POLYMARKET_SESSION_PRIVATE_KEY: an authorized "
-            "CLOB session signer for the Deposit Wallet"
-        )
+    _assert_wallet_signer()
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -33,9 +42,14 @@ async def main() -> None:
         handlers=[logging.StreamHandler(sys.stdout)],
     )
 
-    client = create_session_client(
-        session_private_key=CONFIG.poly_session_private_key,
+    client = create_live_client(
+        private_key=CONFIG.poly_private_key,
         wallet=CONFIG.poly_account_wallet_address,
+        builder_key=CONFIG.poly_builder_api_key,
+        builder_secret=CONFIG.poly_builder_api_secret,
+        builder_passphrase=CONFIG.poly_builder_api_passphrase,
+        relayer_key=CONFIG.relayer_api_key,
+        relayer_address=CONFIG.relayer_api_key_address,
     )
 
     snapshot = live_bankroll.refresh()

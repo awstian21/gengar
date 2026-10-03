@@ -329,12 +329,15 @@ async def main():
     else:
         if not CONFIG.poly_private_key:
             raise RuntimeError(
-                "live trading requires SIGNER_PRIVATE_KEY for the current Polymarket SDK; "
+                "live trading requires POLYMARKET_PRIVATE_KEY for the current Polymarket SDK; "
                 "Builder and Relayer API keys are configured separately"
             )
         client = create_live_client(
             private_key=CONFIG.poly_private_key,
             wallet=CONFIG.poly_account_wallet_address or None,
+            builder_key=CONFIG.poly_builder_api_key,
+            builder_secret=CONFIG.poly_builder_api_secret,
+            builder_passphrase=CONFIG.poly_builder_api_passphrase,
             relayer_key=CONFIG.relayer_api_key,
             relayer_address=CONFIG.relayer_api_key_address,
         )

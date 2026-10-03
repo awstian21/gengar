@@ -26,7 +26,6 @@ class BotConfig:
     poly_builder_api_key: str
     poly_builder_api_secret: str
     poly_builder_api_passphrase: str
-    poly_session_private_key: str
     jev_api_key:         str
     poly_signature_type: int
     polygon_rpc_url:     str
@@ -40,7 +39,9 @@ class BotConfig:
 
 def load_config() -> BotConfig:
     relayer_api_key_address = _optional("RELAYER_API_KEY_ADDRESS")
-    signer_private_key = _optional("SIGNER_PRIVATE_KEY") or _optional("POLY_PRIVATE_KEY")
+    # The pilot signer is isolated from all legacy key names.  Never fall back
+    # to a checked-in value or to an unrelated wallet.
+    signer_private_key = _optional("POLYMARKET_PRIVATE_KEY")
     return BotConfig(
         poly_api_key        = _optional("POLY_API_KEY"),
         poly_api_secret     = _optional("POLY_API_SECRET"),
@@ -56,7 +57,6 @@ def load_config() -> BotConfig:
         poly_builder_api_key = _optional("POLY_BUILDER_API_KEY"),
         poly_builder_api_secret = _optional("POLY_BUILDER_API_SECRET"),
         poly_builder_api_passphrase = _optional("POLY_BUILDER_API_PASSPHRASE"),
-        poly_session_private_key = _optional("POLYMARKET_SESSION_PRIVATE_KEY"),
         jev_api_key         = _optional("JEV_API_KEY"),
         poly_signature_type = int(_optional("POLY_SIGNATURE_TYPE", "0")),
         polygon_rpc_url     = _optional("POLYGON_RPC_URL", "https://polygon-rpc.com"),
