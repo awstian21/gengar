@@ -2,10 +2,11 @@
 check_capital.py — Audit real del capital disponible.
 
 Fuentes de capital consultadas:
-  1. CLOB collateral       → USDC.e on-chain en la EOA (disponible para trading)
-  2. Open positions value  → Valor de shares YES/NO abiertas (Data API)
-  3. Redeemable value      → Posiciones resueltas pendientes de redención (subset de #2)
-  4. POL nativo            → Para gas
+  1. CLOB collateral       → Cash autenticado y disponible para trading
+  2. pUSD account wallet   → Efectivo que muestra la cuenta Polymarket
+  3. Open positions value  → Valor de shares YES/NO abiertas (Data API)
+  4. Redeemable value      → Posiciones resueltas pendientes de redención (subset de #3)
+  5. POL nativo            → Para gas
 
 Corre:  python scripts/check_capital.py
         python scripts/check_capital.py --json     # machine-readable
@@ -31,7 +32,15 @@ sys.path.insert(0, str(ROOT))
 from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 
-EOA = "0x76622FF6E56d831337c781305772004440980B03"
+EOA = (
+    os.getenv("POLYMARKET_WALLET_ADDRESS")
+    or os.getenv("POLY_ACCOUNT_WALLET_ADDRESS")
+    or os.getenv("POLY_FUNDER_ADDRESS")
+    or "0x76622FF6E56d831337c781305772004440980B03"
+)
+FUNDER = os.getenv("POLY_FUNDER_ADDRESS") or EOA
+SIGNATURE_TYPE = int(os.getenv("POLY_SIGNATURE_TYPE", "0"))
+PUSD = "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB"
 USDC_E = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174"
 USDC_NATIVE = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
 
@@ -90,6 +99,8 @@ def get_clob_collateral() -> float | None:
             "https://clob.polymarket.com",
             key=os.getenv("POLY_PRIVATE_KEY"),
             chain_id=137,
+            signature_type=SIGNATURE_TYPE,
+            funder=FUNDER,
         )
         client.set_api_creds(client.create_or_derive_api_creds())
         bal = client.get_balance_allowance(BalanceAllowanceParams(asset_type=AssetType.COLLATERAL))
@@ -101,10 +112,10 @@ def get_clob_collateral() -> float | None:
 
 def get_onchain_balances() -> dict:
     """
-    Cash balance via CLOB (authoritative), fallback to raw USDC.e RPC.
-    Also gets POL for gas + native USDC across fallback RPCs.
+    Cash balance via CLOB (authoritative), plus pUSD/native USDC from the
+    configured account wallet and POL from the configured funder.
     """
-    out = {"usdc_e": None, "usdc_native": 0.0, "pol": 0.0, "source": None}
+    out = {"usdc_e": None, "usdc_native": 0.0, "pusd": 0.0, "pol": 0.0, "source": None}
 
     # Primary: CLOB — this is the cash the engine actually sees
     clob_bal = get_clob_collateral()
@@ -119,10 +130,11 @@ def get_onchain_balances() -> dict:
     for rpc in rpcs:
         if not rpc:
             continue
-        pol = native_balance(rpc, EOA)
+        pol = native_balance(rpc, FUNDER)
         if pol is None:
             continue
         out["pol"] = pol
+        out["pusd"] = erc20_balance(rpc, PUSD, EOA) or 0.0
         out["usdc_native"] = erc20_balance(rpc, USDC_NATIVE, EOA) or 0.0
         # If CLOB failed, use raw USDC.e as fallback
         if out["usdc_e"] is None:
@@ -176,18 +188,23 @@ def aggregate() -> dict:
 
     clob_collateral = chain.get("usdc_e") or 0.0
     native_usdc = chain.get("usdc_native") or 0.0
+    account_pusd = chain.get("pusd") or 0.0
     open_val = positions.get("open_value", 0.0)
     redeem_val = positions.get("redeemable_value", 0.0)
     pol_balance = chain.get("pol") or 0.0
 
-    # Total deployable capital = cash (CLOB) + live positions
+    # Tradeable capital stays conservative: pUSD is reported separately until
+    # the signer/funder pair is aligned and the CLOB exposes its allowance.
     # Redeemables are a subset of open positions, counted once.
-    total = clob_collateral + native_usdc + open_val
+    tradeable_total = clob_collateral + native_usdc + open_val
+    total = tradeable_total + account_pusd
 
     return {
         "total": round(total, 2),
+        "tradeable_total": round(tradeable_total, 2),
         "breakdown": {
             "clob_collateral_usdc": round(clob_collateral, 4),
+            "account_pusd": round(account_pusd, 4),
             "native_usdc": round(native_usdc, 4),
             "open_positions_value": round(open_val, 4),
             "redeemable_value": round(redeem_val, 4),  # informational subset
@@ -221,11 +238,13 @@ def print_report(data: dict) -> None:
     print("=" * 60)
     print("CAPITAL AUDIT — POLYBOT")
     print("=" * 60)
-    print(f"EOA wallet:  {EOA}")
+    print(f"Funder wallet:  {FUNDER}")
+    print(f"Account wallet: {EOA}")
     print(f"Cash source: {data.get('source', 'n/a')}")
     print()
     print("-- Cash (tradeable) ---------------------------")
     print(f"  CLOB collateral (USDC.e):  ${b['clob_collateral_usdc']:>10.4f}")
+    print(f"  Account pUSD (UI cash):     ${b['account_pusd']:>10.4f}")
     print(f"  Native USDC:               ${b['native_usdc']:>10.4f}")
     print()
     print("-- Positions ----------------------------------")
@@ -237,7 +256,8 @@ def print_report(data: dict) -> None:
     print(f"  POL balance:               {b['pol_for_gas']:>10.6f}")
     print()
     print("=" * 60)
-    print(f"  TOTAL CAPITAL:             ${data['total']:>10.2f}")
+    print(f"  TRADEABLE CAPITAL:         ${data['tradeable_total']:>10.2f}")
+    print(f"  TOTAL ACCOUNT CAPITAL:     ${data['total']:>10.2f}")
     print("=" * 60)
 
     if data.get("positions"):
@@ -262,7 +282,7 @@ def main() -> int:
         print_report(data)
 
     if args.update_env:
-        update_env(data["total"])
+        update_env(data["tradeable_total"])
 
     return 0
 

@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 
-// Real capital = CLOB cash (USDC.e on-chain) + open positions value.
-// Both sources queried on every request so balance always reflects
-// deposits, redemptions, and open positions in real time.
+// Account capital = pUSD shown by Polymarket + open positions value.
+// CLOB cash remains a separate field because the authenticated signer may
+// still need to be aligned with the account wallet before orders are possible.
 
-const EOA = '0x76622FF6E56d831337c781305772004440980B03';
+const EOA = process.env.POLYMARKET_WALLET_ADDRESS
+  || process.env.POLY_ACCOUNT_WALLET_ADDRESS
+  || process.env.POLY_FUNDER_ADDRESS
+  || '0x76622FF6E56d831337c781305772004440980B03';
+const PUSD = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
 const USDC_E = '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174';
 const USDC_NATIVE = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359';
 
@@ -77,22 +81,26 @@ async function getPositionsValue(): Promise<{ openValue: number; redeemValue: nu
 
 export async function GET() {
   // Query cash + positions in parallel
-  const [usdcE, usdcNative, positions] = await Promise.all([
+  const [pusd, usdcE, usdcNative, positions] = await Promise.all([
+    erc20Balance(PUSD, EOA),
     erc20Balance(USDC_E, EOA),
     erc20Balance(USDC_NATIVE, EOA),
     getPositionsValue(),
   ]);
 
-  const cash = (usdcE ?? 0) + (usdcNative ?? 0);
-  const total = cash + positions.openValue;
+  const accountCash = (pusd ?? 0) + (usdcE ?? 0) + (usdcNative ?? 0);
+  const tradeableCash = (usdcE ?? 0) + (usdcNative ?? 0);
+  const total = accountCash + positions.openValue;
 
   return NextResponse.json({
     value: total,                      // legacy field: dashboard uses this as "liveBalance"
     total,
-    cash,
+    cash: accountCash,
+    tradeable_cash: tradeableCash,
     positions_value: positions.openValue,
     breakdown: {
       clob_collateral_usdc: usdcE ?? 0,
+      account_pusd: pusd ?? 0,
       native_usdc: usdcNative ?? 0,
       open_positions_value: positions.openValue,
       redeemable_value: positions.redeemValue,

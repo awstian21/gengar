@@ -3,9 +3,13 @@ live_bankroll.py — Dynamic capital source of truth for the engine.
 
 Replaces the static `BANKROLL_USDC` from .env with an on-chain live value
 that aggregates:
-  1. CLOB collateral (USDC.e deposited in the EOA for trading)
-  2. Native USDC in the EOA
+  1. CLOB collateral (cash the authenticated trading client can spend)
+  2. Native USDC in the configured funder
   3. Open position values (Polymarket Data API)
+
+The Polymarket UI now displays pUSD in the account's Deposit Wallet. That
+balance is recorded separately as ``account_pusd`` until the signer/funder
+pair is aligned; it must not be treated as executable CLOB cash by itself.
 
 The engine calls `get_live_bankroll()` at startup and periodically via
 `start_refresh_loop()`. If any source fails it falls back to the .env
@@ -27,7 +31,14 @@ from core.config import CONFIG
 
 _log = logging.getLogger(__name__)
 
-EOA = CONFIG.poly_funder_address or "0x76622FF6E56d831337c781305772004440980B03"
+ACCOUNT_WALLET = (
+    CONFIG.poly_account_wallet_address
+    or CONFIG.poly_funder_address
+    or "0x76622FF6E56d831337c781305772004440980B03"
+)
+FUNDER_WALLET = CONFIG.poly_funder_address or ACCOUNT_WALLET
+EOA = ACCOUNT_WALLET
+PUSD = "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB"
 _REFRESH_SECONDS = 300  # 5 minutes
 
 
@@ -39,12 +50,15 @@ class BankrollSnapshot:
     positions_value: float
     ts: float
     source: str  # "live" or "env_fallback"
+    account_pusd: float = 0.0
+    account_wallet: str = ""
 
     def __str__(self) -> str:
         return (
             f"${self.total:.2f} "
             f"(cash={self.clob_cash:.2f}+{self.native_usdc:.2f} "
-            f"pos={self.positions_value:.2f} src={self.source})"
+            f"pos={self.positions_value:.2f} src={self.source} "
+            f"account_pusd={self.account_pusd:.2f})"
         )
 
 
@@ -104,7 +118,7 @@ def _query_native_usdc() -> float:
         "https://polygon-rpc.com",
         "https://polygon.drpc.org",
     ]
-    data = "0x70a08231" + "0" * 24 + EOA.lower().replace("0x", "")
+    data = "0x70a08231" + "0" * 24 + FUNDER_WALLET.lower().replace("0x", "")
     for rpc in rpcs:
         try:
             req = urllib.request.Request(
@@ -125,6 +139,44 @@ def _query_native_usdc() -> float:
     return 0.0
 
 
+def _query_account_pusd() -> float:
+    """Read the pUSD shown by Polymarket for the configured account wallet.
+
+    This is an on-chain observability value. It is intentionally kept out of
+    ``clob_cash`` because a separate signer/funder mismatch can make a wallet
+    balance visible on-chain while the authenticated CLOB still has no usable
+    allowance.
+    """
+    data = "0x70a08231" + "0" * 24 + EOA.lower().replace("0x", "")
+    rpcs = [
+        CONFIG.polygon_rpc_url,
+        "https://polygon-rpc.com",
+        "https://polygon.drpc.org",
+        "https://1rpc.io/matic",
+        "https://polygon.llamarpc.com",
+    ]
+    for rpc in rpcs:
+        if not rpc:
+            continue
+        try:
+            req = urllib.request.Request(
+                rpc,
+                data=json.dumps({
+                    "jsonrpc": "2.0",
+                    "method": "eth_call",
+                    "params": [{"to": PUSD, "data": data}, "latest"],
+                    "id": 1,
+                }).encode(),
+                headers={"Content-Type": "application/json", "User-Agent": "polybot/1.0"},
+            )
+            result = json.loads(urllib.request.urlopen(req, timeout=5).read()).get("result")
+            if result:
+                return int(result, 16) / 1e6
+        except Exception:
+            continue
+    return 0.0
+
+
 def refresh() -> BankrollSnapshot:
     """
     Query all sources and update the cache. Returns the new snapshot.
@@ -135,6 +187,7 @@ def refresh() -> BankrollSnapshot:
     clob_cash = _query_clob_cash()
     positions_value = _query_positions_value()
     native_usdc = _query_native_usdc()  # non-critical, defaults to 0
+    account_pusd = _query_account_pusd()  # observability; not executable cash
 
     # If BOTH critical sources failed, use env fallback
     if clob_cash is None and positions_value is None:
@@ -145,6 +198,8 @@ def refresh() -> BankrollSnapshot:
             positions_value=0.0,
             ts=time.time(),
             source="env_fallback",
+            account_pusd=account_pusd,
+            account_wallet=ACCOUNT_WALLET,
         )
         _log.warning(f"[LIVE_BANKROLL] all sources failed → env fallback ${snap.total:.2f}")
     else:
@@ -157,6 +212,8 @@ def refresh() -> BankrollSnapshot:
             positions_value=pos,
             ts=time.time(),
             source="live",
+            account_pusd=account_pusd,
+            account_wallet=ACCOUNT_WALLET,
         )
         _log.info(f"[LIVE_BANKROLL] refreshed → {snap}")
 
