@@ -37,6 +37,10 @@ def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
     assert "live_pilot" not in bot._positions_file
 
 
+def test_autobtc_does_not_exclude_any_utc_hour():
+    assert auto_btc.EXCLUDED_HOURS_UTC == []
+
+
 def test_live_pilot_rejects_invalid_wallet_signer(monkeypatch):
     monkeypatch.setattr(
         live_pilot,

@@ -95,7 +95,9 @@ SMA5_PERIOD    = 5
 SMA5_THRESHOLD = 0.004  # reducido 0.5%→0.4%: mercado lateral, desviaciones más pequeñas
 
 # ── Filtros ───────────────────────────────────────────────────────────────────
-EXCLUDED_HOURS_UTC = [13]         # solo US market open (UTC 13). UTC 19 removido: BTC en upper BB con RSI>70 → señal DOWN válida
+# Evaluate every 15-minute BTC session.  US-market open is no longer excluded:
+# its volatility is part of the strategy's intended opportunity set.
+EXCLUDED_HOURS_UTC: list[int] = []
 ATR_PERIOD         = 14
 # v8: ATR en % del precio (portable entre assets)
 # BTC 15m: ATR ~$80-300 sobre ~$80k → 0.10%-0.375%
