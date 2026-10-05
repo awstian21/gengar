@@ -45,7 +45,7 @@ from typing import Any
 
 from core.config import CONFIG
 from core.autobtc_regime import classify as classify_regime
-from engine.modules.risk_manager import KillSwitch
+from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
 
 _gb = get_global_budget(180.0)
@@ -185,6 +185,7 @@ class AutoBTC:
         client: Any,
         kill_switch: KillSwitch,
         status_file: Optional[str] = None,
+        live_bankroll: float | None = None,
     ):
         self.client = client
         self.ks     = kill_switch
@@ -192,6 +193,10 @@ class AutoBTC:
             not CONFIG.dry_run
             and os.environ.get("LIVE_PILOT", "false").lower() == "true"
         )
+        self._live_kelly_mode = self._live_pilot and os.environ.get(
+            "LIVE_AUTOBTC_KELLY", "false"
+        ).lower() == "true"
+        self._live_bankroll = float(live_bankroll or 0.0)
         self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if self._live_pilot else SUPPORTED_ASSETS
         self._positions_file = (
             "logs/auto_btc_positions_live_pilot.json" if self._live_pilot else POSITIONS_FILE
@@ -956,7 +961,28 @@ class AutoBTC:
             logging.debug(f"[AUTO_BTC] _get_market_price error: {e}")
         return None
 
-    # ── Ejecucion de trades ───────────────────────────────────────────────────
+        # ── Ejecucion de trades ───────────────────────────────────────────────────
+
+    def _kelly_stake(self, *, price: float, signal_name: str, fallback: float) -> float:
+        """Return a fractional-Kelly stake for the live BTC wallet.
+
+        The historic fixed stakes were calibrated for a much larger bankroll.
+        Live Kelly mode therefore sizes from the current collateral instead of
+        carrying those dollar amounts into a smaller account.
+        """
+        if not self._live_kelly_mode or self._live_bankroll <= 0:
+            return fallback
+        win_prob = 0.889 if "DUAL" in signal_name else (0.762 if "SMA5" in signal_name else 0.712)
+        max_pct = 0.05 if "DUAL" in signal_name else 0.04
+        return min(
+            fallback,
+            RiskManager.kelly_size(
+                win_prob,
+                price,
+                self._live_bankroll,
+                max_pct=max_pct,
+            ),
+        )
 
     async def _place_trade(
         self,
@@ -971,7 +997,7 @@ class AutoBTC:
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
-        if self._live_pilot:
+        if self._live_pilot and not self._live_kelly_mode:
             allow_single_tf_sma5 = signal_name == "SMA5_15M_BTC"
             allow_single_tf_rsi = signal_name == "RSI_15M_BTC"
             if not dual_tf and not (allow_single_tf_sma5 or allow_single_tf_rsi):
@@ -989,6 +1015,12 @@ class AutoBTC:
                 stake = min(stake, 2.0)
             else:
                 stake = min(stake, 1.0)
+
+        stake = self._kelly_stake(price=price, signal_name=signal_name, fallback=stake)
+        if stake < 0.50:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_kelly_minimum", reason="kelly_below_minimum")
+            logging.info(f"[AUTO_BTC] SKIP {signal_name} — Kelly ${stake:.2f} below exchange minimum")
+            return
 
         # Kill switch check
         killed = await self.ks.check(0.0, 0.0)
@@ -1021,7 +1053,7 @@ class AutoBTC:
             return
 
         # Max open positions
-        max_open = 1 if self._live_pilot else MAX_OPEN_POS
+        max_open = MAX_OPEN_POS if self._live_kelly_mode else (1 if self._live_pilot else MAX_OPEN_POS)
         if len(self._open_positions) >= max_open:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_max_open_positions", reason="max_open_positions")
             logging.info(

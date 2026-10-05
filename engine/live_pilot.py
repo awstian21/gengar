@@ -26,16 +26,11 @@ def _assert_wallet_signer() -> None:
         raise RuntimeError("POLYMARKET_PRIVATE_KEY is invalid") from exc
 
 
-def _configure_pilot_limits() -> None:
-    """Apply the advertised small-capital limits before AutoBTC is created."""
-    auto_btc_module.STAKE_NORMAL = 1.0
-    auto_btc_module.STAKE_HIGH_CONV = 1.0
-    auto_btc_module.STAKE_5M = 1.0
-    auto_btc_module.STAKE_SMA5 = 1.0
-    auto_btc_module.STAKE_RSI = 1.0
-    auto_btc_module.TOTAL_BUDGET = 2.0
-    auto_btc_module.MAX_OPEN_POS = 1
-    auto_btc_module.SUPPORTED_ASSETS["BTC"]["budget"] = 1.0
+def _configure_live_budget(bankroll: float) -> None:
+    """Scale the validated BTC strategy to its actual funded collateral."""
+    deployable = round(bankroll * 0.85, 2)
+    auto_btc_module.TOTAL_BUDGET = deployable
+    auto_btc_module.SUPPORTED_ASSETS["BTC"]["budget"] = deployable
 
 
 async def main() -> None:
@@ -45,7 +40,6 @@ async def main() -> None:
     if CONFIG.poly_signature_type != 3 or not pilot_wallet:
         raise RuntimeError("deposit wallet configuration is incomplete")
     _assert_wallet_signer()
-    _configure_pilot_limits()
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -70,6 +64,7 @@ async def main() -> None:
     snapshot = live_bankroll.refresh()
     if not 5.0 <= snapshot.clob_cash <= 25.0:
         raise RuntimeError(f"pilot bankroll outside approved range: ${snapshot.clob_cash:.2f}")
+    _configure_live_budget(snapshot.clob_cash)
 
     from core.block_monitor import block_monitor
     from core.event_bus import bus
@@ -77,12 +72,22 @@ async def main() -> None:
 
     await bus.connect()
     shared = KillSwitch()
-    pilot_ks = ModuleKillSwitch(shared, max_daily_loss=2.0, module_name="AUTO_BTC_PILOT")
-    auto_btc = AutoBTC(client=client, kill_switch=pilot_ks)
+    pilot_ks = ModuleKillSwitch(
+        shared,
+        max_daily_loss=CONFIG.max_daily_loss_usdc,
+        module_name="AUTO_BTC_LIVE",
+    )
+    auto_btc = AutoBTC(
+        client=client,
+        kill_switch=pilot_ks,
+        live_bankroll=snapshot.clob_cash,
+    )
 
     logging.critical(
-        "[LIVE_PILOT] ACTIVE | AutoBTC BTC-only | dual-TF required | "
-        "$1 max/trade | 1 position | $2 daily loss | bankroll=$%.2f",
+        "[AUTO_BTC_LIVE] ACTIVE | BTC-only | fractional Kelly=%s | "
+        "deployable=$%.2f | bankroll=$%.2f",
+        CONFIG.kelly_fraction,
+        auto_btc_module.TOTAL_BUDGET,
         snapshot.clob_cash,
     )
     await asyncio.gather(
