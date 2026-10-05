@@ -1,27 +1,27 @@
-# AutoBTC: cambios para operación real
+# AutoBTC: Live Trading Changes
 
-## Wallet y colateral
+## Wallet and collateral
 
-- Se creó una Deposit Wallet dedicada al bot, controlada por un signer local cuya clave privada solo se carga desde `POLYMARKET_PRIVATE_KEY`.
-- Las credenciales Builder y Relayer se mantienen para autenticación y transacciones gasless; no sustituyen la firma del wallet.
-- El colateral fue convertido a pUSD mediante el bridge oficial de Polymarket. La wallet operativa muestra `$16.850295` de colateral.
-- `.env` y los respaldos locales de secretos están ignorados por Git. No hay claves privadas, API keys ni tokens en el repositorio.
+- A dedicated Deposit Wallet was created for the bot. Its local signer loads the private key only from `POLYMARKET_PRIVATE_KEY`.
+- Builder and Relayer credentials remain in use for authentication and gasless transactions; they do not replace the wallet signature.
+- Collateral was converted to pUSD through Polymarket's official bridge. The trading wallet reports `$16.850295` in collateral.
+- `.env` and local secret backups are ignored by Git. No private keys, API keys, or tokens are committed.
 
-## Ejecución de AutoBTC
+## AutoBTC execution
 
-- El proceso real usa únicamente BTC y la Deposit Wallet dedicada.
-- Se reemplazaron los límites fijos del piloto (`$1` por orden, una posición y `$2` de pérdida diaria) por sizing Kelly fraccionario basado en el colateral disponible.
-- El presupuesto desplegable se calcula al inicio como 85% del colateral. Con `$16.850295`, el presupuesto actual es `$14.32`.
-- Las señales conservan los filtros técnicos validados: BB/StochRSI, SMA5, RSI, ATR, volumen, precio y liquidez.
-- Se eliminó la exclusión de las 13:00 UTC: AutoBTC ahora evalúa todas las sesiones UTC.
+- The live process trades BTC only through the dedicated Deposit Wallet.
+- The fixed pilot limits (`$1` per order, one position, and `$2` daily loss) were replaced with fractional-Kelly sizing based on available collateral.
+- Deployable capital is calculated at startup as 85% of collateral. With `$16.850295`, the current deployment budget is `$14.32`.
+- Signals retain the validated technical filters: BB/StochRSI, SMA5, RSI, ATR, volume, price, and liquidity.
+- The 13:00 UTC exclusion was removed. AutoBTC now evaluates every UTC trading session.
 
-## Reportes y seguimiento
+## Reporting and monitoring
 
-- Las aperturas y cierres de posición se notifican por `@GengarxHaunter_bot` al chat de Telegram configurado.
-- Estado operativo: `logs/auto_btc_status_live_pilot.json`.
-- Posiciones abiertas: `logs/auto_btc_positions_live_pilot.json`.
-- Journal de operaciones: `logs/auto_btc_journal_live_pilot.jsonl`.
+- Position opens and closes are sent to the configured Telegram chat through `@GengarxHaunter_bot`.
+- Runtime status: `logs/auto_btc_status_live_pilot.json`.
+- Open positions: `logs/auto_btc_positions_live_pilot.json`.
+- Trading journal: `logs/auto_btc_journal_live_pilot.jsonl`.
 
-## Estado actual
+## Current status
 
-AutoBTC está corriendo en modo real. Solo envía órdenes cuando una señal pasa todos los filtros; la ausencia de operación no equivale a un fallo del proceso.
+AutoBTC is running in live mode. It submits an order only after a signal passes every configured filter; no open trade does not indicate a process failure.
