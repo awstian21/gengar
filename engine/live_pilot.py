@@ -41,7 +41,8 @@ def _configure_pilot_limits() -> None:
 async def main() -> None:
     if CONFIG.dry_run or os.environ.get("LIVE_PILOT", "false").lower() != "true":
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
-    if CONFIG.poly_signature_type != 3 or not CONFIG.poly_account_wallet_address:
+    pilot_wallet = CONFIG.poly_pilot_deposit_wallet_address
+    if CONFIG.poly_signature_type != 3 or not pilot_wallet:
         raise RuntimeError("deposit wallet configuration is incomplete")
     _assert_wallet_signer()
     _configure_pilot_limits()
@@ -58,7 +59,7 @@ async def main() -> None:
 
     client = create_live_client(
         private_key=CONFIG.poly_private_key,
-        wallet=CONFIG.poly_account_wallet_address,
+        wallet=pilot_wallet,
         builder_key=CONFIG.poly_builder_api_key,
         builder_secret=CONFIG.poly_builder_api_secret,
         builder_passphrase=CONFIG.poly_builder_api_passphrase,

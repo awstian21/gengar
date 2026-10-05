@@ -32,7 +32,8 @@ from core.config import CONFIG
 _log = logging.getLogger(__name__)
 
 ACCOUNT_WALLET = (
-    CONFIG.poly_account_wallet_address
+    CONFIG.poly_pilot_deposit_wallet_address
+    or CONFIG.poly_account_wallet_address
     or CONFIG.poly_funder_address
     or "0x76622FF6E56d831337c781305772004440980B03"
 )
@@ -68,7 +69,23 @@ _cached: Optional[BankrollSnapshot] = None
 
 
 def _query_clob_cash() -> float | None:
-    """Query CLOB collateral (USDC.e available for trading)."""
+    """Query collateral available to the configured trading wallet."""
+    if CONFIG.poly_pilot_deposit_wallet_address:
+        try:
+            from core.polymarket_execution import create_live_client
+
+            client = create_live_client(
+                private_key=CONFIG.poly_private_key,
+                wallet=CONFIG.poly_pilot_deposit_wallet_address,
+                builder_key=CONFIG.poly_builder_api_key,
+                builder_secret=CONFIG.poly_builder_api_secret,
+                builder_passphrase=CONFIG.poly_builder_api_passphrase,
+            )
+            balance = client.get_balance_allowance(asset_type="COLLATERAL").balance
+            return float(balance) / 1e6
+        except Exception as e:
+            _log.warning(f"[LIVE_BANKROLL] Deposit Wallet collateral query failed: {e}")
+            return None
     if not CONFIG.poly_private_key:
         _log.info("[LIVE_BANKROLL] CLOB cash skipped: signer private key is not configured")
         return None

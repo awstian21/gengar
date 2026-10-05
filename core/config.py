@@ -21,6 +21,7 @@ class BotConfig:
     poly_private_key:    str
     poly_funder_address: str
     poly_account_wallet_address: str
+    poly_pilot_deposit_wallet_address: str
     relayer_api_key:     str
     relayer_api_key_address: str
     poly_builder_api_key: str
@@ -52,6 +53,7 @@ def load_config() -> BotConfig:
             "POLYMARKET_WALLET_ADDRESS",
             _optional("POLY_ACCOUNT_WALLET_ADDRESS"),
         ),
+        poly_pilot_deposit_wallet_address = _optional("POLYMARKET_PILOT_DEPOSIT_WALLET_ADDRESS"),
         relayer_api_key     = _optional("RELAYER_API_KEY"),
         relayer_api_key_address = relayer_api_key_address,
         poly_builder_api_key = _optional("POLY_BUILDER_API_KEY"),
