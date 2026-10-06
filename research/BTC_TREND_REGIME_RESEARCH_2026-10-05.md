@@ -51,6 +51,36 @@ El hedge correcto por ahora es **no añadir una posición trend-following**. El
 módulo existente conserva prioridad y las entradas de tendencia quedan en
 observación.
 
+## Exploración posterior: reversión de continuación fallida
+
+La continuación pura queda rechazada, pero invertir sus señales permite medir
+si los movimientos que aparentan ser tendencia se agotan dentro del contrato.
+Esto se registró como exploración posterior; por tanto requiere una validación
+independiente antes de cualquier promoción.
+
+| Hipótesis inversa | N | WR | Límite inferior 95% | Folds OOS | Estado |
+|---|---:|---:|---:|---|---|
+| Fade de pullback 5m | 1,144 | 55.3% | 52.4% | 57.0%, 54.8%, 54.0% | Candidato paper |
+| Fade de breakout 5m | 83 | 51.8% | 41.1% | 60.0%, 41.7%, 50.0% | Rechazado: inestable |
+| Fade de pullback 15m | 14,176 | 53.6% | 52.8% | 54.3%, 54.1%, 52.4% | Candidato paper |
+| **Fade de breakout 15m** | **567** | **58.6%** | **54.5%** | **60.4%, 57.3%, 58.3%** | **Candidato principal** |
+
+El candidato principal toma la dirección opuesta cuando la estructura
+ADX/EMA/Donchian/volumen identifica una ruptura. No se activa cuando
+`|BB z-score| >= 2`, porque AutoBTC ya controla los extremos de Bollinger.
+La prueba histórica usa precio subyacente: todavía no demuestra que el precio
+del contrato, la comisión y el fill del CLOB dejen EV neto positivo.
+
+## Corrección de evidencia antigua
+
+Un informe previo reportaba resultados altos al emparejar velas 15m con
+contratos Polymarket. Su archivo actual de velas cubre 2026-05-11 a
+2026-08-08 y su archivo de contratos cubre 2026-03-01 a 2026-04-06: no existe
+solapamiento. Ese resultado se invalida y no se usa para promover ninguna
+estrategia. La muestra correctamente alineada disponible para el pullback
+15m contiene 40 contratos; sigue siendo demasiado pequeña para validar o
+rechazar el candidato por sí sola.
+
 ## Propuesta no ejecutable: `TrendPullback15mPaper`
 
 Se puede observar, sin capital, el siguiente candidato:
