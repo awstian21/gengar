@@ -38,8 +38,8 @@ if sys.platform == "win32":
 
 # ─── Paths ────────────────────────────────────────────────────────────────────
 
-BASE_DIR       = Path("D:/claude/polybot/brain")
-POLYBOT_DIR    = Path("D:/claude/polybot")
+POLYBOT_DIR    = Path(__file__).resolve().parents[1]
+BASE_DIR       = POLYBOT_DIR / "brain"
 
 KNOWLEDGE_FILE = BASE_DIR / "knowledge.json"
 EPISODES_FILE  = BASE_DIR / "episodes.jsonl"
@@ -625,7 +625,7 @@ def ingest_paper(file_path: str, knowledge: dict) -> dict:
     suffix = path.suffix.lower()
     text = None
 
-    if suffix == ".txt":
+    if suffix in {".txt", ".md"}:
         text = path.read_text(encoding="utf-8", errors="replace")
     elif suffix == ".pdf":
         text = try_extract_pdf_text(path)

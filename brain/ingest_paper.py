@@ -10,13 +10,7 @@ Equivalent to:
 """
 
 import sys
-import io
 from pathlib import Path
-
-# Force UTF-8 on Windows
-if sys.platform == "win32":
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 # Ensure brain module is importable
 brain_dir = Path(__file__).parent
@@ -28,11 +22,11 @@ from strategy_brain import StrategyBrain, BASE_DIR
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python brain/ingest_paper.py <path/to/paper.pdf|.txt>")
+        print("Usage: python brain/ingest_paper.py <path/to/paper.pdf|.txt|.md>")
         print("")
         print("Supported formats:")
         print("  .pdf  — Extracts text using pdfplumber/pypdf (must be installed)")
-        print("  .txt  — Reads directly")
+        print("  .txt/.md — Reads directly")
         print("")
         print("After ingesting, run full analysis:")
         print("  python brain/strategy_brain.py")
