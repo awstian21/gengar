@@ -150,6 +150,11 @@ FEE_RATE        = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
 # Simplificado con C=stake/p: fee = stake × feeRate × (1-p)
 # Era 0.020 (flat) → incorrecto. A p=0.50: fee real = stake×3.6% (no 2%)
 MIN_EV_USDC     = 0.03
+# The historical dollar floor assumed the original $8 stake.  Live Kelly
+# sizing can be smaller, so retain the same quality threshold as an expected
+# return on deployed capital instead of rejecting positive small orders.
+MIN_EV_ROI      = MIN_EV_USDC / STAKE_NORMAL
+MIN_ORDER_USDC  = 1.00
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
@@ -1081,30 +1086,10 @@ class AutoBTC:
             )
             return
 
-        # EV calculation
-        # Estimacion conservadora: win_prob basada en WR historico segun senal
-        if "DUAL" in signal_name:
-            win_prob = 0.889
-        elif "SMA5" in signal_name:
-            win_prob = 0.762
-        else:
-            win_prob = 0.712
-        fee = stake * FEE_RATE * (1 - price)   # formula real: stake × feeRate × (1-p)
-        ev  = stake * (win_prob * (1.0 - price) - (1.0 - win_prob) * price) - fee
-
-        if ev < MIN_EV_USDC:
-            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_low_ev", reason="ev_below_floor", ev=round(float(ev), 4), market_price=round(float(price), 3))
-            logging.info(
-                f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
-                f"| price={price:.3f} | ATR={atr:.0f} "
-                f"| skip: EV={ev:.4f} < {MIN_EV_USDC}"
-            )
-            return
-
         # The official SDK accepts an exact USDC amount for a market order.
         # Keep legacy precision handling only for the obsolete client path.
         if hasattr(self.client, "place_market_order"):
-            stake_floor = round(float(stake), 2)
+            stake_floor = max(MIN_ORDER_USDC, round(float(stake), 2))
             size = 0.0
         else:
             # PRECISION FIX v2: Use integer arithmetic to guarantee
@@ -1120,7 +1105,7 @@ class AutoBTC:
         # Equivalent: find largest valid maker_cents ≤ stake such that maker_cents / P_cents is exact.
             price = round(price, 2)
             P_cents = round(price * 100)
-            stake_cents = round(stake * 100)
+            stake_cents = max(round(stake * 100), round(MIN_ORDER_USDC * 100))
 
             d = math.gcd(P_cents, 10000)
             step_cents = P_cents // d
@@ -1132,12 +1117,31 @@ class AutoBTC:
             stake_floor = actual_maker_cents / 100
             size = round(actual_maker_cents / P_cents, 4)
 
-        MIN_ORDER_USDC = 1.00
         if stake_floor < MIN_ORDER_USDC:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_min_order", reason="below_clob_min_order", adjusted_stake=round(float(stake_floor), 2))
             logging.info(
                 f"[AUTO_BTC] SKIP {signal_name} — stake ajustado ${stake_floor:.2f} "
                 f"< ${MIN_ORDER_USDC} mínimo CLOB (price={price:.2f} step=${step_cents/100:.2f})"
+            )
+            return
+
+        # EV calculation uses the executable size, including the exchange
+        # minimum if fractional Kelly is below it.
+        if "DUAL" in signal_name:
+            win_prob = 0.889
+        elif "SMA5" in signal_name:
+            win_prob = 0.762
+        else:
+            win_prob = 0.712
+        fee = stake_floor * FEE_RATE * (1 - price)
+        ev = stake_floor * (win_prob * (1.0 - price) - (1.0 - win_prob) * price) - fee
+        ev_roi = ev / stake_floor
+        if ev_roi < MIN_EV_ROI:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_low_ev", reason="ev_roi_below_floor", ev=round(float(ev), 4), ev_roi=round(float(ev_roi), 5), market_price=round(float(price), 3))
+            logging.info(
+                f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
+                f"| price={price:.3f} | ATR={atr:.0f} "
+                f"| skip: EV ROI={ev_roi:.4%} < {MIN_EV_ROI:.4%}"
             )
             return
 

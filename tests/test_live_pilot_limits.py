@@ -206,3 +206,34 @@ def test_autobtc_releases_budget_when_live_order_rejected(tmp_path, monkeypatch)
 
     assert [c[0] for c in calls] == ["reserve", "place_market_order", "release"]
     assert bot._open_positions == {}
+
+
+def test_autobtc_bumps_fractional_kelly_to_exchange_minimum(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+
+    import core.event_bus as event_bus
+    import core.telegram_alerts as telegram_alerts
+
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+    monkeypatch.setattr(
+        telegram_alerts,
+        "notify_trade_opened",
+        lambda _data: asyncio.create_task(asyncio.sleep(0)),
+    )
+    bot = AutoBTC(
+        client=_AcceptedClient(calls),
+        kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(
+        bot._place_trade(
+            "UP", "token-kelly", 0.50, 0.67, "Bitcoin Up or Down",
+            "RSI_15M_BTC", 100.0, False,
+        )
+    )
+
+    assert float(calls[1][1]["amount"]) == 1.0
