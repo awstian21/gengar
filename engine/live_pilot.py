@@ -33,6 +33,16 @@ def _configure_live_budget(bankroll: float) -> None:
     auto_btc_module.SUPPORTED_ASSETS["BTC"]["budget"] = deployable
 
 
+async def _wait_for_block_monitor(block_monitor, timeout_s: float = 15.0) -> bool:
+    """Avoid losing the first signal while the infrastructure guard warms up."""
+    deadline = asyncio.get_running_loop().time() + timeout_s
+    while asyncio.get_running_loop().time() < deadline:
+        if block_monitor.is_healthy:
+            return True
+        await asyncio.sleep(0.25)
+    return bool(block_monitor.is_healthy)
+
+
 async def main() -> None:
     if CONFIG.dry_run or os.environ.get("LIVE_PILOT", "false").lower() != "true":
         raise RuntimeError("live pilot requires DRY_RUN=false and LIVE_PILOT=true")
@@ -71,6 +81,12 @@ async def main() -> None:
     from engine.modules import tg_commands, ws_broadcaster
 
     await bus.connect()
+    block_task = asyncio.create_task(block_monitor.run(), name="block-monitor")
+    if not await _wait_for_block_monitor(block_monitor):
+        logging.warning(
+            "[AUTO_BTC_LIVE] Block monitor did not become healthy during startup; "
+            "the kill switch will keep order placement blocked until it does."
+        )
     shared = KillSwitch()
     pilot_ks = ModuleKillSwitch(
         shared,
@@ -91,7 +107,7 @@ async def main() -> None:
         snapshot.clob_cash,
     )
     await asyncio.gather(
-        block_monitor.run(),
+        block_task,
         auto_btc.run(),
         tg_commands.run(),
         ws_broadcaster.run(),

@@ -269,3 +269,19 @@ def test_autobtc_uses_bounded_one_cent_fok_price_buffer(tmp_path, monkeypatch):
 
     assert calls[1][1]["max_price"] == "0.51"
     assert bot._open_positions["token-buffer"]["entry_price"] == 0.51
+
+
+class _HealthyAfterTwoChecks:
+    def __init__(self):
+        self.checks = 0
+
+    @property
+    def is_healthy(self):
+        self.checks += 1
+        return self.checks >= 3
+
+
+def test_live_pilot_waits_for_block_monitor_before_autobtc_starts():
+    monitor = _HealthyAfterTwoChecks()
+    assert asyncio.run(live_pilot._wait_for_block_monitor(monitor, timeout_s=1.0))
+    assert monitor.checks >= 3
