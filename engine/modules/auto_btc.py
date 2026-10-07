@@ -159,6 +159,10 @@ MIN_ORDER_USDC  = 1.00
 # the CLOB without admitting uncontrolled price movement.
 FOK_SLIPPAGE_BUFFER = 0.01
 
+# The live pilot must use the backtested 15-minute StochRSI+Bollinger signal
+# only. SMA5, 5m and RSI standalone remain available for research/paper runs.
+LIVE_PILOT_VALIDATED_CORE_ONLY = True
+
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
 POSITIONS_FILE   = "logs/auto_btc_positions.json"  # persisted open positions
@@ -1429,7 +1433,7 @@ class AutoBTC:
 
         # ── Señal 2: SMA5 15m (independiente, sin filtro de volumen) ─────────
         sig_sma = signals["sma5_15m"]
-        if sig_sma is not None and sig_sma not in executed_directions:
+        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_sma is not None and sig_sma not in executed_directions:
             market = await self._find_active_market(sig_sma, "15m", asset_keywords=asset_kw)
             if market is None:
                 self._write_status(last_action="skip_sma_no_market_15m", reason=f"{asset_name}_sma_no_market_15m", signal=f"SMA5_15M_{asset_name}")
@@ -1450,7 +1454,7 @@ class AutoBTC:
         # Solo actua si: hay spike vol 5m + sin trade 15m ya ejecutado en esa dir.
         sig_5m   = signals["bb_stochrsi_5m"]
         vol_5m   = signals["vol_ok_5m"]
-        if sig_5m is not None and sig_5m not in executed_directions and vol_5m:
+        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_5m is not None and sig_5m not in executed_directions and vol_5m:
             market_5m = await self._find_active_market(sig_5m, "5m", asset_keywords=asset_kw)
             if market_5m is None:
                 self._write_status(last_action="skip_bb_no_market_5m", reason=f"{asset_name}_bb_no_market_5m", signal=f"BB_5M_{asset_name}")
@@ -1474,7 +1478,7 @@ class AutoBTC:
 
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
         sig_rsi = signals.get("rsi_15m")
-        if sig_rsi is not None and sig_rsi not in executed_directions:
+        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_rsi is not None and sig_rsi not in executed_directions:
             market = await self._find_active_market(sig_rsi, "15m", asset_keywords=asset_kw)
             if market is None:
                 self._write_status(last_action="skip_rsi_no_market_15m", reason=f"{asset_name}_rsi_no_market_15m", signal=f"RSI_15M_{asset_name}")

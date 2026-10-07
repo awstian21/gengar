@@ -285,3 +285,7 @@ def test_live_pilot_waits_for_block_monitor_before_autobtc_starts():
     monitor = _HealthyAfterTwoChecks()
     assert asyncio.run(live_pilot._wait_for_block_monitor(monitor, timeout_s=1.0))
     assert monitor.checks >= 3
+
+
+def test_live_pilot_uses_only_validated_stochrsi_bollinger_core():
+    assert auto_btc.LIVE_PILOT_VALIDATED_CORE_ONLY is True
