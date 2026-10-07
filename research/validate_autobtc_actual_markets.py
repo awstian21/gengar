@@ -19,7 +19,7 @@ import pandas as pd
 BASE = Path(__file__).resolve().parent
 DATA = BASE.parent / "data" / "btcusdt_15m_binance_full.json.gz"
 DATA_5M = BASE / "btcusdt_5m_actual_validation.json"
-MARKETS = BASE / "updown_sample_trades.parquet"
+MARKETS = BASE / "resolved_markets.parquet"
 OUT_JSON = BASE / "autobtc_actual_validation_2026-10-07.json"
 OUT_MD = BASE / "AUTOBTC_ACTUAL_VALIDATION_2026-10-07.md"
 ENTRY_PRICE = 0.55
@@ -101,8 +101,22 @@ def side_series(frame: pd.DataFrame, candidate: str) -> pd.Series:
 
 
 def resolved_markets() -> pd.DataFrame:
-    raw = pd.read_parquet(MARKETS, columns=["slug", "up_won"])
+    """Load every locally captured settled BTC 15m contract, not just traded ones."""
+    raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices"])
     raw = raw[raw["slug"].str.match(r"^btc-updown-15m-\d+$", na=False)].drop_duplicates("slug").copy()
+
+    def up_won(row: pd.Series) -> bool | None:
+        try:
+            outcomes, prices = json.loads(row["outcomes"]), json.loads(row["outcome_prices"])
+            index = [str(item).lower() for item in outcomes].index("up")
+            price = float(prices[index])
+            return True if price >= .95 else False if price <= .05 else None
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return None
+
+    raw["up_won"] = raw.apply(up_won, axis=1)
+    raw = raw.dropna(subset=["up_won"])
+    raw["up_won"] = raw["up_won"].astype(bool)
     raw["start_s"] = raw["slug"].str.extract(r"(\d+)$")[0].astype("int64")
     raw["signal_ts"] = pd.to_datetime(raw["start_s"] - 900, unit="s", utc=True)
     return raw.sort_values("start_s").reset_index(drop=True)
