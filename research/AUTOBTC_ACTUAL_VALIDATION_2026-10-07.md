@@ -1,6 +1,8 @@
 # AutoBTC actual-market validation — 2026-10-07
 
-Research only. Signals use the final completed 15-minute candle before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.
+Research only. Signals use completed candles before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.
+
+Dual-TF requires the 15-minute BB+StochRSI direction and the final completed 5-minute BB+StochRSI direction to agree at market open.
 
 The model uses a fixed $0.55 entry and the current 7.2% crypto fee. The resulting break-even win rate is 56.8%.
 
@@ -35,3 +37,13 @@ The model uses a fixed $0.55 entry and the current 7.2% crypto fee. The resultin
 | 1 | 1 | 0.0% | 0.0% | $-1.0324 |
 | 2 | 0 | 0.0% | 0.0% | $-1.0324 |
 | 3 | 1 | 0.0% | 0.0% | $-1.0324 |
+
+| dual_tf_runtime | 10 | 40.0% | 16.8% | $-0.3051 | $-0.4263 | REJECT |
+
+### dual_tf_runtime: chronological folds
+
+| Fold | N | WR | Wilson low | EV per $1 |
+|---|---:|---:|---:|---:|
+| 1 | 6 | 50.0% | 18.8% | $-0.1233 |
+| 2 | 1 | 0.0% | 0.0% | $-1.0324 |
+| 3 | 3 | 33.3% | 6.1% | $-0.4263 |

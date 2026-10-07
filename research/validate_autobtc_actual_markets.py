@@ -18,6 +18,7 @@ import pandas as pd
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE.parent / "data" / "btcusdt_15m_binance_full.json.gz"
+DATA_5M = BASE / "btcusdt_5m_actual_validation.json"
 MARKETS = BASE / "updown_sample_trades.parquet"
 OUT_JSON = BASE / "autobtc_actual_validation_2026-10-07.json"
 OUT_MD = BASE / "AUTOBTC_ACTUAL_VALIDATION_2026-10-07.md"
@@ -39,6 +40,18 @@ def wilson_low(wins: int, n: int) -> float:
 def load_candles() -> pd.DataFrame:
     with gzip.open(DATA, "rt", encoding="utf-8") as handle:
         rows = json.load(handle)
+    frame = pd.DataFrame(rows, columns=[
+        "ts_ms", "open", "high", "low", "close", "volume", "close_ms",
+        "quote_volume", "trades", "taker_base", "taker_quote", "ignore",
+    ])
+    for col in ("open", "high", "low", "close", "volume"):
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+    frame["ts"] = pd.to_datetime(frame["ts_ms"].astype("int64"), unit="ms", utc=True)
+    return frame.dropna(subset=["close", "high", "low", "volume"]).set_index("ts").sort_index()
+
+
+def load_5m_candles() -> pd.DataFrame:
+    rows = json.loads(DATA_5M.read_text(encoding="utf-8"))
     frame = pd.DataFrame(rows, columns=[
         "ts_ms", "open", "high", "low", "close", "volume", "close_ms",
         "quote_volume", "trades", "taker_base", "taker_quote", "ignore",
@@ -95,9 +108,7 @@ def resolved_markets() -> pd.DataFrame:
     return raw.sort_values("start_s").reset_index(drop=True)
 
 
-def score(markets: pd.DataFrame, side: pd.Series) -> dict:
-    sampled = markets.copy()
-    sampled["side"] = sampled["signal_ts"].map(side).fillna(0).astype(int)
+def score_rows(sampled: pd.DataFrame) -> dict:
     sampled = sampled[sampled["side"] != 0]
     wins = ((sampled["side"] == 1) == sampled["up_won"]).sum()
     n = len(sampled)
@@ -114,10 +125,34 @@ def score(markets: pd.DataFrame, side: pd.Series) -> dict:
     }
 
 
+
+def score(markets: pd.DataFrame, side: pd.Series) -> dict:
+    sampled = markets.copy()
+    sampled["side"] = sampled["signal_ts"].map(side).fillna(0).astype(int)
+    return score_rows(sampled)
+
+
+def score_dual(markets: pd.DataFrame, side_15m: pd.Series, side_5m: pd.Series) -> dict:
+    sampled = markets.copy()
+    # Both bars finish exactly at market open: 15m opens at start-15m;
+    # 5m opens at start-5m. No candle after the market opens is used.
+    side_15 = sampled["signal_ts"].map(side_15m).fillna(0).astype(int)
+    side_5 = (sampled["signal_ts"] + pd.Timedelta(minutes=10)).map(side_5m).fillna(0).astype(int)
+    sampled["side"] = np.where((side_15 != 0) & (side_15 == side_5), side_15, 0)
+    return score_rows(sampled)
+
 def main() -> None:
     frame = indicators(load_candles())
+    frame_5m = indicators(load_5m_candles())
     markets = resolved_markets()
-    candidates = ("sma5_runtime", "bb_stoch_runtime", "donchian20_reversal")
+    candidates = ("sma5_runtime", "bb_stoch_runtime", "donchian20_reversal", "dual_tf_runtime")
+    sides = {
+        "sma5_runtime": side_series(frame, "sma5_runtime"),
+        "bb_stoch_runtime": side_series(frame, "bb_stoch_runtime"),
+        "donchian20_reversal": side_series(frame, "donchian20_reversal"),
+        "dual_tf_runtime": side_series(frame, "bb_stoch_runtime"),
+    }
+    side_5m = side_series(frame_5m, "bb_stoch_runtime")
     report = {
         "method": {
             "outcomes": "locally captured resolved Polymarket BTC 15m markets",
@@ -126,19 +161,23 @@ def main() -> None:
             "entry_price": ENTRY_PRICE,
             "selection_rule": "no strategy is promotable unless the final chronological fold has positive EV and Wilson lower bound exceeds breakeven",
         },
-        "data": {"candles": int(len(frame)), "markets": int(len(markets)), "market_start": str(markets.signal_ts.min()), "market_end": str(markets.signal_ts.max())},
+        "data": {"candles_15m": int(len(frame)), "candles_5m": int(len(frame_5m)), "markets": int(len(markets)), "market_start": str(markets.signal_ts.min()), "market_end": str(markets.signal_ts.max())},
         "candidates": {},
     }
     split_points = np.linspace(0, len(markets), 4, dtype=int)
     for candidate in candidates:
-        side = side_series(frame, candidate)
-        all_score = score(markets, side)
-        folds = [score(markets.iloc[split_points[i]:split_points[i + 1]], side) for i in range(3)]
+        if candidate == "dual_tf_runtime":
+            all_score = score_dual(markets, sides[candidate], side_5m)
+            folds = [score_dual(markets.iloc[split_points[i]:split_points[i + 1]], sides[candidate], side_5m) for i in range(3)]
+        else:
+            all_score = score(markets, sides[candidate])
+            folds = [score(markets.iloc[split_points[i]:split_points[i + 1]], sides[candidate]) for i in range(3)]
         report["candidates"][candidate] = {"all": all_score, "chronological_folds": folds}
     OUT_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = [
         "# AutoBTC actual-market validation — 2026-10-07", "",
-        "Research only. Signals use the final completed 15-minute candle before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.", "",
+        "Research only. Signals use completed candles before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.", "",
+        "Dual-TF requires the 15-minute BB+StochRSI direction and the final completed 5-minute BB+StochRSI direction to agree at market open.", "",
         f"The model uses a fixed ${ENTRY_PRICE:.2f} entry and the current 7.2% crypto fee. The resulting break-even win rate is 56.8%.", "",
         "| Candidate | N | WR | Wilson low | EV per $1 | Final-fold EV | Verdict |",
         "|---|---:|---:|---:|---:|---:|---|",
