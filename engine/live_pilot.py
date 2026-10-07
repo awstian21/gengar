@@ -8,6 +8,7 @@ import sys
 from core.config import CONFIG
 from core import live_bankroll
 from core.polymarket_execution import create_live_client
+from core.live_redeemer import LiveRedeemer
 from engine.modules import auto_btc as auto_btc_module
 from engine.modules.auto_btc import AutoBTC
 from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
@@ -98,6 +99,7 @@ async def main() -> None:
         kill_switch=pilot_ks,
         live_bankroll=snapshot.clob_cash,
     )
+    redeemer = LiveRedeemer(client, pilot_wallet)
 
     logging.critical(
         "[AUTO_BTC_LIVE] ACTIVE | BTC-only | fractional Kelly=%s | "
@@ -109,6 +111,7 @@ async def main() -> None:
     await asyncio.gather(
         block_task,
         auto_btc.run(),
+        redeemer.run(),
         tg_commands.run(),
         ws_broadcaster.run(),
         live_bankroll.start_refresh_loop(),
