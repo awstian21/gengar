@@ -23,6 +23,9 @@ ENTRY_PRICE = 0.55
 FEE_RATE = 0.072
 SIMULATIONS = 50_000
 RNG_SEED = 2601007
+# Polymarket renamed this otherwise equivalent BTC 15-minute Up/Down market
+# family on 2025-10-09.  Retain both slugs to cover the full archive.
+BTC_15M_SLUG = r"^btc-(?:updown|up-or-down)-15m-\d+$"
 
 
 def wilson_low(wins: int, n: int) -> float:
@@ -87,7 +90,7 @@ def market_data() -> pd.DataFrame:
     the full resolved-market archive and reads the settled Up price directly.
     """
     raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices"])
-    raw = raw[raw["slug"].str.match(r"^btc-updown-15m-\d+$", na=False)].drop_duplicates("slug").copy()
+    raw = raw[raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
 
     def up_won(row: pd.Series) -> bool | None:
         try:
@@ -222,7 +225,8 @@ def main() -> None:
     OUT_JSON.write_text(json.dumps(result, indent=2), encoding="utf-8")
     lines = [
         "# AutoBTC macro-regime and Monte Carlo backtest - 2026-10-07", "",
-        "BTC-only research using captured, resolved Polymarket BTC 15-minute markets. No live orders.", "",
+        "BTC-only research using captured, resolved Polymarket BTC 15-minute markets. No live orders.",
+        f"Universe: {len(markets):,} resolved contracts from {markets.signal_ts.min():%Y-%m-%d} through {markets.signal_ts.max():%Y-%m-%d}; both the legacy and renamed 15-minute BTC Up/Down slug families are included.", "",
         "The `macro_strict` variants retain a contrarian UP only when both completed 4h and daily labels are bull/range; they retain a contrarian DOWN only when both are bear/range. `macro_avoid_aligned_adverse` blocks only two-frame adverse trends; `macro_avoid_any_adverse` blocks either adverse frame. These are fixed hypotheses, not optimised thresholds.", "",
         "OI is not scored historically because Binance's public OI endpoint only retains 30 days. Forward OI collection is separate.", "",
         "| Variant | N | WR | Wilson low | EV / $1 | Final-fold EV | MC P(profit) | Verdict |",

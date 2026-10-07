@@ -24,6 +24,11 @@ OUT_JSON = BASE / "autobtc_actual_validation_2026-10-07.json"
 OUT_MD = BASE / "AUTOBTC_ACTUAL_VALIDATION_2026-10-07.md"
 ENTRY_PRICE = 0.55
 FEE_RATE = 0.072
+# Polymarket renamed the same 15-minute BTC Up/Down family on 2025-10-09.
+# Both forms encode the Unix market-open timestamp and settle the same Up/Down
+# binary contract, so omitting the legacy form would discard 2,547 resolved
+# observations without changing the strategy definition.
+BTC_15M_SLUG = r"^btc-(?:updown|up-or-down)-15m-\d+$"
 
 
 def wilson_low(wins: int, n: int) -> float:
@@ -103,7 +108,7 @@ def side_series(frame: pd.DataFrame, candidate: str) -> pd.Series:
 def resolved_markets() -> pd.DataFrame:
     """Load every locally captured settled BTC 15m contract, not just traded ones."""
     raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices"])
-    raw = raw[raw["slug"].str.match(r"^btc-updown-15m-\d+$", na=False)].drop_duplicates("slug").copy()
+    raw = raw[raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
 
     def up_won(row: pd.Series) -> bool | None:
         try:
@@ -190,7 +195,8 @@ def main() -> None:
     OUT_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = [
         "# AutoBTC actual-market validation — 2026-10-07", "",
-        "Research only. Signals use completed candles before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.", "",
+        "Research only. Signals use completed candles before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.",
+        f"Universe: {len(markets):,} resolved contracts from {markets.signal_ts.min():%Y-%m-%d} through {markets.signal_ts.max():%Y-%m-%d}. It includes both `btc-up-or-down-15m-*` and the renamed `btc-updown-15m-*` slug families.", "",
         "Dual-TF requires the 15-minute BB+StochRSI direction and the final completed 5-minute BB+StochRSI direction to agree at market open.", "",
         f"The model uses a fixed ${ENTRY_PRICE:.2f} entry and the current 7.2% crypto fee. The resulting break-even win rate is 56.8%.", "",
         "| Candidate | N | WR | Wilson low | EV per $1 | Final-fold EV | Verdict |",
