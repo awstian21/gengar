@@ -237,3 +237,35 @@ def test_autobtc_bumps_fractional_kelly_to_exchange_minimum(tmp_path, monkeypatc
     )
 
     assert float(calls[1][1]["amount"]) == 1.0
+
+
+def test_autobtc_uses_bounded_one_cent_fok_price_buffer(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+
+    import core.event_bus as event_bus
+    import core.telegram_alerts as telegram_alerts
+
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+    monkeypatch.setattr(
+        telegram_alerts,
+        "notify_trade_opened",
+        lambda _data: asyncio.create_task(asyncio.sleep(0)),
+    )
+    bot = AutoBTC(
+        client=_AcceptedClient(calls),
+        kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(
+        bot._place_trade(
+            "UP", "token-buffer", 0.50, 1.0, "Bitcoin Up or Down",
+            "RSI_15M_BTC", 100.0, False,
+        )
+    )
+
+    assert calls[1][1]["max_price"] == "0.51"
+    assert bot._open_positions["token-buffer"]["entry_price"] == 0.51

@@ -155,6 +155,9 @@ MIN_EV_USDC     = 0.03
 # return on deployed capital instead of rejecting positive small orders.
 MIN_EV_ROI      = MIN_EV_USDC / STAKE_NORMAL
 MIN_ORDER_USDC  = 1.00
+# One-cent cap above the just-read best ask gives the FOK order time to reach
+# the CLOB without admitting uncontrolled price movement.
+FOK_SLIPPAGE_BUFFER = 0.01
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
@@ -1085,6 +1088,18 @@ class AutoBTC:
                 f"| skip: precio fuera de [{MIN_ENTRY_PRICE},{MAX_ENTRY_PRICE}]"
             )
             return
+
+        # The quote was read just before this call, but FOK orders can still be
+        # killed if that best ask moves during signing/network transit. Allow one
+        # cent of explicitly bounded slippage; all EV and position accounting use
+        # this conservative executable cap.
+        execution_price = min(
+            MAX_ENTRY_PRICE,
+            round(float(price) + FOK_SLIPPAGE_BUFFER, 2),
+        )
+        if execution_price < price:
+            execution_price = price
+        price = execution_price
 
         # The official SDK accepts an exact USDC amount for a market order.
         # Keep legacy precision handling only for the obsolete client path.
