@@ -67,3 +67,68 @@ def classify_macro(four_hour_closes: Sequence[float], daily_closes: Sequence[flo
         "four_hour": h4.__dict__,
         "daily": day.__dict__,
     }
+
+@dataclass(frozen=True)
+class KellyDecision:
+    fraction: float
+    probability_lower_bound: float | None
+    reason: str
+
+
+def wilson_lower_bound(wins: int, observations: int, z: float = 1.96) -> float | None:
+    """Two-sided 95% Wilson lower bound for a conditional win probability."""
+    if observations <= 0 or wins < 0 or wins > observations:
+        return None
+    p = wins / observations
+    denom = 1 + z * z / observations
+    centre = p + z * z / (2 * observations)
+    spread = z * ((p * (1 - p) / observations + z * z / (4 * observations**2)) ** 0.5)
+    return max(0.0, (centre - spread) / denom)
+
+
+def regime_kelly_cap(*, oversold_long_risk: str, base_max_fraction: float = 0.02) -> float:
+    """Cap fractional Kelly exposure for an oversold-long setup.
+
+    This is an exposure ceiling, not a probability adjustment. The probability
+    must be estimated from the matching signal + macro + OI bucket.
+    """
+    multipliers = {"high": 0.0, "elevated": 0.25, "medium": 0.50, "lower": 1.0}
+    return base_max_fraction * multipliers.get(oversold_long_risk, 0.0)
+
+
+def evidence_kelly_fraction(
+    *,
+    wins: int,
+    observations: int,
+    entry_price: float,
+    oversold_long_risk: str,
+    fee_rate: float = 0.072,
+    kelly_fraction: float = 0.25,
+    min_observations: int = 30,
+    base_max_fraction: float = 0.02,
+) -> KellyDecision:
+    """Return a fee-aware, evidence-gated fractional Kelly allocation.
+
+    The result is zero until the *same* RSI/OI/macro bucket has enough resolved
+    Polymarket observations. It uses the Wilson lower bound, so a lucky small
+    sample cannot grow exposure.
+    """
+    if observations < min_observations:
+        return KellyDecision(0.0, None, "insufficient_conditional_observations")
+    if not 0 < entry_price < 1 or not 0 <= fee_rate < 1:
+        return KellyDecision(0.0, None, "invalid_price_or_fee")
+    lower = wilson_lower_bound(wins, observations)
+    if lower is None:
+        return KellyDecision(0.0, None, "invalid_observations")
+    # For one binary share, cost includes the current crypto fee model.
+    effective_cost = entry_price + fee_rate * entry_price * (1 - entry_price)
+    if lower <= effective_cost:
+        return KellyDecision(0.0, lower, "lower_bound_below_fee_adjusted_break_even")
+    full_kelly = (lower - effective_cost) / (1 - effective_cost)
+    fraction = min(full_kelly * kelly_fraction, regime_kelly_cap(
+        oversold_long_risk=oversold_long_risk,
+        base_max_fraction=base_max_fraction,
+    ))
+    if fraction <= 0:
+        return KellyDecision(0.0, lower, "macro_risk_cap")
+    return KellyDecision(fraction, lower, "approved_for_paper_sizing")
