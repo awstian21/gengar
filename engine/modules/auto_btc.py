@@ -223,6 +223,10 @@ class AutoBTC:
         )
         self._status: dict[str, object] = {}
         self._active_regime: dict[str, object] = {"label": "unknown"}
+        # Latest executable CLOB quote for each token.  Paper entries retain it
+        # so net-performance analysis uses the ask that would have been paid,
+        # rather than a synthetic midpoint.
+        self._quote_cache: dict[str, dict[str, float]] = {}
 
         self._deployed_usdc:  float = 0.0
         self._open_positions: dict[str, dict] = {}  # token_id -> pos dict
@@ -953,8 +957,8 @@ class AutoBTC:
             dual_tf=False,
         )
 
-    async def _get_market_price(self, token_id: str) -> Optional[float]:
-        """Retorna el best_ask actual del token en CLOB."""
+    async def _get_market_quote(self, token_id: str) -> Optional[dict[str, float]]:
+        """Return the current executable best bid/ask for a CLOB token."""
         session = await self._get_session()
         try:
             async with session.get(
@@ -965,15 +969,27 @@ class AutoBTC:
                 if r.status != 200:
                     return None
                 data = await r.json()
-            asks = sorted(
-                data.get("asks", []),
-                key=lambda x: float(x.get("price", 1)),
-            )
+            asks = sorted(data.get("asks", []), key=lambda x: float(x.get("price", 1)))
             if asks:
-                return float(asks[0]["price"])
+                bids = sorted(data.get("bids", []), key=lambda x: float(x.get("price", 0)), reverse=True)
+                best_ask = float(asks[0]["price"])
+                best_bid = float(bids[0]["price"]) if bids else 0.0
+                quote = {
+                    "best_ask": best_ask,
+                    "best_bid": best_bid,
+                    "spread": max(0.0, best_ask - best_bid) if best_bid else 0.0,
+                    "quoted_at": time.time(),
+                }
+                self._quote_cache[token_id] = quote
+                return quote
         except Exception as e:
-            logging.debug(f"[AUTO_BTC] _get_market_price error: {e}")
+            logging.debug(f"[AUTO_BTC] _get_market_quote error: {e}")
         return None
+
+    async def _get_market_price(self, token_id: str) -> Optional[float]:
+        """Return the executable best ask while retaining the full quote."""
+        quote = await self._get_market_quote(token_id)
+        return quote["best_ask"] if quote else None
 
         # ── Ejecucion de trades ───────────────────────────────────────────────────
 
@@ -1210,6 +1226,9 @@ class AutoBTC:
                 logging.warning(f"[AUTO_BTC] _place_trade CLOB error: {e}")
                 return
 
+        # Preserve the actual book quote used by paper and live accounting.
+        quote = self._quote_cache.get(token_id, {})
+
         # Update state
         self._deployed_usdc += stake_floor
         pos_dict = {
@@ -1223,6 +1242,10 @@ class AutoBTC:
             "order_id":     order_id,
             "atr":          atr,
             "dual_tf":      dual_tf,
+            "quote_best_ask": quote.get("best_ask"),
+            "quote_best_bid": quote.get("best_bid"),
+            "quote_spread": quote.get("spread"),
+            "quote_ts": quote.get("quoted_at"),
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
         }
@@ -1270,6 +1293,11 @@ class AutoBTC:
             "pnl":          None,
             "atr":          round(atr, 2),
             "dual_tf":      dual_tf,
+            "quote_best_ask": quote.get("best_ask"),
+            "quote_best_bid": quote.get("best_bid"),
+            "quote_spread": quote.get("spread"),
+            "quote_ts": quote.get("quoted_at"),
+            "fee_rate":     FEE_RATE,
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
             "order_id":     order_id,
@@ -1641,6 +1669,11 @@ class AutoBTC:
                         "pnl":          round(pnl, 4),
                         "atr":          round(pos.get("atr", 0.0), 2),
                         "dual_tf":      pos.get("dual_tf", False),
+                        "quote_best_ask": pos.get("quote_best_ask"),
+                        "quote_best_bid": pos.get("quote_best_bid"),
+                        "quote_spread": pos.get("quote_spread"),
+                        "quote_ts": pos.get("quote_ts"),
+                        "fee_rate":     FEE_RATE,
                         "regime":       pos.get("regime", "unknown"),
                         "regime_features": pos.get("regime_features", {}),
                     })
