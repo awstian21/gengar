@@ -211,7 +211,8 @@ class AutoBTC:
             "LIVE_AUTOBTC_KELLY", "false"
         ).lower() == "true"
         self._live_bankroll = float(live_bankroll or 0.0)
-        self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if self._live_pilot else SUPPORTED_ASSETS
+        btc_only = os.environ.get("AUTO_BTC_ONLY", "false").lower() == "true"
+        self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if (self._live_pilot or btc_only) else SUPPORTED_ASSETS
         self._positions_file = (
             "logs/auto_btc_positions_live_pilot.json" if self._live_pilot else POSITIONS_FILE
         )
