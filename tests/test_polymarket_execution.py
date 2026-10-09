@@ -34,9 +34,25 @@ def test_submit_fok_buy_uses_exact_amount_price_cap_and_fok():
         "token_id": "123",
         "side": "BUY",
         "amount": "1.00",
+        "max_spend": "1.00",
         "max_price": "0.57",
         "order_type": "FOK",
     }
+
+
+def test_submit_fok_buy_returns_fill_amounts_for_accounting():
+    class FilledClient(_AcceptedClient):
+        def place_market_order(self, **kwargs):
+            return SimpleNamespace(
+                ok=True, order_id="filled", making_amount="0.96", taking_amount="1.92",
+            )
+
+    receipt = {}
+    ok, order_id, reason = submit_fok_buy(
+        FilledClient(), token_id="123", amount=1.0, max_price=0.57, receipt=receipt,
+    )
+    assert (ok, order_id, reason) == (True, "filled", "")
+    assert receipt == {"making_amount": 0.96, "taking_amount": 1.92}
 
 
 def test_submit_fok_buy_keeps_rejections_out_of_portfolio_state():

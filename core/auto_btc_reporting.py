@@ -11,10 +11,11 @@ def settlement_pnl(
     *, stake: float, entry_price: float, recorded_size: float, won: bool, fee_rate: float
 ) -> float:
     """Return net settlement PnL, deriving shares for SDK market orders."""
+    fee = stake * fee_rate * (1.0 - entry_price)
     if not won:
-        return -stake
+        return round(-stake - fee, 4)
     shares = recorded_size if recorded_size > 0 else stake / entry_price
-    return round(shares * (1.0 - entry_price) - stake * fee_rate * (1.0 - entry_price), 4)
+    return round(shares * (1.0 - entry_price) - fee, 4)
 
 
 def load_resolved_trade_feed(journal_path: Path, limit: int = 50) -> list[dict]:

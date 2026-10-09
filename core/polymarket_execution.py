@@ -55,13 +55,15 @@ def submit_fok_buy(
     token_id: str,
     amount: float,
     max_price: float,
+    receipt: dict[str, float] | None = None,
 ) -> tuple[bool, str, str]:
-    """Submit an exact-spend buy that either fills entirely or does not trade."""
+    """Submit a FOK buy with the SDK's estimated all-in spend cap."""
     if hasattr(client, "place_market_order"):
         response = client.place_market_order(
             token_id=token_id,
             side="BUY",
             amount=f"{amount:.2f}",
+            max_spend=f"{amount:.2f}",
             max_price=f"{max_price:.2f}",
             order_type="FOK",
         )
@@ -82,10 +84,20 @@ def submit_fok_buy(
         raise TypeError("unsupported Polymarket client: no market order method")
 
     if bool(getattr(response, "ok", False)):
+        if receipt is not None:
+            making = float(getattr(response, "making_amount", 0) or 0)
+            taking = float(getattr(response, "taking_amount", 0) or 0)
+            if making > 0 and taking > 0:
+                receipt.update(making_amount=making, taking_amount=taking)
         return True, str(getattr(response, "order_id", "")), ""
     if isinstance(response, dict):
         success = bool(response.get("success") or response.get("ok"))
         if success:
+            if receipt is not None:
+                making = float(response.get("makingAmount") or response.get("making_amount") or 0)
+                taking = float(response.get("takingAmount") or response.get("taking_amount") or 0)
+                if making > 0 and taking > 0:
+                    receipt.update(making_amount=making, taking_amount=taking)
             return True, str(response.get("orderID") or response.get("order_id") or ""), ""
         return False, "", str(
             response.get("errorMsg")

@@ -1,0 +1,13 @@
+# AutoBTC pricing and spend repair — 2026-10-09
+
+The AutoBTC execution path used `stake * (win_probability - entry_price) - fee` for EV even though a USDC stake buys `stake / entry_price` binary shares. It also recorded a losing fill as exactly `-stake`, omitting the taker fee paid at match time. The official current crypto taker rate is 0.07, while the path used 0.072.
+
+The corrected pre-fee-notional ROI is `win_probability / entry_price - 1 - fee_rate * (1 - entry_price)`. A $1 buy at 0.50 with a 60% win probability and a 0.07 fee rate has a modeled ROI of 16.5%. The breakeven probability at 0.50 is 51.75%. The realized loss on a $2 pre-fee buy at 0.50 is $2.07 after the match fee.
+
+The official SDK's market buy `amount` is a pre-fee notional. The AutoBTC adapter now also passes `max_spend` as an estimated all-in cap. On accepted fills, it reads returned `making_amount` and `taking_amount` so the journal records the actual pre-fee notional, share quantity, and average price. The original cap stays reserved until settlement. The SDK documents `max_spend` as an **estimate** based on recently resolved fee rates, so actual wallet debits still need reconciliation against exchange activity.
+
+The fixed historical probabilities (`0.712` RSI, `0.762` SMA5, `0.889` dual timeframe) were not recalibrated here. They remain a material model risk and should be replaced using contract outcomes paired with contemporaneous executable entry quotes, evaluated by signal, price band, time remaining, and regime. This repair improves arithmetic and spend accounting; it does not demonstrate a profitable strategy.
+
+Validation: `python -m pytest tests -q` → 78 passed. No orders were submitted as part of this repair.
+
+Primary sources: https://docs.polymarket.com/trading/fees and https://docs.polymarket.com/trading/place-orders . Local evidence: `engine/modules/auto_btc.py`, `core/auto_btc_pricing.py`, `core/auto_btc_reporting.py`, and `core/polymarket_execution.py`.

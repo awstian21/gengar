@@ -44,6 +44,7 @@ import aiohttp
 from typing import Any
 
 from core.config import CONFIG
+from core.auto_btc_pricing import CRYPTO_TAKER_FEE_RATE, expected_roi
 from core.autobtc_regime import classify as classify_regime
 from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
@@ -145,10 +146,10 @@ STAKE_RSI           = 6.00   # v18: 5→6. RSI standalone — bump mínimo (señ
 MAX_LOSS_PER_ASSET  = 45.00  # v18: 30→45 — proporcional al budget ×1.5.
 TOTAL_BUDGET    = 300.00  # v18 (2026-04-17): 200→300 (+$100). Live edge validado: WR=87.5%, EV=+$2.48/trade.
 MAX_OPEN_POS    = 16      # v18: 12→16. Más slots para capturar señales concurrentes 15m+5m+SMA5.
-FEE_RATE        = 0.072  # Crypto taker fee (doc oficial Polymarket: 7.2%)
+FEE_RATE        = CRYPTO_TAKER_FEE_RATE  # Current crypto taker fee; confirm market details.
 # Formula real: fee = C × feeRate × p × (1-p)
 # Simplificado con C=stake/p: fee = stake × feeRate × (1-p)
-# Era 0.020 (flat) → incorrecto. A p=0.50: fee real = stake×3.6% (no 2%)
+# Era 0.020 (flat) → incorrecto. A p=0.50: fee real = stake×3.5% (no 2%).
 MIN_EV_USDC     = 0.03
 # The historical dollar floor assumed the original $8 stake.  Live Kelly
 # sizing can be smaller, so retain the same quality threshold as an expected
@@ -240,7 +241,7 @@ class AutoBTC:
 
         # Restore persisted open positions from disk (survive restarts)
         self._open_positions = self._load_positions()
-        self._deployed_usdc  = sum(p.get("stake", 0) for p in self._open_positions.values())
+        self._deployed_usdc  = sum(p.get("budget_reserved", p.get("stake", 0)) for p in self._open_positions.values())
 
         self._total_trades: int   = 0
         self._wins:         int   = 0
@@ -1170,8 +1171,8 @@ class AutoBTC:
         else:
             win_prob = 0.712
         fee = stake_floor * FEE_RATE * (1 - price)
-        ev = stake_floor * (win_prob * (1.0 - price) - (1.0 - win_prob) * price) - fee
-        ev_roi = ev / stake_floor
+        ev_roi = expected_roi(win_prob=win_prob, price=price, fee_rate=FEE_RATE)
+        ev = stake_floor * ev_roi
         if ev_roi < MIN_EV_ROI:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_low_ev", reason="ev_roi_below_floor", ev=round(float(ev), 4), ev_roi=round(float(ev_roi), 5), market_price=round(float(price), 3))
             logging.info(
@@ -1195,11 +1196,13 @@ class AutoBTC:
             logging.info(f"[AUTO_BTC] SKIP — GlobalBudget agotado")
             return
 
+        reserved_cap = stake_floor
         order_id = "DRY_RUN"
         if not CONFIG.dry_run:
             try:
                 from core.polymarket_execution import submit_fok_buy
 
+                fill_receipt: dict[str, float] = {}
                 loop  = asyncio.get_event_loop()
                 accepted, order_id, rejection_reason = await loop.run_in_executor(
                     None,
@@ -1208,6 +1211,7 @@ class AutoBTC:
                         token_id=token_id,
                         amount=stake_floor,
                         max_price=price,
+                        receipt=fill_receipt,
                     ),
                 )
                 if not accepted:
@@ -1217,6 +1221,12 @@ class AutoBTC:
                         f"[AUTO_BTC] Orden rechazada: {rejection_reason}"
                     )
                     return
+                if fill_receipt:
+                    stake_floor = fill_receipt["making_amount"]
+                    size = fill_receipt["taking_amount"]
+                    price = stake_floor / size
+                    ev_roi = expected_roi(win_prob=win_prob, price=price, fee_rate=FEE_RATE)
+                    ev = stake_floor * ev_roi
                 logging.info(
                     f"[AUTO_BTC] ORDER FILLED  {signal_name} -> {title[:35]}  "
                     f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}  [{order_id[:8]}]"
@@ -1231,13 +1241,15 @@ class AutoBTC:
         quote = self._quote_cache.get(token_id, {})
 
         # Update state
-        self._deployed_usdc += stake_floor
+        self._deployed_usdc += reserved_cap
         pos_dict = {
             "title":        title,
             "direction":    direction,
             "signal_name":  signal_name,
             "entry_price":  price,
             "stake":        stake_floor,
+            "budget_reserved": reserved_cap,
+            "fee_rate":     FEE_RATE,
             "size":         size,
             "ts":           time.time(),
             "order_id":     order_id,
@@ -1290,6 +1302,7 @@ class AutoBTC:
             "title":        title,
             "entry_price":  price,
             "stake":        stake_floor,
+            "budget_reserved": reserved_cap,
             "outcome":      None,
             "pnl":          None,
             "atr":          round(atr, 2),
@@ -1615,7 +1628,7 @@ class AutoBTC:
                     entry_price=entry_px,
                     recorded_size=size,
                     won=won,
-                    fee_rate=FEE_RATE,
+                    fee_rate=float(pos.get("fee_rate", FEE_RATE)),
                 )
 
                 self._total_trades += 1
@@ -1650,7 +1663,7 @@ class AutoBTC:
                             break
 
                 # Release budget
-                self._deployed_usdc = max(0.0, self._deployed_usdc - stake)
+                self._deployed_usdc = max(0.0, self._deployed_usdc - pos.get("budget_reserved", stake))
                 await _gb.release(token_id)
                 closed_tokens.append(token_id)
 
@@ -1674,7 +1687,7 @@ class AutoBTC:
                         "quote_best_bid": pos.get("quote_best_bid"),
                         "quote_spread": pos.get("quote_spread"),
                         "quote_ts": pos.get("quote_ts"),
-                        "fee_rate":     FEE_RATE,
+                        "fee_rate":     float(pos.get("fee_rate", FEE_RATE)),
                         "regime":       pos.get("regime", "unknown"),
                         "regime_features": pos.get("regime_features", {}),
                     })

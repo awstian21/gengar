@@ -19,6 +19,13 @@ def test_settlement_pnl_uses_implied_shares_when_sdk_does_not_return_size():
     assert pnl == 1.7078
 
 
+def test_settlement_pnl_charges_match_fee_on_loss():
+    assert settlement_pnl(
+        stake=2.0, entry_price=0.50, recorded_size=0.0,
+        won=False, fee_rate=0.07,
+    ) == -2.07
+
+
 def test_load_resolved_trade_feed_uses_final_journal_row(tmp_path):
     journal = tmp_path / "pilot.jsonl"
     journal.write_text(
