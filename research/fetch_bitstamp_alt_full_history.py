@@ -80,6 +80,7 @@ def fetch_symbol(symbol: str, out_dir: Path) -> None:
     pages = 0
 
     while True:
+        requested_start = cursor
         page = fetch_page(symbol, cursor)
         if not page:
             if not discovered:
@@ -90,9 +91,14 @@ def fetch_symbol(symbol: str, out_dir: Path) -> None:
             break
         discovered = True
         normalized = [normalize(item) for item in page]
+        last_ts = max(row["timestamp"] for row in normalized)
+        # Bitstamp clamps a start beyond the last available candle to its most
+        # recent full page instead of returning [].  Without this guard a
+        # complete download loops forever over that final page.
+        if discovered and last_ts < requested_start:
+            break
         for row in normalized:
             rows[row["timestamp"]] = row
-        last_ts = max(row["timestamp"] for row in normalized)
         cursor = last_ts + STEP_S
         pages += 1
 
