@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 
 from core.auto_btc_reporting import (
     load_resolved_trade_feed,
+    reported_pnl,
     settlement_pnl,
     summarize_resolved_trades_for_day,
 )
@@ -24,6 +25,16 @@ def test_settlement_pnl_charges_match_fee_on_loss():
         stake=2.0, entry_price=0.50, recorded_size=0.0,
         won=False, fee_rate=0.07,
     ) == -2.07
+
+
+def test_report_repairs_old_quote_captured_paper_loss_but_preserves_new_result():
+    old = {
+        "outcome": "LOSS", "pnl": -2.0, "stake": 2.0,
+        "entry_price": 0.50, "fee_rate": 0.072,
+        "quote_best_ask": 0.49,
+    }
+    assert reported_pnl(old) == -2.072
+    assert reported_pnl({**old, "resolution_source": "gamma_closed_binary_outcome"}) == -2.0
 
 
 def test_load_resolved_trade_feed_uses_final_journal_row(tmp_path):

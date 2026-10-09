@@ -1,9 +1,9 @@
 """Validate fixed AutoBTC candidates against resolved BTC 15m Polymarket markets.
 
-Research only: no credentials, no network trading, no engine imports.  Signals use
-only the candle ending before each market starts.  Outcomes come from the locally
-captured resolved-market dataset.  PnL uses a conservative fixed $0.55 entry and
-the current 7.2% crypto fee schedule.
+Research only: no credentials, no network trading, no engine imports. Signals use
+only the candle ending before each market starts. Outcomes come from the locally
+captured resolved-market dataset. A fixed $0.55 entry is illustrative; it is not
+evidence of executable PnL or a reason to promote a strategy.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ MARKETS = BASE / "resolved_markets.parquet"
 OUT_JSON = BASE / "autobtc_actual_validation_2026-10-07.json"
 OUT_MD = BASE / "AUTOBTC_ACTUAL_VALIDATION_2026-10-07.md"
 ENTRY_PRICE = 0.55
-FEE_RATE = 0.072
+FEE_RATE = 0.07
 # Polymarket renamed the same 15-minute BTC Up/Down family on 2025-10-09.
 # Both forms encode the Unix market-open timestamp and settle the same Up/Down
 # binary contract, so omitting the legacy form would discard 2,547 resolved
@@ -78,25 +78,42 @@ def indicators(frame: pd.DataFrame) -> pd.DataFrame:
     delta = close.diff()
     up = delta.clip(lower=0)
     down = -delta.clip(upper=0)
-    avg_up = up.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
-    avg_down = down.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
+    # Runtime AutoBTC uses simple 14-change averages, not Wilder/EMA RSI.
+    avg_up = up.rolling(14).mean()
+    avg_down = down.rolling(14).mean()
     rsi = 100 - 100 / (1 + avg_up / avg_down.replace(0, np.nan))
-    stoch = (rsi - rsi.rolling(14).min()) / (rsi.rolling(14).max() - rsi.rolling(14).min()) * 100
+    rsi = rsi.where(avg_down.ne(0), 100.0)
+    low_rsi, high_rsi = rsi.rolling(14).min(), rsi.rolling(14).max()
+    stoch = (rsi - low_rsi) / (high_rsi - low_rsi).replace(0, np.nan) * 100
+    stoch = stoch.fillna(50.0).where(rsi.notna())
     out["stoch_k"] = stoch.rolling(3).mean()
     out["dc_upper"] = out["high"].rolling(20).max()
     out["dc_lower"] = out["low"].rolling(20).min()
-    out["vol_ratio"] = out["volume"] / out["volume"].rolling(20).mean()
+    out["vol_ratio"] = out["volume"] / out["volume"].shift(1).rolling(20).mean()
+    previous_close = out["close"].shift(1)
+    true_range = pd.concat([
+        out["high"] - out["low"],
+        (out["high"] - previous_close).abs(),
+        (out["low"] - previous_close).abs(),
+    ], axis=1).max(axis=1)
+    out["atr_pct"] = true_range.rolling(14).mean() / out["close"]
     return out
 
 
 def side_series(frame: pd.DataFrame, candidate: str) -> pd.Series:
     side = pd.Series(0, index=frame.index, dtype="int8")
     if candidate == "sma5_runtime":
-        side.loc[frame["close"] < frame["sma5"] * 0.996] = 1
-        side.loc[frame["close"] > frame["sma5"] * 1.004] = -1
-    elif candidate == "bb_stoch_runtime":
-        side.loc[(frame["close"] <= frame["bb_lower"]) & (frame["stoch_k"] < 30) & (frame["vol_ratio"] >= 0.75)] = 1
-        side.loc[(frame["close"] >= frame["bb_upper"]) & (frame["stoch_k"] > 70) & (frame["vol_ratio"] >= 0.75)] = -1
+        active = frame["atr_pct"] >= 0.0008
+        side.loc[active & (frame["close"] < frame["sma5"] * 0.996)] = 1
+        side.loc[active & (frame["close"] > frame["sma5"] * 1.004)] = -1
+    elif candidate in {"bb_stoch_runtime", "bb_stoch_5m"}:
+        atr_floor = 0.0006 if candidate == "bb_stoch_5m" else 0.0008
+        active = (frame["atr_pct"] >= atr_floor) & (frame["vol_ratio"] >= 0.75)
+        if candidate == "bb_stoch_runtime":
+            # Quiet 15m BB signals are explicitly paper-locked in AutoBTC.
+            active &= frame["atr_pct"] >= 0.002
+        side.loc[active & (frame["close"] <= frame["bb_lower"]) & (frame["stoch_k"] < 30)] = 1
+        side.loc[active & (frame["close"] >= frame["bb_upper"]) & (frame["stoch_k"] > 70)] = -1
     elif candidate == "donchian20_reversal":
         side.loc[frame["close"] <= frame["dc_lower"]] = 1
         side.loc[frame["close"] >= frame["dc_upper"]] = -1
@@ -107,15 +124,15 @@ def side_series(frame: pd.DataFrame, candidate: str) -> pd.Series:
 
 def resolved_markets() -> pd.DataFrame:
     """Load every locally captured settled BTC 15m contract, not just traded ones."""
-    raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices"])
-    raw = raw[raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
+    raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices", "closed"])
+    raw = raw[raw["closed"].eq(True) & raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
 
     def up_won(row: pd.Series) -> bool | None:
         try:
             outcomes, prices = json.loads(row["outcomes"]), json.loads(row["outcome_prices"])
             index = [str(item).lower() for item in outcomes].index("up")
             price = float(prices[index])
-            return True if price >= .95 else False if price <= .05 else None
+            return True if price == 1.0 else False if price == 0.0 else None
         except (ValueError, TypeError, json.JSONDecodeError):
             return None
 
@@ -171,14 +188,14 @@ def main() -> None:
         "donchian20_reversal": side_series(frame, "donchian20_reversal"),
         "dual_tf_runtime": side_series(frame, "bb_stoch_runtime"),
     }
-    side_5m = side_series(frame_5m, "bb_stoch_runtime")
+    side_5m = side_series(frame_5m, "bb_stoch_5m")
     report = {
         "method": {
             "outcomes": "locally captured resolved Polymarket BTC 15m markets",
             "signal_timing": "last completed 15m candle before market start",
-            "fee_model": "7.2% * (1 - entry price) per $1 position",
+            "fee_model": "illustrative 7% * (1 - entry price) per $1 pre-fee notional",
             "entry_price": ENTRY_PRICE,
-            "selection_rule": "no strategy is promotable unless the final chronological fold has positive EV and Wilson lower bound exceeds breakeven",
+            "selection_rule": "no strategy can be promoted from a fixed hypothetical entry price without executable quotes, order size and settlement verification",
         },
         "data": {"candles_15m": int(len(frame)), "candles_5m": int(len(frame_5m)), "markets": int(len(markets)), "market_start": str(markets.signal_ts.min()), "market_end": str(markets.signal_ts.max())},
         "candidates": {},
@@ -194,20 +211,19 @@ def main() -> None:
         report["candidates"][candidate] = {"all": all_score, "chronological_folds": folds}
     OUT_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = [
-        "# AutoBTC actual-market validation — 2026-10-07", "",
-        "Research only. Signals use completed candles before each market opens. Outcomes are locally captured resolved Polymarket BTC 15-minute markets.",
+        "# AutoBTC actual-market directional replay — revised 2026-10-09", "",
+        "Research only. Signals use completed candles before each market opens. Outcomes are locally captured closed Polymarket BTC 15-minute markets with final 1/0 prices.",
         f"Universe: {len(markets):,} resolved contracts from {markets.signal_ts.min():%Y-%m-%d} through {markets.signal_ts.max():%Y-%m-%d}. It includes both `btc-up-or-down-15m-*` and the renamed `btc-updown-15m-*` slug families.", "",
         "Dual-TF requires the 15-minute BB+StochRSI direction and the final completed 5-minute BB+StochRSI direction to agree at market open.", "",
-        f"The model uses a fixed ${ENTRY_PRICE:.2f} entry and the current 7.2% crypto fee. The resulting break-even win rate is 56.8%.", "",
-        "| Candidate | N | WR | Wilson low | EV per $1 | Final-fold EV | Verdict |",
+        f"The ${ENTRY_PRICE:.2f} entry is hypothetical; the 7% crypto taker fee is applied only to illustrate economics. No historical executable quotes, depth, or fills are available. None of these rows establishes tradable EV.", "",
+        "| Candidate | N | WR | Wilson low | Illustrative PnL per $1 | Final-fold illustrative PnL | Status |",
         "|---|---:|---:|---:|---:|---:|---|",
     ]
     for name, value in report["candidates"].items():
         all_score = value["all"]
         final = value["chronological_folds"][-1]
-        approved = final["ev_per_1usdc"] > 0 and final["wilson_95_low"] > final["breakeven_wr"]
-        lines.append(f"| {name} | {all_score['n']} | {all_score['wr']:.1%} | {all_score['wilson_95_low']:.1%} | ${all_score['ev_per_1usdc']:+.4f} | ${final['ev_per_1usdc']:+.4f} | {'PROMOTE' if approved else 'REJECT'} |")
-        lines.extend(["", f"### {name}: chronological folds", "", "| Fold | N | WR | Wilson low | EV per $1 |", "|---|---:|---:|---:|---:|"])
+        lines.append(f"| {name} | {all_score['n']} | {all_score['wr']:.1%} | {all_score['wilson_95_low']:.1%} | ${all_score['ev_per_1usdc']:+.4f} | ${final['ev_per_1usdc']:+.4f} | DIRECTIONAL ONLY |")
+        lines.extend(["", f"### {name}: chronological folds", "", "| Fold | N | WR | Wilson low | Illustrative PnL per $1 |", "|---|---:|---:|---:|---:|"])
         for index, fold in enumerate(value["chronological_folds"], start=1):
             lines.append(f"| {index} | {fold['n']} | {fold['wr']:.1%} | {fold['wilson_95_low']:.1%} | ${fold['ev_per_1usdc']:+.4f} |")
         lines.append("")

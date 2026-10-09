@@ -18,6 +18,31 @@ def settlement_pnl(
     return round(shares * (1.0 - entry_price) - fee, 4)
 
 
+def reported_pnl(row: dict) -> float:
+    """Repair old quote-captured paper arithmetic without changing its source journal."""
+    pnl = float(row.get("pnl", 0) or 0)
+    outcome = row.get("outcome")
+    stake = float(row.get("stake", 0) or 0)
+    entry_price = float(row.get("entry_price", 0) or 0)
+    if outcome not in {"WIN", "LOSS"} or stake <= 0 or not 0 < entry_price < 1:
+        return pnl
+    fee_rate = float(row.get("fee_rate") or 0.072)
+    if row.get("quote_best_ask") is not None and not row.get("resolution_source") and not row.get("order_id"):
+        # Before the accounting repair, paper losses omitted the match fee;
+        # recompute both outcomes consistently from their captured entry cap.
+        return settlement_pnl(
+            stake=stake, entry_price=entry_price, recorded_size=0.0,
+            won=outcome == "WIN", fee_rate=fee_rate,
+        )
+    if outcome == "WIN" and pnl <= 0:
+        # Older SDK rows had zero recorded shares and reported only the fee.
+        return settlement_pnl(
+            stake=stake, entry_price=entry_price, recorded_size=0.0,
+            won=True, fee_rate=fee_rate,
+        )
+    return pnl
+
+
 def load_resolved_trade_feed(journal_path: Path, limit: int = 50) -> list[dict]:
     """Read completed AutoBTC trades from a JSONL journal, newest first."""
     if not journal_path.exists():
@@ -32,17 +57,7 @@ def load_resolved_trade_feed(journal_path: Path, limit: int = 50) -> list[dict]:
         if row.get("outcome") not in {"WIN", "LOSS"}:
             continue
         timestamp = int(row.get("ts", 0) or 0)
-        pnl = float(row.get("pnl", 0) or 0)
-        if row.get("outcome") == "WIN" and pnl <= 0:
-            # Older unified-SDK entries persisted zero shares and consequently
-            # recorded only the fee as a negative PnL.
-            pnl = settlement_pnl(
-                stake=float(row.get("stake", 0) or 0),
-                entry_price=float(row.get("entry_price", 0) or 0),
-                recorded_size=0.0,
-                won=True,
-                fee_rate=0.072,
-            )
+        pnl = reported_pnl(row)
         resolved.append({
             "asset": row.get("title", "BTC"),
             "direction": row.get("direction", "?"),
@@ -75,17 +90,7 @@ def summarize_resolved_trades_for_day(
         if datetime.fromtimestamp(timestamp, local_tz).date() != target_day:
             continue
 
-        pnl = float(row.get("pnl", 0) or 0)
-        stake = float(row.get("stake", 0) or 0)
-        entry_price = float(row.get("entry_price", 0) or 0)
-        if outcome == "WIN" and pnl <= 0 and stake > 0 and entry_price > 0:
-            pnl = settlement_pnl(
-                stake=stake,
-                entry_price=entry_price,
-                recorded_size=0.0,
-                won=True,
-                fee_rate=0.072,
-            )
+        pnl = reported_pnl(row)
         summary["pnl"] = round(float(summary["pnl"]) + pnl, 4)
         if outcome == "WIN":
             summary["wins"] = int(summary["wins"]) + 1

@@ -13,6 +13,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+if __package__:
+    from research.validate_autobtc_actual_markets import indicators as runtime_indicators
+else:  # direct `python research/backtest_autobtc_macro_mc.py`
+    from validate_autobtc_actual_markets import indicators as runtime_indicators
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE.parent / "data" / "btcusdt_15m_binance_full.json.gz"
@@ -20,7 +24,7 @@ MARKETS = BASE / "resolved_markets.parquet"
 OUT_JSON = BASE / "autobtc_macro_mc_backtest_2026-10-07.json"
 OUT_MD = BASE / "AUTOBTC_MACRO_MC_BACKTEST_2026-10-07.md"
 ENTRY_PRICE = 0.55
-FEE_RATE = 0.072
+FEE_RATE = 0.07
 SIMULATIONS = 50_000
 RNG_SEED = 2601007
 # Polymarket renamed this otherwise equivalent BTC 15-minute Up/Down market
@@ -52,21 +56,7 @@ def load_frame() -> pd.DataFrame:
 
 
 def indicators(frame: pd.DataFrame) -> pd.DataFrame:
-    out = frame.copy()
-    close = out["close"]
-    out["sma5"] = close.rolling(5).mean()
-    mid = close.rolling(20).mean()
-    std = close.rolling(20).std(ddof=0)
-    out["bb_upper"], out["bb_lower"] = mid + 2.25 * std, mid - 2.25 * std
-    delta = close.diff()
-    up, down = delta.clip(lower=0), -delta.clip(upper=0)
-    avg_up = up.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
-    avg_down = down.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
-    rsi = 100 - 100 / (1 + avg_up / avg_down.replace(0, np.nan))
-    stoch = (rsi - rsi.rolling(14).min()) / (rsi.rolling(14).max() - rsi.rolling(14).min()) * 100
-    out["stoch_k"] = stoch.rolling(3).mean()
-    out["vol_ratio"] = out["volume"] / out["volume"].rolling(20).mean()
-    return out
+    return runtime_indicators(frame)
 
 
 def macro_labels(frame: pd.DataFrame, rule: str) -> pd.Series:
@@ -89,15 +79,15 @@ def market_data() -> pd.DataFrame:
     The older trade sample held only markets with captured trades.  This uses
     the full resolved-market archive and reads the settled Up price directly.
     """
-    raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices"])
-    raw = raw[raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
+    raw = pd.read_parquet(MARKETS, columns=["slug", "outcomes", "outcome_prices", "closed"])
+    raw = raw[raw["closed"].eq(True) & raw["slug"].str.match(BTC_15M_SLUG, na=False)].drop_duplicates("slug").copy()
 
     def up_won(row: pd.Series) -> bool | None:
         try:
             outcomes, prices = json.loads(row["outcomes"]), json.loads(row["outcome_prices"])
             index = [str(item).lower() for item in outcomes].index("up")
             price = float(prices[index])
-            return True if price >= .95 else False if price <= .05 else None
+            return True if price == 1.0 else False if price == 0.0 else None
         except (ValueError, TypeError, json.JSONDecodeError):
             return None
 
@@ -112,18 +102,22 @@ def market_data() -> pd.DataFrame:
 def signal_sides(frame: pd.DataFrame) -> dict[str, pd.Series]:
     sides: dict[str, pd.Series] = {}
     sma = pd.Series(0, index=frame.index, dtype="int8")
-    sma.loc[frame["close"] < frame["sma5"] * .996] = 1
-    sma.loc[frame["close"] > frame["sma5"] * 1.004] = -1
+    active = frame["atr_pct"] >= 0.0008
+    sma.loc[active & (frame["close"] < frame["sma5"] * .996)] = 1
+    sma.loc[active & (frame["close"] > frame["sma5"] * 1.004)] = -1
     sides["sma5"] = sma
     bb = pd.Series(0, index=frame.index, dtype="int8")
-    bb.loc[(frame["close"] <= frame["bb_lower"]) & (frame["stoch_k"] < 30) & (frame["vol_ratio"] >= .75)] = 1
-    bb.loc[(frame["close"] >= frame["bb_upper"]) & (frame["stoch_k"] > 70) & (frame["vol_ratio"] >= .75)] = -1
+    bb_active = (frame["atr_pct"] >= .002) & (frame["vol_ratio"] >= .75)
+    bb.loc[bb_active & (frame["close"] <= frame["bb_lower"]) & (frame["stoch_k"] < 30)] = 1
+    bb.loc[bb_active & (frame["close"] >= frame["bb_upper"]) & (frame["stoch_k"] > 70)] = -1
     sides["bb_stoch"] = bb
-    rsi = 100 - 100 / (1 + frame["close"].diff().clip(lower=0).ewm(alpha=1/14, adjust=False, min_periods=14).mean() /
-                       (-frame["close"].diff().clip(upper=0)).ewm(alpha=1/14, adjust=False, min_periods=14).mean().replace(0, np.nan))
+    delta = frame["close"].diff()
+    avg_up = delta.clip(lower=0).rolling(14).mean()
+    avg_down = (-delta.clip(upper=0)).rolling(14).mean()
+    rsi = (100 - 100 / (1 + avg_up / avg_down.replace(0, np.nan))).where(avg_down.ne(0), 100.0)
     standalone = pd.Series(0, index=frame.index, dtype="int8")
-    standalone.loc[rsi < 30] = 1
-    standalone.loc[rsi > 70] = -1
+    standalone.loc[active & (rsi < 30)] = 1
+    standalone.loc[active & (rsi > 70)] = -1
     sides["rsi_standalone"] = standalone
     return sides
 
@@ -207,7 +201,8 @@ def main() -> None:
             "signal_timing": "last completed 15m candle before market start",
             "macro_timing": "last fully completed 4h and 1d candles before signal",
             "entry_price": ENTRY_PRICE, "fee_rate": FEE_RATE,
-            "monte_carlo": "50,000 bootstrap paths of each variant's realized net outcomes; outputs describe sequence risk, not a future forecast",
+            "monte_carlo": "50,000 iid bootstrap paths at a hypothetical fixed entry price; correlated trades and execution uncertainty are not represented",
+            "decision_status": "directional_research_only_no_executable_quotes",
             "oi": "excluded from historical score because Binance public OI history retains only 30 days; it is being collected forward",
         },
         "data": {"markets": int(len(markets)), "start": str(markets.signal_ts.min()), "end": str(markets.signal_ts.max())},
@@ -224,23 +219,20 @@ def main() -> None:
         }
     OUT_JSON.write_text(json.dumps(result, indent=2), encoding="utf-8")
     lines = [
-        "# AutoBTC macro-regime and Monte Carlo backtest - 2026-10-07", "",
-        "BTC-only research using captured, resolved Polymarket BTC 15-minute markets. No live orders.",
+        "# AutoBTC macro-regime and Monte Carlo directional study — revised 2026-10-09", "",
+        "BTC-only directional research using captured, resolved Polymarket BTC 15-minute markets. The $0.55 entry and 7% crypto taker fee illustrate PnL; no historical executable quotes or fills are available. No live orders.",
         f"Universe: {len(markets):,} resolved contracts from {markets.signal_ts.min():%Y-%m-%d} through {markets.signal_ts.max():%Y-%m-%d}; both the legacy and renamed 15-minute BTC Up/Down slug families are included.", "",
         "The `macro_strict` variants retain a contrarian UP only when both completed 4h and daily labels are bull/range; they retain a contrarian DOWN only when both are bear/range. `macro_avoid_aligned_adverse` blocks only two-frame adverse trends; `macro_avoid_any_adverse` blocks either adverse frame. These are fixed hypotheses, not optimised thresholds.", "",
         "OI is not scored historically because Binance's public OI endpoint only retains 30 days. Forward OI collection is separate.", "",
-        "| Variant | N | WR | Wilson low | EV / $1 | Final-fold EV | MC P(profit) | Verdict |",
+        "| Variant | N | WR | Wilson low | Illustrative PnL / $1 | Final-fold illustrative PnL | Bootstrap P(profit) | Status |",
         "|---|---:|---:|---:|---:|---:|---:|---|",
     ]
     for name, bundle in result["variants"].items():
         value = bundle["all"]
         mc = value.get("monte_carlo", {})
         final_fold = bundle["chronological_folds"][-1]
-        approved = (value["n"] >= 30 and value["ev_per_1usdc"] > 0 and
-                    value["wilson_95_low"] > value["breakeven_wr"] and
-                    final_fold["ev_per_1usdc"] > 0)
-        lines.append(f"| {name} | {value['n']} | {value['wr']:.1%} | {value['wilson_95_low']:.1%} | ${value['ev_per_1usdc']:+.4f} | ${final_fold['ev_per_1usdc']:+.4f} | {mc.get('p_profit', 0):.1%} | {'PROMOTE' if approved else 'REJECT'} |")
-    lines.extend(["", "## Monte Carlo interpretation", "", "Each path resamples the realized per-trade net outcomes with replacement over the same number of trades. The 95th percentile maximum drawdown is measured in $1 entry units. It cannot remove the small-sample uncertainty represented by the Wilson bound.", ""])
+        lines.append(f"| {name} | {value['n']} | {value['wr']:.1%} | {value['wilson_95_low']:.1%} | ${value['ev_per_1usdc']:+.4f} | ${final_fold['ev_per_1usdc']:+.4f} | {mc.get('p_profit', 0):.1%} | DIRECTIONAL ONLY |")
+    lines.extend(["", "## Monte Carlo interpretation", "", "Each path independently resamples hypothetical per-trade payouts at the fixed entry price. It ignores clustering, correlated positions and fill uncertainty. P(profit) is conditional on those assumptions, not a future trading probability. The 95th percentile maximum drawdown is measured in $1 entry units.", ""])
     for name, bundle in result["variants"].items():
         mc = bundle["all"].get("monte_carlo")
         if mc:

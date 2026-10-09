@@ -402,5 +402,36 @@ def test_unvalidated_rsi_paper_entry_has_no_projected_ev(tmp_path, monkeypatch):
     assert journal["ev_model_usdc"] is None
 
 
+def test_paper_entry_requires_book_minimum_and_depth(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    bot = AutoBTC(
+        client=_AcceptedClient(calls), kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+    import time
+    import json
+    bot._quote_cache["paper"] = {
+        "best_ask": 0.50, "best_bid": 0.49, "spread": 0.01,
+        "quoted_at": time.time(), "min_order_size": 5,
+        "ask_depth_usdc_at_cap": 10.0,
+    }
+    asyncio.run(bot._place_trade(
+        "UP", "paper", 0.50, 1.0, "Bitcoin Up or Down",
+        "RSI_15M_BTC", 100.0, False,
+    ))
+    assert json.loads((tmp_path / "status.json").read_text())["last_action"] == "skip_order_below_min_shares"
+    bot._quote_cache["paper"]["min_order_size"] = 1
+    bot._quote_cache["paper"]["ask_depth_usdc_at_cap"] = 0.5
+    asyncio.run(bot._place_trade(
+        "UP", "paper", 0.50, 1.0, "Bitcoin Up or Down",
+        "RSI_15M_BTC", 100.0, False,
+    ))
+    assert json.loads((tmp_path / "status.json").read_text())["last_action"] == "skip_insufficient_book_depth"
+    assert calls == []
+
+
 def test_live_pilot_uses_only_validated_stochrsi_bollinger_core():
     assert auto_btc.LIVE_PILOT_VALIDATED_CORE_ONLY is True

@@ -45,6 +45,7 @@ from typing import Any
 
 from core.config import CONFIG
 from core.auto_btc_pricing import CRYPTO_TAKER_FEE_RATE, expected_roi
+from core.autobtc_resolution import legacy_market_slug, market_asset_ids, resolved_token_won
 from core.autobtc_regime import classify as classify_regime
 from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
@@ -250,7 +251,7 @@ class AutoBTC:
         self._scan_day = ""
         self._scans_today = 0
         self._raw_signals_today = 0
-        # Pre-populate from journal so dedup survives restarts (key = market title)
+        # Pre-populate from the matching paper/live journal so dedup survives restarts.
         self._journaled_resolved: set[str] = self._load_journaled_resolved()
 
         # Restore persisted open positions from disk (survive restarts)
@@ -668,13 +669,8 @@ class AutoBTC:
                         if mkt.get("closed", False):
                             continue
 
-                        # Token IDs
-                        tids_raw = mkt.get("clobTokenIds") or []
-                        if isinstance(tids_raw, str):
-                            try:    tids = _json.loads(tids_raw)
-                            except: tids = []
-                        else:
-                            tids = tids_raw or []
+                        # V1 trades CTF token IDs; V2 trades position IDs.
+                        tids = market_asset_ids(mkt)
                         if len(tids) < 2:
                             continue
 
@@ -705,6 +701,8 @@ class AutoBTC:
                             "end_time":       end_ts,
                             "secs_remaining": secs_remaining,
                             "slug":           event.get("ticker") or event.get("slug") or "",
+                            "market_id":      str(mkt.get("id") or ""),
+                            "market_version": mkt.get("version"),
                             "event_id":       int(event.get("id") or 0),
                             "liquidity":      liq,
                         })
@@ -990,11 +988,19 @@ class AutoBTC:
                 bids = sorted(data.get("bids", []), key=lambda x: float(x.get("price", 0)), reverse=True)
                 best_ask = float(asks[0]["price"])
                 best_bid = float(bids[0]["price"]) if bids else 0.0
+                limit_cap = min(MAX_ENTRY_PRICE, round(best_ask + FOK_SLIPPAGE_BUFFER, 2))
+                depth_usdc = sum(
+                    float(level["price"]) * float(level["size"])
+                    for level in asks if float(level["price"]) <= limit_cap
+                )
                 quote = {
                     "best_ask": best_ask,
                     "best_bid": best_bid,
                     "spread": max(0.0, best_ask - best_bid) if best_bid else 0.0,
                     "quoted_at": time.time(),
+                    "min_order_size": float(data.get("min_order_size") or 0),
+                    "ask_depth_usdc_at_cap": depth_usdc,
+                    "depth_price_cap": limit_cap,
                 }
                 self._quote_cache[token_id] = quote
                 return quote
@@ -1042,6 +1048,9 @@ class AutoBTC:
         signal_name: str,
         atr:         float,
         dual_tf:     bool,
+        market_slug: str | None = None,
+        market_id: str | None = None,
+        market_version: str | None = None,
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
@@ -1188,6 +1197,19 @@ class AutoBTC:
             )
             return
 
+        quote = self._quote_cache.get(token_id)
+        if quote:
+            if time.time() - quote["quoted_at"] > 10:
+                self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_stale_quote", reason="quote_older_than_10s")
+                return
+            min_shares = float(quote.get("min_order_size") or 0)
+            if min_shares > 0 and stake_floor / price < min_shares:
+                self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_order_below_min_shares", reason="order_below_book_minimum", min_shares=min_shares)
+                return
+            if float(quote.get("ask_depth_usdc_at_cap") or 0) + 1e-6 < stake_floor:
+                self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_insufficient_book_depth", reason="fok_not_fillable_at_price_cap")
+                return
+
         # EV calculation uses the executable size, including the exchange
         # minimum if fractional Kelly is below it.
         fee = stake_floor * FEE_RATE * (1 - price)
@@ -1267,6 +1289,11 @@ class AutoBTC:
             "title":        title,
             "direction":    direction,
             "signal_name":  signal_name,
+            "execution_mode": "PAPER" if CONFIG.dry_run else "LIVE",
+            "token_id": token_id,
+            "market_slug": market_slug,
+            "market_id": market_id,
+            "market_version": market_version,
             "p_win_estimated": win_prob,
             "probability_source": "legacy_exact_signal" if win_prob is not None else "unvalidated_paper_signal",
             "ev_model_usdc": ev,
@@ -1283,6 +1310,9 @@ class AutoBTC:
             "quote_best_bid": quote.get("best_bid"),
             "quote_spread": quote.get("spread"),
             "quote_ts": quote.get("quoted_at"),
+            "book_min_order_shares": quote.get("min_order_size"),
+            "book_ask_depth_usdc_at_cap": quote.get("ask_depth_usdc_at_cap"),
+            "paper_fill_basis": "book_depth_at_limit" if quote and CONFIG.dry_run else None,
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
         }
@@ -1322,6 +1352,11 @@ class AutoBTC:
         self._journal_write({
             "ts":           int(time.time()),
             "signal":       signal_name,
+            "execution_mode": "PAPER" if CONFIG.dry_run else "LIVE",
+            "token_id": token_id,
+            "market_slug": market_slug,
+            "market_id": market_id,
+            "market_version": market_version,
             "p_win_estimated": win_prob,
             "probability_source": "legacy_exact_signal" if win_prob is not None else "unvalidated_paper_signal",
             "ev_model_usdc": ev,
@@ -1338,6 +1373,9 @@ class AutoBTC:
             "quote_best_bid": quote.get("best_bid"),
             "quote_spread": quote.get("spread"),
             "quote_ts": quote.get("quoted_at"),
+            "book_min_order_shares": quote.get("min_order_size"),
+            "book_ask_depth_usdc_at_cap": quote.get("ask_depth_usdc_at_cap"),
+            "paper_fill_basis": "book_depth_at_limit" if quote and CONFIG.dry_run else None,
             "fee_rate":     FEE_RATE,
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
@@ -1497,6 +1535,8 @@ class AutoBTC:
                                 direction=sig_bb, token_id=token_id, price=price,
                                 stake=stake_bb, title=market["title"],
                                 signal_name=signal_name, atr=atr_15m, dual_tf=dual_tf,
+                                market_slug=market.get("slug"), market_id=market.get("market_id"),
+                                market_version=market.get("market_version"),
                             )
                             executed_directions.add(sig_bb)
 
@@ -1515,6 +1555,8 @@ class AutoBTC:
                         direction=sig_sma, token_id=token_id, price=price,
                         stake=STAKE_SMA5, title=market["title"],
                         signal_name=f"SMA5_15M_{asset_name}", atr=atr_15m, dual_tf=False,
+                        market_slug=market.get("slug"), market_id=market.get("market_id"),
+                        market_version=market.get("market_version"),
                     )
                     executed_directions.add(sig_sma)
 
@@ -1543,6 +1585,8 @@ class AutoBTC:
                             direction=sig_5m, token_id=token_id, price=price,
                             stake=STAKE_5M, title=market_5m["title"],
                             signal_name=f"BB_5M_{asset_name}", atr=atr_15m, dual_tf=False,
+                            market_slug=market_5m.get("slug"), market_id=market_5m.get("market_id"),
+                            market_version=market_5m.get("market_version"),
                         )
 
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
@@ -1560,6 +1604,8 @@ class AutoBTC:
                         direction=sig_rsi, token_id=token_id, price=price,
                         stake=STAKE_RSI, title=market["title"],
                         signal_name=f"RSI_15M_{asset_name}", atr=atr_15m, dual_tf=False,
+                        market_slug=market.get("slug"), market_id=market.get("market_id"),
+                        market_version=market.get("market_version"),
                     )
                     executed_directions.add(sig_rsi)
 
@@ -1618,6 +1664,27 @@ class AutoBTC:
 
     # ── Monitor de posiciones ─────────────────────────────────────────────────
 
+    async def _get_final_outcome(self, token_id: str, pos: dict) -> tuple[bool, str] | None:
+        """Wait for Gamma to report a final 1/0 result for this exact token."""
+        market_id = pos.get("market_id")
+        slug = pos.get("market_slug") or legacy_market_slug(pos)
+        if not market_id and not slug:
+            return None
+        url = f"{GAMMA_API}/markets/{market_id}" if market_id else f"{GAMMA_API}/events/slug/{slug}"
+        session = await self._get_session()
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as response:
+            if response.status != 200:
+                return None
+            payload = await response.json()
+        markets = [payload] if market_id else payload.get("markets", []) if isinstance(payload, dict) else []
+        for market in markets:
+            if not isinstance(market, dict):
+                continue
+            won = resolved_token_won(market, token_id)
+            if won is not None:
+                return won, "gamma_closed_binary_outcome"
+        return None
+
     async def _monitor_positions(self) -> None:
         """Verifica si los mercados abiertos ya resolvieron."""
         if not self._open_positions:
@@ -1626,22 +1693,10 @@ class AutoBTC:
         closed_tokens = []
         for token_id, pos in list(self._open_positions.items()):
             try:
-                price = await self._get_market_price(token_id)
-                if price is None:
+                final = await self._get_final_outcome(token_id, pos)
+                if final is None:
                     continue
-
-                resolved = False
-                won      = False
-
-                if price >= 0.95:
-                    resolved = True
-                    won      = True
-                elif price <= 0.05:
-                    resolved = True
-                    won      = False
-
-                if not resolved:
-                    continue
+                won, resolution_source = final
 
                 stake     = pos["stake"]
                 size      = pos["size"]
@@ -1657,6 +1712,45 @@ class AutoBTC:
                     won=won,
                     fee_rate=float(pos.get("fee_rate", FEE_RATE)),
                 )
+
+                dedup_key = f"token:{token_id}"
+                legacy_key = f"legacy:{title}:{pos.get('signal_name')}:{direction}"
+                new_resolution = dedup_key not in self._journaled_resolved and legacy_key not in self._journaled_resolved
+                if new_resolution:
+                    resolution_entry = {
+                        "ts": int(time.time()),
+                        "signal": pos["signal_name"],
+                        "execution_mode": pos.get("execution_mode", "UNKNOWN_LEGACY"),
+                        "token_id": token_id,
+                        "market_slug": pos.get("market_slug") or legacy_market_slug(pos),
+                        "market_id": pos.get("market_id"),
+                        "market_version": pos.get("market_version"),
+                        "order_id": pos.get("order_id"),
+                        "resolution_source": resolution_source,
+                        "p_win_estimated": pos.get("p_win_estimated"),
+                        "probability_source": pos.get("probability_source"),
+                        "ev_model_usdc": pos.get("ev_model_usdc"),
+                        "direction": direction,
+                        "title": title,
+                        "entry_price": entry_px,
+                        "stake": stake,
+                        "outcome": "WIN" if won else "LOSS",
+                        "pnl": round(pnl, 4),
+                        "atr": round(pos.get("atr", 0.0), 2),
+                        "dual_tf": pos.get("dual_tf", False),
+                        "quote_best_ask": pos.get("quote_best_ask"),
+                        "quote_best_bid": pos.get("quote_best_bid"),
+                        "quote_spread": pos.get("quote_spread"),
+                        "quote_ts": pos.get("quote_ts"),
+                        "fee_rate": float(pos.get("fee_rate", FEE_RATE)),
+                        "regime": pos.get("regime", "unknown"),
+                        "regime_features": pos.get("regime_features", {}),
+                    }
+                    if not self._journal_write(resolution_entry):
+                        # Retain the position and retry next cycle. Otherwise a
+                        # settled outcome could disappear from evaluation data.
+                        continue
+                    self._journaled_resolved.add(dedup_key)
 
                 self._total_trades += 1
                 self._pnl_total    += pnl
@@ -1694,30 +1788,7 @@ class AutoBTC:
                 await _gb.release(token_id)
                 closed_tokens.append(token_id)
 
-                # Update journal — guard against duplicate writes (key = title, survives restarts)
-                dedup_key = title or token_id
-                if dedup_key not in self._journaled_resolved:
-                    self._journaled_resolved.add(dedup_key)
-                    self._journaled_resolved.add(token_id)  # also guard by token_id
-                    self._journal_write({
-                        "ts":           int(time.time()),
-                        "signal":       pos["signal_name"],
-                        "direction":    direction,
-                        "title":        title,
-                        "entry_price":  entry_px,
-                        "stake":        stake,
-                        "outcome":      "WIN" if won else "LOSS",
-                        "pnl":          round(pnl, 4),
-                        "atr":          round(pos.get("atr", 0.0), 2),
-                        "dual_tf":      pos.get("dual_tf", False),
-                        "quote_best_ask": pos.get("quote_best_ask"),
-                        "quote_best_bid": pos.get("quote_best_bid"),
-                        "quote_spread": pos.get("quote_spread"),
-                        "quote_ts": pos.get("quote_ts"),
-                        "fee_rate":     float(pos.get("fee_rate", FEE_RATE)),
-                        "regime":       pos.get("regime", "unknown"),
-                        "regime_features": pos.get("regime_features", {}),
-                    })
+                if new_resolution:
                     from core.telegram_alerts import notify_trade_closed
                     notify_trade_closed({
                         "asset": title,
@@ -1733,14 +1804,14 @@ class AutoBTC:
                             "direction": direction,
                             "pnl_usdc": round(pnl, 4),
                             "entry_price": entry_px,
-                            "exit_price": price,
+                            "exit_price": 1.0 if won else 0.0,
                             "duration_s": round(time.time() - pos.get("ts", time.time()), 1),
                             "strategy": "AUTO_BTC",
                         })
                     except Exception as event_error:
                         logging.warning(f"[AUTO_BTC] close event publish error: {event_error}")
                 else:
-                    logging.debug(f"[AUTO_BTC] journal dedup — '{dedup_key[:40]}' ya registrado")
+                    logging.debug(f"[AUTO_BTC] journal dedup — token {token_id[:12]} ya registrado")
 
             except Exception as e:
                 logging.warning(f"[AUTO_BTC] _monitor_positions token error: {e}")
@@ -1759,27 +1830,32 @@ class AutoBTC:
 
     def _load_journaled_resolved(self) -> set[str]:
         """
-        Lee el journal al arrancar y devuelve un set con los 'title' de todos los
-        trades que ya tienen outcome WIN/LOSS. Evita que un restart del engine
-        escriba entradas duplicadas en el JSONL para posiciones ya cerradas.
+        Read settled token IDs from this instance's journal. Old rows without a
+        token ID retain title-based dedup for backward compatibility.
         """
         resolved: set[str] = set()
         try:
-            path = Path(JOURNAL_FILE)
+            path = Path(self._journal_file)
             if not path.exists():
                 return resolved
             for line in path.read_text(encoding="utf-8").splitlines():
                 line = line.strip()
                 if not line:
                     continue
-                entry = json.loads(line)
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
                 if entry.get("outcome") in ("WIN", "LOSS"):
-                    title = entry.get("title", "")
-                    if title:
-                        resolved.add(title)
+                    if entry.get("token_id"):
+                        resolved.add(f"token:{entry['token_id']}")
+                    elif entry.get("title"):
+                        resolved.add(
+                            f"legacy:{entry['title']}:{entry.get('signal')}:{entry.get('direction')}"
+                        )
             if resolved:
                 logging.info(
-                    f"[AUTO_BTC] journal dedup: {len(resolved)} títulos ya resueltos "
+                    f"[AUTO_BTC] journal dedup: {len(resolved)} posiciones ya resueltas "
                     f"cargados desde disco — no se re-escribirán"
                 )
         except Exception as e:
@@ -1804,20 +1880,24 @@ class AutoBTC:
         try:
             path = Path(self._positions_file)
             path.parent.mkdir(exist_ok=True)
-            path.write_text(json.dumps(self._open_positions, default=str), encoding="utf-8")
+            pending = path.with_name(path.name + ".tmp")
+            pending.write_text(json.dumps(self._open_positions, default=str), encoding="utf-8")
+            os.replace(pending, path)
         except Exception as e:
             logging.warning(f"[AUTO_BTC] _save_positions error: {e}")
 
     # ── Journal ───────────────────────────────────────────────────────────────
 
-    def _journal_write(self, entry: dict) -> None:
+    def _journal_write(self, entry: dict) -> bool:
         try:
             path = Path(self._journal_file)
             path.parent.mkdir(exist_ok=True)
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry) + "\n")
+            return True
         except Exception as e:
             logging.warning(f"[AUTO_BTC] journal_write error: {e}")
+            return False
 
     def _write_status(self, **fields) -> None:
         try:
