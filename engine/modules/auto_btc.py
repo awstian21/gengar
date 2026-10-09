@@ -58,6 +58,8 @@ BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
 INTERVAL_15M = "15m"
 INTERVAL_5M  = "5m"
 CANDLES_NEEDED = 30
+# SMA50 regime classification needs 50 closed bars plus the forming bar.
+REGIME_CANDLES_15M = 51
 
 # ── Assets soportados (v13.MA — RESTORE multi-asset como v9) ─────────────────
 # 2026-04-23: usuario pide restaurar multi-asset (v9 hizo +$37 en 04-09 con BTC+ETH+SOL).
@@ -1354,7 +1356,7 @@ class AutoBTC:
 
         try:
             candles_15m, candles_5m = await asyncio.gather(
-                self._fetch_candles(INTERVAL_15M, CANDLES_NEEDED, symbol=symbol),
+                self._fetch_candles(INTERVAL_15M, REGIME_CANDLES_15M, symbol=symbol),
                 self._fetch_candles(INTERVAL_5M,  CANDLES_NEEDED, symbol=symbol),
             )
         except Exception as e:

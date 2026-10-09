@@ -41,6 +41,20 @@ def test_autobtc_does_not_exclude_any_utc_hour():
     assert auto_btc.EXCLUDED_HOURS_UTC == []
 
 
+def test_autobtc_regime_has_enough_completed_candles(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    bot = AutoBTC(client=None, kill_switch=object(), status_file=str(tmp_path / "status.json"))
+    assert auto_btc.REGIME_CANDLES_15M >= 51
+    candles = [
+        {"ts": i * 900000, "open": 100 + .1 * i, "high": 100.3 + .1 * i,
+         "low": 99.7 + .1 * i, "close": 100 + .1 * i, "volume": 100.0}
+        for i in range(auto_btc.REGIME_CANDLES_15M)
+    ]
+    signals = bot._get_signals(candles, candles[-30:])
+    assert signals["regime"] != "unknown"
+
+
 def test_live_pilot_rejects_invalid_wallet_signer(monkeypatch):
     monkeypatch.setattr(
         live_pilot,

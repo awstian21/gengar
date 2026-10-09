@@ -8,6 +8,8 @@ The official SDK's market buy `amount` is a pre-fee notional. The AutoBTC adapte
 
 The fixed historical probabilities (`0.712` RSI, `0.762` SMA5, `0.889` dual timeframe) were not recalibrated here. They remain a material model risk and should be replaced using contract outcomes paired with contemporaneous executable entry quotes, evaluated by signal, price band, time remaining, and regime. This repair improves arithmetic and spend accounting; it does not demonstrate a profitable strategy.
 
-Validation: `python -m pytest tests -q` → 78 passed. No orders were submitted as part of this repair.
+The ten existing BTC quote-captured paper settlements all had `regime=unknown`. AutoBTC fetched only 30 15-minute bars while its regime classifier requires SMA50. The 15-minute request now asks for 51 bars (50 closed plus one forming), so future journal rows can carry a measured regime. Historical rows remain unchanged.
+
+Validation: `python -m pytest tests -q` → 78 passed before the 51-bar fetch adjustment; the targeted test suite was repeated afterward. No orders were submitted as part of this repair.
 
 Primary sources: https://docs.polymarket.com/trading/fees and https://docs.polymarket.com/trading/place-orders . Local evidence: `engine/modules/auto_btc.py`, `core/auto_btc_pricing.py`, `core/auto_btc_reporting.py`, and `core/polymarket_execution.py`.
