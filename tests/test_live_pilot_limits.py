@@ -189,7 +189,7 @@ def test_autobtc_reserves_before_live_order_and_persists(tmp_path, monkeypatch):
             0.5,
             1.0,
             "Bitcoin Up or Down",
-            "RSI_15M_BTC",
+            "SMA5_15M_BTC",
             100.0,
             False,
         )
@@ -220,7 +220,7 @@ def test_autobtc_releases_budget_when_live_order_rejected(tmp_path, monkeypatch)
             0.5,
             1.0,
             "Bitcoin Up or Down",
-            "RSI_15M_BTC",
+            "SMA5_15M_BTC",
             100.0,
             False,
         )
@@ -251,7 +251,7 @@ def test_autobtc_records_actual_sdk_fill_under_reserved_spend(tmp_path, monkeypa
 
     asyncio.run(bot._place_trade(
         "UP", "token-filled", 0.50, 1.0, "Bitcoin Up or Down",
-        "RSI_15M_BTC", 100.0, False,
+        "SMA5_15M_BTC", 100.0, False,
     ))
 
     pos = bot._open_positions["token-filled"]
@@ -288,7 +288,7 @@ def test_autobtc_bumps_fractional_kelly_to_exchange_minimum(tmp_path, monkeypatc
     asyncio.run(
         bot._place_trade(
             "UP", "token-kelly", 0.50, 0.67, "Bitcoin Up or Down",
-            "RSI_15M_BTC", 100.0, False,
+            "SMA5_15M_BTC", 100.0, False,
         )
     )
 
@@ -319,7 +319,7 @@ def test_autobtc_uses_bounded_one_cent_fok_price_buffer(tmp_path, monkeypatch):
     asyncio.run(
         bot._place_trade(
             "UP", "token-buffer", 0.50, 1.0, "Bitcoin Up or Down",
-            "RSI_15M_BTC", 100.0, False,
+            "SMA5_15M_BTC", 100.0, False,
         )
     )
 
@@ -341,6 +341,65 @@ def test_live_pilot_waits_for_block_monitor_before_autobtc_starts():
     monitor = _HealthyAfterTwoChecks()
     assert asyncio.run(live_pilot._wait_for_block_monitor(monitor, timeout_s=1.0))
     assert monitor.checks >= 3
+
+
+def test_win_probability_is_bound_to_exact_historical_signal():
+    assert auto_btc.signal_win_probability("BB_STOCHRSI_15M_BTC") == 0.712
+    assert auto_btc.signal_win_probability("SMA5_15M_BTC") == 0.762
+    assert auto_btc.signal_win_probability("BB_STOCHRSI_DUAL_TF_BTC") == 0.889
+    assert auto_btc.signal_win_probability("RSI_15M_BTC") is None
+    assert auto_btc.signal_win_probability("BB_5M_BTC") is None
+    assert auto_btc.signal_win_probability("SMA5_15M_ETH") is None
+
+
+def test_unvalidated_rsi_cannot_place_live_order(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    bot = AutoBTC(
+        client=_AcceptedClient(calls), kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(bot._place_trade(
+        "UP", "token-rsi", 0.50, 1.0, "Bitcoin Up or Down",
+        "RSI_15M_BTC", 100.0, False,
+    ))
+
+    assert calls == []
+    assert bot._open_positions == {}
+    import json
+    assert json.loads((tmp_path / "status.json").read_text())["last_action"] == "skip_missing_signal_probability"
+
+
+def test_unvalidated_rsi_paper_entry_has_no_projected_ev(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    import core.telegram_alerts as telegram_alerts
+    import core.event_bus as event_bus
+    monkeypatch.setattr(telegram_alerts, "notify_trade_opened", lambda _data: None)
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+    bot = AutoBTC(
+        client=_AcceptedClient(calls), kill_switch=_FakeKillSwitch(),
+        status_file=str(tmp_path / "status.json"),
+    )
+
+    asyncio.run(bot._place_trade(
+        "UP", "token-rsi-paper", 0.50, 1.0, "Bitcoin Up or Down",
+        "RSI_15M_BTC", 100.0, False,
+    ))
+
+    assert [c[0] for c in calls] == ["reserve"]
+    position = bot._open_positions["token-rsi-paper"]
+    assert position["p_win_estimated"] is None
+    assert position["ev_model_usdc"] is None
+    import json
+    journal = json.loads((tmp_path / bot._journal_file).read_text().splitlines()[-1])
+    assert journal["p_win_estimated"] is None
+    assert journal["ev_model_usdc"] is None
 
 
 def test_live_pilot_uses_only_validated_stochrsi_bollinger_core():

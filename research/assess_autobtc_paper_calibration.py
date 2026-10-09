@@ -1,4 +1,4 @@
-"""Compare AutoBTC's fixed forecast with quote-captured BTC paper outcomes."""
+"""Audit the legacy BB+StochRSI forecast mistakenly applied to RSI paper trades."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 JOURNAL = ROOT / "logs" / "auto_btc_journal.jsonl"
 OUT = ROOT / "research" / "autobtc_paper_calibration_2026-10-09.json"
-FIXED_PROB = {"RSI_15M_BTC": 0.712, "SMA5_15M_BTC": 0.762}
+# Historical-code diagnostic only. RSI has no validated signal-specific forecast.
+FIXED_PROB = {"RSI_15M_BTC": 0.712}
 
 
 def wilson_interval(wins: int, n: int) -> tuple[float, float]:
@@ -44,7 +45,7 @@ def main() -> None:
         trades.append({
             "ts": row["ts"], "signal": row["signal"], "price": price,
             "stake": stake, "won": won, "fee_rate": fee_rate,
-            "fixed_forecast": q, "forecast_ev": round(forecast_ev, 4),
+            "misapplied_legacy_forecast": q, "forecast_ev": round(forecast_ev, 4),
             "fee_corrected_pnl": round(pnl, 4), "regime": row.get("regime", "unknown"),
         })
     by_signal = {}
@@ -55,10 +56,10 @@ def main() -> None:
         by_signal[signal] = {
             "n": n, "wins": wins, "observed_win_rate": round(wins / n, 4),
             "wilson_95": [round(lower, 4), round(upper, 4)],
-            "fixed_forecast": FIXED_PROB[signal],
+            "misapplied_legacy_forecast": FIXED_PROB[signal],
             "forecast_ev_usdc": round(sum(trade["forecast_ev"] for trade in sample), 4),
             "fee_corrected_pnl_usdc": round(sum(trade["fee_corrected_pnl"] for trade in sample), 4),
-            "forecast_brier": round(sum((trade["fixed_forecast"] - trade["won"]) ** 2 for trade in sample) / n, 4),
+            "forecast_brier": round(sum((trade["misapplied_legacy_forecast"] - trade["won"]) ** 2 for trade in sample) / n, 4),
             "entry_price_brier": round(sum((trade["price"] - trade["won"]) ** 2 for trade in sample) / n, 4),
         }
     result = {"source": str(JOURNAL.relative_to(ROOT)), "by_signal": by_signal, "trades": trades}

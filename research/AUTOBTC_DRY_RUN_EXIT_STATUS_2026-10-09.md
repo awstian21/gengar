@@ -17,7 +17,7 @@ The old runner captured only 30 15-minute candles, so all ten entry rows have `r
 | Trend up | 7 | 4 | +$1.2783 |
 | Volatile range | 3 | 1 | -$8.7742 |
 
-All ten entries bought Down after an overbought RSI signal. These small, overlapping groups do not establish a causal regime rule or justify a blanket trend filter. They do show that the fixed `0.712` RSI win probability used by the EV/Kelly code is not calibrated to this quote-captured paper cohort.
+All ten entries bought Down after an overbought RSI signal. These small, overlapping groups do not establish a causal regime rule or justify a blanket trend filter. The old EV/Kelly code mistakenly attributed the BB+StochRSI `0.712` historical win rate to RSI solo. The `+$19.84` projection calculated from it is invalid for RSI. The code now leaves RSI paper EV unestimated and rejects an RSI real-money order without a signal-specific probability.
 
 ## Exit decision
 

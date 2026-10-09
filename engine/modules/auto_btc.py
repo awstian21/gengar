@@ -53,6 +53,18 @@ _gb = get_global_budget(180.0)
 
 BUY  = "BUY"
 
+# Historical results belong to these exact strategies. They are not forecasts
+# for standalone RSI, 5m BB, or another asset.
+LEGACY_WIN_PROB_BY_SIGNAL = {
+    "BB_STOCHRSI_DUAL_TF_BTC": 0.889,
+    "BB_STOCHRSI_15M_BTC": 0.712,
+    "SMA5_15M_BTC": 0.762,
+}
+
+
+def signal_win_probability(signal_name: str) -> Optional[float]:
+    return LEGACY_WIN_PROB_BY_SIGNAL.get(signal_name)
+
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
 INTERVAL_15M = "15m"
@@ -1006,7 +1018,9 @@ class AutoBTC:
         """
         if not self._live_kelly_mode or self._live_bankroll <= 0:
             return fallback
-        win_prob = 0.889 if "DUAL" in signal_name else (0.762 if "SMA5" in signal_name else 0.712)
+        win_prob = signal_win_probability(signal_name)
+        if win_prob is None:
+            return 0.0
         max_pct = 0.05 if "DUAL" in signal_name else 0.04
         return min(
             fallback,
@@ -1030,6 +1044,16 @@ class AutoBTC:
         dual_tf:     bool,
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
+
+        win_prob = signal_win_probability(signal_name)
+        if win_prob is None and not CONFIG.dry_run:
+            self._write_status(
+                phase="trade_gate", signal=signal_name,
+                last_action="skip_missing_signal_probability",
+                reason="no_signal_specific_win_probability",
+            )
+            logging.info(f"[AUTO_BTC] SKIP {signal_name} — no signal-specific win probability")
+            return
 
         if self._live_pilot and not self._live_kelly_mode:
             allow_single_tf_sma5 = signal_name == "SMA5_15M_BTC"
@@ -1166,16 +1190,10 @@ class AutoBTC:
 
         # EV calculation uses the executable size, including the exchange
         # minimum if fractional Kelly is below it.
-        if "DUAL" in signal_name:
-            win_prob = 0.889
-        elif "SMA5" in signal_name:
-            win_prob = 0.762
-        else:
-            win_prob = 0.712
         fee = stake_floor * FEE_RATE * (1 - price)
-        ev_roi = expected_roi(win_prob=win_prob, price=price, fee_rate=FEE_RATE)
-        ev = stake_floor * ev_roi
-        if ev_roi < MIN_EV_ROI:
+        ev_roi = expected_roi(win_prob=win_prob, price=price, fee_rate=FEE_RATE) if win_prob is not None else None
+        ev = stake_floor * ev_roi if ev_roi is not None else None
+        if ev_roi is not None and ev_roi < MIN_EV_ROI:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_low_ev", reason="ev_roi_below_floor", ev=round(float(ev), 4), ev_roi=round(float(ev_roi), 5), market_price=round(float(price), 3))
             logging.info(
                 f"[AUTO_BTC] SIGNAL {direction} ({signal_name}) "
@@ -1186,7 +1204,8 @@ class AutoBTC:
 
         logging.info(
             f"[AUTO_BTC] >> TRADE  {signal_name} -> {title[:40]}  "
-            f"${stake_floor:.2f} @ {price:.3f}  EV=+{ev:.4f}"
+            f"${stake_floor:.2f} @ {price:.3f}  "
+            f"EV={f'{ev:+.4f}' if ev is not None else 'unestimated'}"
             f"{' [DRY RUN]' if CONFIG.dry_run else ''}"
         )
 
@@ -1248,6 +1267,9 @@ class AutoBTC:
             "title":        title,
             "direction":    direction,
             "signal_name":  signal_name,
+            "p_win_estimated": win_prob,
+            "probability_source": "legacy_exact_signal" if win_prob is not None else "unvalidated_paper_signal",
+            "ev_model_usdc": ev,
             "entry_price":  price,
             "stake":        stake_floor,
             "budget_reserved": reserved_cap,
@@ -1300,6 +1322,9 @@ class AutoBTC:
         self._journal_write({
             "ts":           int(time.time()),
             "signal":       signal_name,
+            "p_win_estimated": win_prob,
+            "probability_source": "legacy_exact_signal" if win_prob is not None else "unvalidated_paper_signal",
+            "ev_model_usdc": ev,
             "direction":    direction,
             "title":        title,
             "entry_price":  price,
