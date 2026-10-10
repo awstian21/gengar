@@ -52,6 +52,7 @@ from core.autobtc_topdown import (
     summarize_timeframe,
 )
 from core.btc_oi import classify_rsi_oi
+from core.market_pain import build_positioning_context, calculate_options_max_pain
 from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
 
@@ -74,6 +75,9 @@ def signal_win_probability(signal_name: str) -> Optional[float]:
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
 BINANCE_OI_HIST_URL = "https://fapi.binance.com/futures/data/openInterestHist"
+BINANCE_FUTURES_DATA_URL = "https://fapi.binance.com/futures/data/"
+BINANCE_ADL_RISK_URL = "https://fapi.binance.com/fapi/v1/symbolAdlRisk"
+DERIBIT_PUBLIC_URL = "https://www.deribit.com/api/v2/public/"
 INTERVAL_15M = "15m"
 INTERVAL_5M  = "5m"
 CANDLES_NEEDED = 30
@@ -247,6 +251,8 @@ class AutoBTC:
         self._status: dict[str, object] = {}
         self._active_regime: dict[str, object] = {"label": "unknown"}
         self._topdown_cache: dict[tuple[str, str], tuple[int, dict]] = {}
+        self._positioning_cache: dict[str, tuple[int, int, dict]] = {}
+        self._options_cache: tuple[int, int, list, list] | None = None
         # Latest executable CLOB quote for each token.  Paper entries retain it
         # so net-performance analysis uses the ask that would have been paid,
         # rather than a synthetic midpoint.
@@ -402,6 +408,80 @@ class AutoBTC:
         )
         context.update(source="binance_usdm_openInterestHist", symbol=symbol)
         return context
+
+    async def _read_public_json(self, url: str, params: dict, timeout_s: int = 12):
+        try:
+            session = await self._get_session()
+            async with session.get(
+                url, params=params, timeout=aiohttp.ClientTimeout(total=timeout_s),
+            ) as response:
+                if response.status == 200:
+                    return await response.json()
+                logging.warning("[AUTO_BTC] market context HTTP %s", response.status)
+        except Exception as error:
+            logging.warning("[AUTO_BTC] market context unavailable: %s", type(error).__name__)
+        return None
+
+    async def _fetch_positioning_context(
+        self, symbol: str, candle_end_ms: int, observed_at_ms: int,
+    ) -> dict:
+        cached = self._positioning_cache.get(symbol)
+        if cached and cached[0] == candle_end_ms and observed_at_ms < cached[1]:
+            return cached[2]
+        paths = {
+            "top_positions": "topLongShortPositionRatio",
+            "top_accounts": "topLongShortAccountRatio",
+            "global_accounts": "globalLongShortAccountRatio",
+            "taker": "takerlongshortRatio",
+        }
+        responses = await asyncio.gather(*[
+            self._read_public_json(
+                BINANCE_FUTURES_DATA_URL + path,
+                {"symbol": symbol, "period": "15m", "limit": "4"},
+            ) for path in paths.values()
+        ], self._read_public_json(BINANCE_ADL_RISK_URL, {"symbol": symbol}))
+        datasets = dict(zip(paths, responses[:4]))
+        datasets["adl_risk"] = responses[4]
+        context = build_positioning_context(
+            datasets, symbol=symbol, cutoff_ms=candle_end_ms,
+            observed_at_ms=observed_at_ms,
+        )
+        ready = context["top_position_long_share"] is not None
+        self._positioning_cache[symbol] = (
+            candle_end_ms, candle_end_ms + 900_000 if ready else observed_at_ms + 60_000,
+            context,
+        )
+        return context
+
+    async def _fetch_options_context(self, spot_usd: float, observed_at_ms: int) -> dict:
+        cached = self._options_cache
+        if cached and observed_at_ms < cached[0]:
+            fetched_at_ms, instruments, summaries = cached[1:]
+        else:
+            instruments_response, summaries_response = await asyncio.gather(
+                self._read_public_json(
+                    DERIBIT_PUBLIC_URL + "get_instruments",
+                    {"currency": "BTC", "kind": "option", "expired": "false"},
+                    timeout_s=10,
+                ),
+                self._read_public_json(
+                    DERIBIT_PUBLIC_URL + "get_book_summary_by_currency",
+                    {"currency": "BTC", "kind": "option"}, timeout_s=10,
+                ),
+            )
+            instruments = instruments_response.get("result") if isinstance(instruments_response, dict) else []
+            summaries = summaries_response.get("result") if isinstance(summaries_response, dict) else []
+            ready = bool(instruments) and bool(summaries)
+            fetched_at_ms = observed_at_ms if ready else 0
+            self._options_cache = (
+                observed_at_ms + (300_000 if ready else 60_000),
+                fetched_at_ms, instruments, summaries,
+            )
+        return calculate_options_max_pain(
+            instruments, summaries, spot_usd=spot_usd,
+            observed_at_ms=observed_at_ms,
+            source_fetched_at_ms=fetched_at_ms or None,
+        )
 
     def _calc_bb(self, closes: list, period: int, std_dev: float) -> tuple:
         """Bollinger Bands. Retorna (upper, middle, lower) para la ultima vela."""
@@ -956,6 +1036,7 @@ class AutoBTC:
     async def _handle_daily_market(
         self, market: dict, btc_price: float, indicators: dict,
         topdown_context: dict | None = None,
+        market_pain_context: dict | None = None,
     ):
         """
         Enter a daily BTC price market using TA direction + strike relationship.
@@ -1044,6 +1125,7 @@ class AutoBTC:
             atr=0.0,
             dual_tf=False,
             topdown_context=topdown_context,
+            market_pain_context=market_pain_context,
         )
 
     async def _get_market_quote(self, token_id: str) -> Optional[dict[str, float]]:
@@ -1128,6 +1210,7 @@ class AutoBTC:
         market_version: str | None = None,
         rsi_oi_context: dict | None = None,
         topdown_context: dict | None = None,
+        market_pain_context: dict | None = None,
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
@@ -1395,6 +1478,7 @@ class AutoBTC:
             "rsi_oi_context": rsi_oi_context,
             "topdown_context": topdown_context,
             "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
+            "market_pain_context": market_pain_context,
         }
         self._open_positions[token_id] = pos_dict
         self._save_positions()  # persist after opening
@@ -1462,6 +1546,7 @@ class AutoBTC:
             "rsi_oi_context": rsi_oi_context,
             "topdown_context": topdown_context,
             "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
+            "market_pain_context": market_pain_context,
             "order_id":     order_id,
         })
         from core.telegram_alerts import notify_trade_opened
@@ -1546,6 +1631,18 @@ class AutoBTC:
             pass
 
         signals = self._get_signals(candles_15m, candles_5m)
+        market_pain_context = None
+        if any(signals.get(name) is not None for name in (
+            "bb_stochrsi_15m", "sma5_15m", "bb_stochrsi_5m", "rsi_15m",
+        )):
+            observed_at_ms = int(time.time() * 1000)
+            candle_end_ms = int(candles_15m[-2]["ts"]) + 900_000
+            positioning, options = await asyncio.gather(
+                self._fetch_positioning_context(symbol, candle_end_ms, observed_at_ms),
+                self._fetch_options_context(float(candles_15m[-2]["close"]), observed_at_ms)
+                if asset_name == "BTC" else asyncio.sleep(0, result=None),
+            )
+            market_pain_context = {"perps": positioning, "options": options}
         self._active_regime = signals.get("regime_features") or {"label": "unknown"}
         self._record_scan(signals)
         hour    = signals["hour_utc"]
@@ -1573,6 +1670,7 @@ class AutoBTC:
             regime=signals.get("regime"),
             regime_features=self._active_regime,
             topdown_context=topdown_context,
+            market_pain_context=market_pain_context,
             rsi_oi_context=None,
             last_action="signals_ready",
             scans_today=self._scans_today,
@@ -1647,6 +1745,7 @@ class AutoBTC:
                                 market_slug=market.get("slug"), market_id=market.get("market_id"),
                                 market_version=market.get("market_version"),
                                 topdown_context=topdown_context,
+                                market_pain_context=market_pain_context,
                             )
                             executed_directions.add(sig_bb)
 
@@ -1668,6 +1767,7 @@ class AutoBTC:
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
                         topdown_context=topdown_context,
+                        market_pain_context=market_pain_context,
                     )
                     executed_directions.add(sig_sma)
 
@@ -1699,6 +1799,7 @@ class AutoBTC:
                             market_slug=market_5m.get("slug"), market_id=market_5m.get("market_id"),
                             market_version=market_5m.get("market_version"),
                             topdown_context=topdown_context,
+                            market_pain_context=market_pain_context,
                         )
 
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
@@ -1722,6 +1823,7 @@ class AutoBTC:
                         market_version=market.get("market_version"),
                         rsi_oi_context=rsi_oi_context,
                         topdown_context=topdown_context,
+                        market_pain_context=market_pain_context,
                     )
                     executed_directions.add(sig_rsi)
 
@@ -1744,6 +1846,7 @@ class AutoBTC:
                     await self._handle_daily_market(
                         daily_market, float(btc_price_now), daily_indicators,
                         topdown_context=topdown_context,
+                        market_pain_context=market_pain_context,
                     )
                 else:
                     self._write_status(last_action="idle_no_daily_market", reason="btc_no_daily_market")
@@ -1867,6 +1970,7 @@ class AutoBTC:
                         "rsi_oi_context": pos.get("rsi_oi_context"),
                         "topdown_context": pos.get("topdown_context"),
                         "topdown_signal_context": pos.get("topdown_signal_context"),
+                        "market_pain_context": pos.get("market_pain_context"),
                     }
                     if not self._journal_write(resolution_entry):
                         # Retain the position and retry next cycle. Otherwise a

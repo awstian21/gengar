@@ -397,6 +397,10 @@ def test_unvalidated_rsi_paper_entry_has_no_projected_ev(tmp_path, monkeypatch):
                 for frame in ("1M", "1w", "1d", "4h", "1h", "15m", "5m")
             },
         },
+        market_pain_context={
+            "perps": {"crowded_side": "LONGS", "confidence_adjustment": None},
+            "options": {"expiries": [{"max_pain_usd": 100}], "confidence_adjustment": None},
+        },
     ))
 
     assert [c[0] for c in calls] == ["reserve"]
@@ -405,11 +409,13 @@ def test_unvalidated_rsi_paper_entry_has_no_projected_ev(tmp_path, monkeypatch):
     assert position["ev_model_usdc"] is None
     assert position["topdown_context"]["daily_bias"] == "DOWN"
     assert position["topdown_signal_context"]["daily_relation"] == "AGAINST_DAILY"
+    assert position["market_pain_context"]["perps"]["crowded_side"] == "LONGS"
     import json
     journal = json.loads((tmp_path / bot._journal_file).read_text().splitlines()[-1])
     assert journal["p_win_estimated"] is None
     assert journal["ev_model_usdc"] is None
     assert journal["topdown_signal_context"]["opposing_timeframes"] == 4
+    assert journal["market_pain_context"]["options"]["expiries"][0]["max_pain_usd"] == 100
 
 
 def test_paper_entry_requires_book_minimum_and_depth(tmp_path, monkeypatch):

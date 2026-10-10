@@ -176,6 +176,10 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
             "entry_price": 0.5, "stake": 1.0, "size": 0.0, "ts": 1791491728,
             "market_slug": "btc-updown-15m-1791491400", "atr": 100,
             "rsi_oi_context": {"label": "flush_candidate", "shadow_decision": "ALLOW"},
+            "market_pain_context": {
+                "perps": {"crowded_side": "LONGS"},
+                "options": {"expiries": [{"max_pain_usd": 83_000}]},
+            },
         }
         for token in ("token-a", "token-b")
     }
@@ -189,6 +193,7 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
     assert {row["token_id"] for row in journal} == {"token-a", "token-b"}
     assert all(row["resolution_source"] == "gamma_closed_binary_outcome" for row in journal)
     assert all(row["rsi_oi_context"]["label"] == "flush_candidate" for row in journal)
+    assert all(row["market_pain_context"]["perps"]["crowded_side"] == "LONGS" for row in journal)
     assert bot._open_positions == {}
 
 
