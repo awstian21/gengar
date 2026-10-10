@@ -47,6 +47,7 @@ from core.config import CONFIG
 from core.auto_btc_pricing import CRYPTO_TAKER_FEE_RATE, expected_roi
 from core.autobtc_resolution import legacy_market_slug, market_asset_ids, resolved_token_won
 from core.autobtc_regime import classify as classify_regime
+from core.btc_oi import classify_rsi_oi
 from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
 
@@ -68,6 +69,7 @@ def signal_win_probability(signal_name: str) -> Optional[float]:
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
+BINANCE_OI_HIST_URL = "https://fapi.binance.com/futures/data/openInterestHist"
 INTERVAL_15M = "15m"
 INTERVAL_5M  = "5m"
 CANDLES_NEEDED = 30
@@ -331,6 +333,42 @@ class AutoBTC:
         except Exception as e:
             logging.warning(f"[AUTO_BTC] _fetch_candles error: {e}")
             return []
+
+    async def _fetch_rsi_oi_context(
+        self, symbol: str, direction: str, candles_15m: list[dict]
+    ) -> dict:
+        """Read recent futures OI as context for a closed-candle RSI signal."""
+        closed = candles_15m[-2]
+        previous = candles_15m[-3]
+        candle_end_ms = int(closed["ts"]) + 900_000
+        previous_close = float(previous["close"])
+        price_change = (
+            (float(closed["close"]) - previous_close) / previous_close
+            if previous_close > 0 else 0.0
+        )
+        observed_at_ms = int(time.time() * 1000)
+        rows: list[dict] = []
+        try:
+            session = await self._get_session()
+            async with session.get(
+                BINANCE_OI_HIST_URL,
+                params={"symbol": symbol, "period": "15m", "limit": "5"},
+                timeout=aiohttp.ClientTimeout(total=4),
+            ) as response:
+                if response.status == 200:
+                    payload = await response.json()
+                    if isinstance(payload, list):
+                        rows = payload
+                else:
+                    logging.warning("[AUTO_BTC] RSI OI HTTP %s for %s", response.status, symbol)
+        except Exception as error:
+            logging.warning("[AUTO_BTC] RSI OI unavailable for %s: %s", symbol, type(error).__name__)
+        context = classify_rsi_oi(
+            rows, direction=direction, price_change_pct=price_change,
+            closed_candle_end_ms=candle_end_ms, observed_at_ms=observed_at_ms,
+        )
+        context.update(source="binance_usdm_openInterestHist", symbol=symbol)
+        return context
 
     def _calc_bb(self, closes: list, period: int, std_dev: float) -> tuple:
         """Bollinger Bands. Retorna (upper, middle, lower) para la ultima vela."""
@@ -1051,6 +1089,7 @@ class AutoBTC:
         market_slug: str | None = None,
         market_id: str | None = None,
         market_version: str | None = None,
+        rsi_oi_context: dict | None = None,
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
@@ -1315,6 +1354,7 @@ class AutoBTC:
             "paper_fill_basis": "book_depth_at_limit" if quote and CONFIG.dry_run else None,
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
+            "rsi_oi_context": rsi_oi_context,
         }
         self._open_positions[token_id] = pos_dict
         self._save_positions()  # persist after opening
@@ -1379,6 +1419,7 @@ class AutoBTC:
             "fee_rate":     FEE_RATE,
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
+            "rsi_oi_context": rsi_oi_context,
             "order_id":     order_id,
         })
         from core.telegram_alerts import notify_trade_opened
@@ -1468,6 +1509,7 @@ class AutoBTC:
             dual_tf=bool(dual_tf),
             regime=signals.get("regime"),
             regime_features=self._active_regime,
+            rsi_oi_context=None,
             last_action="signals_ready",
             scans_today=self._scans_today,
             raw_signals_today=self._raw_signals_today,
@@ -1595,6 +1637,8 @@ class AutoBTC:
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
         sig_rsi = signals.get("rsi_15m")
         if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_rsi is not None and sig_rsi not in executed_directions:
+            rsi_oi_context = await self._fetch_rsi_oi_context(symbol, sig_rsi, candles_15m)
+            self._write_status(rsi_oi_context=rsi_oi_context)
             market = await self._find_active_market(sig_rsi, "15m", asset_keywords=asset_kw)
             if market is None:
                 self._write_status(last_action="skip_rsi_no_market_15m", reason=f"{asset_name}_rsi_no_market_15m", signal=f"RSI_15M_{asset_name}")
@@ -1609,6 +1653,7 @@ class AutoBTC:
                         signal_name=f"RSI_15M_{asset_name}", atr=atr_15m, dual_tf=False,
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
+                        rsi_oi_context=rsi_oi_context,
                     )
                     executed_directions.add(sig_rsi)
 
@@ -1748,6 +1793,7 @@ class AutoBTC:
                         "fee_rate": float(pos.get("fee_rate", FEE_RATE)),
                         "regime": pos.get("regime", "unknown"),
                         "regime_features": pos.get("regime_features", {}),
+                        "rsi_oi_context": pos.get("rsi_oi_context"),
                     }
                     if not self._journal_write(resolution_entry):
                         # Retain the position and retry next cycle. Otherwise a

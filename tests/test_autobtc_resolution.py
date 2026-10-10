@@ -175,6 +175,7 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
             "title": "same title", "direction": "UP", "signal_name": "SMA5_15M_BTC",
             "entry_price": 0.5, "stake": 1.0, "size": 0.0, "ts": 1791491728,
             "market_slug": "btc-updown-15m-1791491400", "atr": 100,
+            "rsi_oi_context": {"label": "flush_candidate", "shadow_decision": "ALLOW"},
         }
         for token in ("token-a", "token-b")
     }
@@ -187,7 +188,36 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
     journal = [json.loads(line) for line in (tmp_path / bot._journal_file).read_text().splitlines()]
     assert {row["token_id"] for row in journal} == {"token-a", "token-b"}
     assert all(row["resolution_source"] == "gamma_closed_binary_outcome" for row in journal)
+    assert all(row["rsi_oi_context"]["label"] == "flush_candidate" for row in journal)
     assert bot._open_positions == {}
+
+
+def test_rsi_oi_fetch_uses_closed_candle_and_binance_futures_endpoint(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    monkeypatch.setattr(auto_btc.time, "time", lambda: 1800.1)
+    bot = auto_btc.AutoBTC(None, _KillSwitch(), status_file=str(tmp_path / "status.json"))
+    payload = [
+        {"timestamp": 900_000, "sumOpenInterest": "100"},
+        {"timestamp": 1_800_000, "sumOpenInterest": "99"},
+        {"timestamp": 2_700_000, "sumOpenInterest": "50"},
+    ]
+    session = _Session(payload)
+    async def get_session():
+        return session
+    monkeypatch.setattr(bot, "_get_session", get_session)
+    candles = [
+        {"ts": 0, "close": 100},
+        {"ts": 900_000, "close": 99},
+        {"ts": 1_800_000, "close": 98},  # still-open candle must not affect the signal
+    ]
+
+    context = asyncio.run(bot._fetch_rsi_oi_context("BTCUSDT", "UP", candles))
+
+    assert session.urls == [auto_btc.BINANCE_OI_HIST_URL]
+    assert context["label"] == "flush_candidate"
+    assert context["oi_period_end_ms"] == 1_800_000
+    assert context["price_change_pct"] == -0.01
 
 
 def test_evidence_audit_pairs_open_and_close_without_counting_other_assets():
