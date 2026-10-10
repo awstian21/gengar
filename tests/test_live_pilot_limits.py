@@ -390,16 +390,26 @@ def test_unvalidated_rsi_paper_entry_has_no_projected_ev(tmp_path, monkeypatch):
     asyncio.run(bot._place_trade(
         "UP", "token-rsi-paper", 0.50, 1.0, "Bitcoin Up or Down",
         "RSI_15M_BTC", 100.0, False,
+        topdown_context={
+            "daily_bias": "DOWN", "macro_alignment": "ALIGNED",
+            "frames": {
+                frame: {"bias": "DOWN", "closed_at_ms": 1}
+                for frame in ("1M", "1w", "1d", "4h", "1h", "15m", "5m")
+            },
+        },
     ))
 
     assert [c[0] for c in calls] == ["reserve"]
     position = bot._open_positions["token-rsi-paper"]
     assert position["p_win_estimated"] is None
     assert position["ev_model_usdc"] is None
+    assert position["topdown_context"]["daily_bias"] == "DOWN"
+    assert position["topdown_signal_context"]["daily_relation"] == "AGAINST_DAILY"
     import json
     journal = json.loads((tmp_path / bot._journal_file).read_text().splitlines()[-1])
     assert journal["p_win_estimated"] is None
     assert journal["ev_model_usdc"] is None
+    assert journal["topdown_signal_context"]["opposing_timeframes"] == 4
 
 
 def test_paper_entry_requires_book_minimum_and_depth(tmp_path, monkeypatch):

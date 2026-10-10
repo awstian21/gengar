@@ -47,6 +47,10 @@ from core.config import CONFIG
 from core.auto_btc_pricing import CRYPTO_TAKER_FEE_RATE, expected_roi
 from core.autobtc_resolution import legacy_market_slug, market_asset_ids, resolved_token_won
 from core.autobtc_regime import classify as classify_regime
+from core.autobtc_topdown import (
+    HIGHER_TIMEFRAMES, build_topdown_context, describe_signal_alignment,
+    summarize_timeframe,
+)
 from core.btc_oi import classify_rsi_oi
 from engine.modules.risk_manager import KillSwitch, RiskManager
 from engine.modules.shared_budget import get_global_budget
@@ -242,6 +246,7 @@ class AutoBTC:
         )
         self._status: dict[str, object] = {}
         self._active_regime: dict[str, object] = {"label": "unknown"}
+        self._topdown_cache: dict[tuple[str, str], tuple[int, dict]] = {}
         # Latest executable CLOB quote for each token.  Paper entries retain it
         # so net-performance analysis uses the ask that would have been paid,
         # rather than a synthetic midpoint.
@@ -328,11 +333,39 @@ class AutoBTC:
                     "low":    float(row[3]),
                     "close":  float(row[4]),
                     "volume": float(row[5]),
+                    "close_ts": int(row[6]),
                 })
             return candles
         except Exception as e:
             logging.warning(f"[AUTO_BTC] _fetch_candles error: {e}")
             return []
+
+    async def _get_higher_timeframe(self, symbol: str, interval: str, now_ms: int) -> dict:
+        """Refresh a higher-timeframe view only when its forming bar can close."""
+        key = (symbol, interval)
+        cached = self._topdown_cache.get(key)
+        if cached and now_ms < cached[0]:
+            return cached[1]
+        candles = await self._fetch_candles(interval, 22, symbol=symbol)
+        summary = summarize_timeframe(candles, now_ms)
+        future_closes = [
+            int(row["close_ts"]) for row in candles
+            if "close_ts" in row and int(row["close_ts"]) >= now_ms
+        ]
+        # Retry missing data soon. A valid closed view stays fixed until the
+        # current monthly/weekly/daily/4h/1h candle has finished.
+        expires = min(future_closes) + 1 if future_closes and summary["bias"] != "UNAVAILABLE" else now_ms + 60_000
+        self._topdown_cache[key] = (expires, summary)
+        return summary
+
+    def _get_topdown_context(
+        self, symbol: str, candles_15m: list[dict], candles_5m: list[dict], now_ms: int,
+        higher: dict[str, dict],
+    ) -> dict:
+        summaries = dict(higher)
+        summaries["15m"] = summarize_timeframe(candles_15m, now_ms)
+        summaries["5m"] = summarize_timeframe(candles_5m, now_ms)
+        return build_topdown_context(symbol, summaries, now_ms)
 
     async def _fetch_rsi_oi_context(
         self, symbol: str, direction: str, candles_15m: list[dict]
@@ -920,7 +953,10 @@ class AutoBTC:
             logging.warning(f"[AUTO_BTC] _find_daily_btc_market error: {e}")
             return None
 
-    async def _handle_daily_market(self, market: dict, btc_price: float, indicators: dict):
+    async def _handle_daily_market(
+        self, market: dict, btc_price: float, indicators: dict,
+        topdown_context: dict | None = None,
+    ):
         """
         Enter a daily BTC price market using TA direction + strike relationship.
 
@@ -1007,6 +1043,7 @@ class AutoBTC:
             signal_name=signal_name,
             atr=0.0,
             dual_tf=False,
+            topdown_context=topdown_context,
         )
 
     async def _get_market_quote(self, token_id: str) -> Optional[dict[str, float]]:
@@ -1090,6 +1127,7 @@ class AutoBTC:
         market_id: str | None = None,
         market_version: str | None = None,
         rsi_oi_context: dict | None = None,
+        topdown_context: dict | None = None,
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
@@ -1355,6 +1393,8 @@ class AutoBTC:
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
             "rsi_oi_context": rsi_oi_context,
+            "topdown_context": topdown_context,
+            "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
         }
         self._open_positions[token_id] = pos_dict
         self._save_positions()  # persist after opening
@@ -1420,6 +1460,8 @@ class AutoBTC:
             "regime":       self._active_regime.get("label", "unknown"),
             "regime_features": self._active_regime,
             "rsi_oi_context": rsi_oi_context,
+            "topdown_context": topdown_context,
+            "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
             "order_id":     order_id,
         })
         from core.telegram_alerts import notify_trade_opened
@@ -1461,6 +1503,11 @@ class AutoBTC:
         asset_budget = asset_cfg.get("budget", STAKE_NORMAL * 2)
         tag          = f"[AUTO_BTC:{asset_name}]"
 
+        now_ms = int(time.time() * 1000)
+        higher = {}
+        for interval in HIGHER_TIMEFRAMES:
+            higher[interval] = await self._get_higher_timeframe(symbol, interval, now_ms)
+
         try:
             candles_15m, candles_5m = await asyncio.gather(
                 self._fetch_candles(INTERVAL_15M, REGIME_CANDLES_15M, symbol=symbol),
@@ -1471,6 +1518,22 @@ class AutoBTC:
             return
 
         if len(candles_15m) < CANDLES_NEEDED or len(candles_5m) < CANDLES_NEEDED:
+            return
+
+        topdown_context = self._get_topdown_context(
+            symbol, candles_15m, candles_5m, int(time.time() * 1000), higher,
+        )
+        if not topdown_context["complete"]:
+            self._write_status(
+                phase="topdown", asset=asset_name, symbol=symbol,
+                topdown_context=topdown_context,
+                last_action="skip_topdown_unavailable",
+                reason="missing_closed_timeframe_history",
+            )
+            logging.warning(
+                "%s skipping signals: top-down history unavailable for %s",
+                tag, ",".join(topdown_context["missing_timeframes"]),
+            )
             return
 
         # Publish latest BTC price to TG_STATE for dashboard charts
@@ -1509,6 +1572,7 @@ class AutoBTC:
             dual_tf=bool(dual_tf),
             regime=signals.get("regime"),
             regime_features=self._active_regime,
+            topdown_context=topdown_context,
             rsi_oi_context=None,
             last_action="signals_ready",
             scans_today=self._scans_today,
@@ -1582,6 +1646,7 @@ class AutoBTC:
                                 signal_name=signal_name, atr=atr_15m, dual_tf=dual_tf,
                                 market_slug=market.get("slug"), market_id=market.get("market_id"),
                                 market_version=market.get("market_version"),
+                                topdown_context=topdown_context,
                             )
                             executed_directions.add(sig_bb)
 
@@ -1602,6 +1667,7 @@ class AutoBTC:
                         signal_name=f"SMA5_15M_{asset_name}", atr=atr_15m, dual_tf=False,
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
+                        topdown_context=topdown_context,
                     )
                     executed_directions.add(sig_sma)
 
@@ -1632,6 +1698,7 @@ class AutoBTC:
                             signal_name=f"BB_5M_{asset_name}", atr=atr_15m, dual_tf=False,
                             market_slug=market_5m.get("slug"), market_id=market_5m.get("market_id"),
                             market_version=market_5m.get("market_version"),
+                            topdown_context=topdown_context,
                         )
 
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
@@ -1654,6 +1721,7 @@ class AutoBTC:
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
                         rsi_oi_context=rsi_oi_context,
+                        topdown_context=topdown_context,
                     )
                     executed_directions.add(sig_rsi)
 
@@ -1673,7 +1741,10 @@ class AutoBTC:
                         "sma5_signal_15m": signals.get("sma5_15m"),
                         "rsi_signal_15m":  signals.get("rsi_15m"),
                     }
-                    await self._handle_daily_market(daily_market, float(btc_price_now), daily_indicators)
+                    await self._handle_daily_market(
+                        daily_market, float(btc_price_now), daily_indicators,
+                        topdown_context=topdown_context,
+                    )
                 else:
                     self._write_status(last_action="idle_no_daily_market", reason="btc_no_daily_market")
         elif asset_name == "BTC" and not executed_directions:
@@ -1794,6 +1865,8 @@ class AutoBTC:
                         "regime": pos.get("regime", "unknown"),
                         "regime_features": pos.get("regime_features", {}),
                         "rsi_oi_context": pos.get("rsi_oi_context"),
+                        "topdown_context": pos.get("topdown_context"),
+                        "topdown_signal_context": pos.get("topdown_signal_context"),
                     }
                     if not self._journal_write(resolution_entry):
                         # Retain the position and retry next cycle. Otherwise a
