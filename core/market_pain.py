@@ -71,6 +71,29 @@ def build_positioning_context(
         long_position_share = top_long / (top_long + top_short)
     else:
         long_position_share = None
+    prior_shares: list[float] = []
+    one_hour_prior_share = None
+    top_period_end = int(top_positions["timestamp"]) if top_positions else None
+    if top_period_end is not None and isinstance(datasets.get("top_positions"), list):
+        for row in datasets["top_positions"]:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_end = int(row["timestamp"])
+            except (KeyError, ValueError, TypeError, OverflowError):
+                continue
+            long, short = _fraction(row, "longAccount"), _fraction(row, "shortAccount")
+            if long is None or short is None or long + short <= 0:
+                continue
+            share = long / (long + short)
+            if top_period_end - 32 * PERIOD_MS <= row_end < top_period_end:
+                prior_shares.append(share)
+            if row_end == top_period_end - 4 * PERIOD_MS:
+                one_hour_prior_share = share
+    relative_percentile = (
+        sum(share <= long_position_share for share in prior_shares) / len(prior_shares)
+        if long_position_share is not None and len(prior_shares) >= 24 else None
+    )
     if long_position_share is None:
         crowded_side = "UNAVAILABLE"
     elif long_position_share >= 0.60:
@@ -90,6 +113,12 @@ def build_positioning_context(
         },
         "adl_updated_at_ms": adl_update_ms if adl_label else None,
         "top_position_long_share": long_position_share,
+        "top_position_long_share_8h_percentile": relative_percentile,
+        "top_position_long_share_change_1h": (
+            long_position_share - one_hour_prior_share
+            if long_position_share is not None and one_hour_prior_share is not None else None
+        ),
+        "top_position_8h_prior_periods": len(prior_shares),
         "top_account_long_share": top_account_long,
         "global_account_long_share": global_long,
         "taker_buy_sell_ratio": taker_ratio,

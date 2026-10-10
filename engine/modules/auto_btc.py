@@ -437,8 +437,8 @@ class AutoBTC:
         responses = await asyncio.gather(*[
             self._read_public_json(
                 BINANCE_FUTURES_DATA_URL + path,
-                {"symbol": symbol, "period": "15m", "limit": "4"},
-            ) for path in paths.values()
+                {"symbol": symbol, "period": "15m", "limit": "40" if name == "top_positions" else "4"},
+            ) for name, path in paths.items()
         ], self._read_public_json(BINANCE_ADL_RISK_URL, {"symbol": symbol}))
         datasets = dict(zip(paths, responses[:4]))
         datasets["adl_risk"] = responses[4]

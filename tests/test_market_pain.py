@@ -1,3 +1,5 @@
+import pytest
+
 from core.market_pain import build_positioning_context, calculate_options_max_pain
 
 
@@ -42,6 +44,20 @@ def test_positioning_marks_missing_or_stale_data_unavailable():
         "top_positions": [_row(3_000_001)],
     }, symbol="BTCUSDT", cutoff_ms=3_000_000, observed_at_ms=3_000_000)
     assert missing["crowded_side"] == "UNAVAILABLE"
+
+
+def test_positioning_relative_metrics_use_only_prior_closed_periods():
+    cutoff = 33 * 900_000
+    rows = [_row(i * 900_000, "0.61", "0.39") for i in range(1, 33)]
+    rows.append(_row(cutoff, "0.70", "0.30"))
+    rows.append(_row(cutoff + 900_000, "0.99", "0.01"))
+    context = build_positioning_context(
+        {"top_positions": rows}, symbol="BTCUSDT",
+        cutoff_ms=cutoff, observed_at_ms=cutoff + 1,
+    )
+    assert context["top_position_long_share_8h_percentile"] == 1.0
+    assert context["top_position_long_share_change_1h"] == pytest.approx(0.09)
+    assert context["top_position_8h_prior_periods"] == 32
 
 
 def test_options_max_pain_is_calculated_separately_per_future_expiry():
