@@ -1388,6 +1388,9 @@ class AutoBTC:
             "size_usdc": stake_floor,
             "entry_price": price,
             "strategy": "AUTO_BTC",
+            "execution_mode": "PAPER" if CONFIG.dry_run else "LIVE",
+            "signal": signal_name,
+            "market_slug": market_slug,
         })
         try:
             from core.event_bus import bus
@@ -1795,6 +1798,9 @@ class AutoBTC:
                         "direction": direction,
                         "pnl_usdc": pnl,
                         "strategy": "AUTO_BTC",
+                        "execution_mode": pos.get("execution_mode", "UNKNOWN_LEGACY"),
+                        "signal": pos.get("signal_name"),
+                        "market_slug": pos.get("market_slug"),
                     })
                     try:
                         from core.event_bus import bus

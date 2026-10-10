@@ -9,12 +9,15 @@ import aiohttp
 
 
 def format_trade_opened(data: dict) -> str:
+    mode = str(data.get("execution_mode") or "UNCLASSIFIED").upper()
+    signal = str(data.get("signal") or "?")
+    market = str(data.get("market_slug") or "?")
     return (
-        "AUTO_BTC | TRADE ABIERTO\n"
+        f"AUTO_BTC | {mode} | APERTURA\n"
         f"{data.get('asset', '?')[:80]}\n"
         f"Dir: {data.get('direction', '?')} | ${float(data.get('size_usdc', 0)):.2f}\n"
         f"Entrada: {float(data.get('entry_price', 0)):.3f}\n"
-        f"Estrategia: {data.get('strategy', 'AUTO_BTC')}"
+        f"Señal: {signal} | Mercado: {market}"
     )
 
 
@@ -22,11 +25,15 @@ def format_trade_closed(data: dict) -> str:
     pnl = float(data.get("pnl_usdc", 0))
     result = "WIN" if pnl >= 0 else "LOSS"
     sign = "+" if pnl >= 0 else ""
+    mode = str(data.get("execution_mode") or "UNCLASSIFIED").upper()
+    pnl_label = "PnL simulado" if mode == "PAPER" else "PnL de resolución"
+    signal = str(data.get("signal") or "?")
+    market = str(data.get("market_slug") or "?")
     return (
-        f"AUTO_BTC | {result}\n"
+        f"AUTO_BTC | {mode} | {result}\n"
         f"{data.get('asset', '?')[:80]}\n"
-        f"Dir: {data.get('direction', '?')} | PnL neto: {sign}${pnl:.2f}\n"
-        f"Estrategia: {data.get('strategy', 'AUTO_BTC')}"
+        f"Dir: {data.get('direction', '?')} | {pnl_label}: {sign}${pnl:.2f}\n"
+        f"Señal: {signal} | Mercado: {market}"
     )
 
 

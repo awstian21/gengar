@@ -1,97 +1,58 @@
-# AutoBTC trading journal — 2026-10-08 (America/Lima)
+# Diario AutoBTC — 8 de octubre de 2026 (America/Lima)
 
-## Scope and data quality
+## Alcance y corrección
 
-This journal covers the BTC-only paper runner after executable quote capture was
-enabled.  It is a paper record: no order was sent.  The journal stores the
-quoted best bid/ask, a one-cent execution buffer, the calculated crypto fee
-rate, and the settled outcome.
+Esta versión cuenta **todas las aperturas AutoBTC paper del día** en `logs/auto_btc_journal.jsonl`, no solo las ocho operaciones BTC con cotización capturada de la versión anterior. Hubo **23 aperturas simuladas**: 13 BTC, 6 ETH y 4 SOL. Se registraron 21 cierres (10 WIN, 11 LOSS) y faltan dos filas de cierre. El PnL modelado de las 21 es **-$18.1761**, atribuido al día de entrada; dos cierres se escribieron el 9 de octubre. El subtotal cerrado durante el mismo 8 de octubre es 19 (8 WIN, 11 LOSS), **-$25.8679** después de corregir fees omitidas en pérdidas antiguas con cotización. Ninguna de estas 23 aperturas fue una orden real.
 
-Sources:
+La fuente es el journal local y el cálculo reproducible `python -m research.reconcile_autobtc_journals 2026-10-08`. Los avisos de Telegram contienen tanto aperturas como cierres y no prueban fills. No existe un archivo local de entregas exitosas de Telegram para cotejar cada mensaje. La versión anterior dejó fuera 15 aperturas paper y una operación BTC de las 23:47 que cerró a las 23:53.
 
-- `logs/auto_btc_journal.jsonl`
-- `logs/autobtc_paper_quotes.stdout.log`
-- `engine/modules/auto_btc.py`
+## Hipótesis y evidencia
 
-## Entry hypothesis
+- **RSI 15m BTC:** el bot buscó reversión al detectar sobrecompra o sobreventa. Las 12 entradas RSI BTC acabaron 6 WIN / 6 LOSS, con **-$13.1834 paper** después del ajuste de fees. La franja de 15:35 a 23:53 mostró varias pérdidas Down consecutivas; el oscilador por sí solo no demostró reversión inmediata.
+- **SMA5 15m BTC/ETH/SOL:** los seis intentos de continuación o reversión corta cruzaron tres activos. Los cierres mixtos de las 13:32 (ETH, BTC y SOL Down perdieron juntos) muestran riesgo correlacionado. El resultado de ETH/SOL a las 12:02 fue favorable, pero no hay profundidad de libro guardada para convertirlo en rentabilidad ejecutable.
+- **Cotización y fee:** las primeras entradas del día no guardaron bid/ask o profundidad. En la cohorte tardía BTC sí constan bid/ask, spread y cap, pero no profundidad ni fill real. Cinco pérdidas antiguas omitían fee de match: el ajuste reduce el PnL del día en **$1.0297**. Véase `core/auto_btc_reporting.py`.
 
-The active hypothesis is short-term mean reversion: when RSI(14) is above 70
-on the completed 15-minute BTC candle, buy the **Down** outcome of the active
-BTC 15-minute Polymarket contract.  The execution model uses the current best
-ask plus a one-cent FOK slippage buffer and prices the crypto fee at 7.2% of
-the relevant payoff component.
+## Libro de aperturas paper
 
-The thesis is falsifiable: if the price remains directional after RSI enters
-the overbought area, repeated Down entries lose despite a narrow book spread.
+Hora = entrada Lima. El resultado se empareja por señal, dirección y mercado; el PnL es el valor corregido de `core/auto_btc_reporting.py`. Un guion significa que falta una fila de cierre, no una posición ganadora ni perdedora comprobada en el journal.
 
-## Quote-captured paper results
+| Hora | Señal | Dir. | Stake $ | Cierre | PnL paper $ |
+| --- | --- | --- | ---: | --- | ---: |
+| 00:02 | RSI BTC | UP | 5.95 | WIN | +2.6629 |
+| 12:02 | SMA5 ETH | UP | 6.88 | WIN | +8.8376 |
+| 12:02 | SMA5 SOL | UP | 6.66 | WIN | +11.0379 |
+| 12:32 | SMA5 SOL | UP | 7.00 | WIN, 9 oct | +3.7611 |
+| 12:32 | RSI BTC | UP | 5.95 | WIN | +2.6629 |
+| 12:32 | RSI ETH | UP | 5.90 | WIN, 9 oct | +3.9307 |
+| 12:47 | RSI ETH | UP | 5.92 | LOSS | -5.9200 |
+| 13:02 | RSI BTC | UP | 5.70 | LOSS | -5.7000 |
+| 13:02 | RSI ETH | UP | 5.98 | LOSS | -5.9800 |
+| 13:32 | SMA5 ETH | DOWN | 6.93 | LOSS | -6.9300 |
+| 13:32 | SMA5 BTC | DOWN | 6.89 | LOSS | -6.8900 |
+| 13:32 | SMA5 SOL | DOWN | 6.84 | LOSS | -6.8400 |
+| 13:32 | RSI ETH | UP | 5.80 | — | — |
+| 13:32 | RSI SOL | UP | 5.98 | — | — |
+| 15:35 | RSI BTC | DOWN | 5.95 | LOSS | -6.1385 |
+| 16:17 | RSI BTC | DOWN | 6.00 | WIN | +3.2195 |
+| 16:32 | RSI BTC | DOWN | 5.64 | LOSS | -5.8552 |
+| 22:32 | RSI BTC | DOWN | 5.95 | LOSS | -6.0871 |
+| 22:47 | RSI BTC | DOWN | 5.64 | LOSS | -5.8552 |
+| 23:02 | RSI BTC | DOWN | 5.94 | LOSS | -6.2137 |
+| 23:17 | RSI BTC | DOWN | 5.64 | WIN | +6.1448 |
+| 23:32 | RSI BTC | DOWN | 5.98 | WIN | +5.3133 |
+| 23:47 | RSI BTC | DOWN | 5.95 | WIN | +2.6629 |
 
-| Time | Signal | Side | Best bid / ask | Entry cap | Outcome | Paper PnL |
-| --- | --- | --- | ---: | ---: | --- | ---: |
-| 15:35 | RSI 15m BTC | Down | 0.54 / 0.55 | 0.56 | Loss | -$5.95 |
-| 16:17 | RSI 15m BTC | Down | 0.62 / 0.63 | 0.64 | Win | +$3.22 |
-| 16:32 | RSI 15m BTC | Down | 0.45 / 0.46 | 0.47 | Loss | -$5.64 |
-| 22:32 | RSI 15m BTC | Down | 0.66 / 0.67 | 0.68 | Loss | -$5.95 |
-| 22:47 | RSI 15m BTC | Down | 0.45 / 0.46 | 0.47 | Loss | -$5.64 |
-| 23:02 | RSI 15m BTC | Down | 0.34 / 0.35 | 0.36 | Loss | -$5.94 |
-| 23:17 | RSI 15m BTC | Down | 0.45 / 0.46 | 0.47 | Win | +$6.14 |
-| 23:32 | RSI 15m BTC | Down | 0.50 / 0.51 | 0.52 | Win | +$5.31 |
+Las dos filas de las 13:32 sin cierre son un defecto histórico de deduplicación por título: se mezclaron dos señales en el mismo mercado. La resolución del mercado puede investigarse por separado, pero no se inventa una fila de journal ni se suma un PnL a este total. El detalle está en `research/AUTOBTC_EVALUATION_AUDIT_2026-10-09.md`.
 
-Resolved sample: **3 wins, 5 losses, -$14.44 net paper PnL**.  Every recorded
-book spread was $0.01.  One additional Down entry at 23:47 remained open at
-the close and is excluded from the result.
+## Señales descartadas y límites
 
-## Signals declined by the engine
+En `logs/autobtc_paper_quotes.stdout.log` aparecen dos candidatos RSI BTC Down descartados a las 15:47 y 16:02 por EV modelado bajo al ask 0.70 y 0.73. Son **señales sin apertura**, no operaciones adicionales. El journal JSONL registra posiciones aceptadas y cierres; no registra de forma estructurada todos los descartes. Por eso el conteo de descartes no pretende ser exhaustivo.
 
-Two RSI Down candidates were correctly rejected because their calculated EV
-ROI was negative after the quoted entry price and fee:
+## Lecciones para trading discrecional y perps
 
-| Time | Ask | Reason |
-| --- | ---: | --- |
-| 15:47 | 0.70 | EV ROI -0.96%, below the 0.375% minimum |
-| 16:02 | 0.73 | EV ROI -3.74%, below the 0.375% minimum |
+1. Un RSI extremo puede mantenerse durante una tendencia. La secuencia de pérdidas Down exige evaluar régimen, precio de entrada y exposición agregada antes de repetir la misma tesis.
+2. Cinco apuestas simultáneas a las 13:32 no son cinco ideas independientes: BTC, ETH y SOL comparten el movimiento cripto. Un modelo perps debe medir correlación de cartera además del riesgo por posición.
+3. Separar siempre **señal, apertura, cierre, fill y resultado económico**. Telegram puede emitir dos mensajes por posición; un WIN paper no equivale a efectivo realizado.
+4. Conservar la profundidad del libro, tiempo de cotización, rechazo de orden y fee para poder probar si una señal era ejecutable. Las entradas antiguas carecen de esa evidencia.
 
-This is useful evidence: a narrow spread alone does not make a high-priced
-binary contract attractive after fees.
-
-## Interpretation of wins and losses
-
-The three wins occurred at entry caps 0.47, 0.52, and 0.64.  The five losses
-included low entry caps of 0.36 and 0.47 as well as high caps of 0.56 and 0.68.
-Entry price by itself did not separate the outcomes in this small sample.
-
-All eight settled entries took the same direction: Down after an overbought
-RSI reading.  The losing cluster shows that an oscillator can remain elevated
-while BTC continues upward.  It does not yet show whether the cause was a
-trend regime, timing within the contract, or the underlying/oracle price gap;
-those fields need further collection before claiming a causal filter.
-
-## Lessons for discretionary trading
-
-1. Treat overbought RSI as a condition to investigate, not proof of an
-   immediate reversal.  In a persistent move, fading it repeatedly can create
-   several correlated losses.
-2. Start from the executable ask and fee, then assess the trade.  A strong
-   chart idea at 0.70–0.73 had negative modeled EV and was correctly skipped.
-3. Keep related trades grouped by market regime and direction.  Counting each
-   as independent hides concentration risk when they are all the same
-   mean-reversion bet.
-
-## Reusable lessons for the perps research folder
-
-1. Record both sides of the book and the execution cap on every simulated
-   entry.  Backtests based on mid-price overstate a strategy's usable edge.
-2. Add a regime feature to every mean-reversion candidate: at minimum, the
-   distance and slope of a higher-timeframe moving average and an ATR-based
-   trend-strength measure.  Evaluate it out of sample rather than tuning it on
-   these eight results.
-3. Attribute repeated losses to a *trade family* (same signal direction and
-   regime) before adjusting size.  A perps strategy should cap aggregate
-   exposure to one directional hypothesis, not merely cap individual trades.
-
-## Next evidence to collect
-
-The paper runner now appends bid, ask, spread, quote time, fee rate, signal,
-and settlement outcome for BTC-only entries.  The next journal can test whether
-losses cluster by higher-timeframe trend, entry price band, or time remaining
-without assuming any conclusion in advance.
+La reconciliación de los días 7–9 y la distinción entre live y paper figuran en `research/AUTOBTC_JOURNAL_RECONCILIATION_2026-10-09.md`.
