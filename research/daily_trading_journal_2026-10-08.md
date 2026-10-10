@@ -12,37 +12,56 @@ La fuente es el journal local y el cálculo reproducible `python -m research.rec
 - **SMA5 15m BTC/ETH/SOL:** los seis intentos de continuación o reversión corta cruzaron tres activos. Los cierres mixtos de las 13:32 (ETH, BTC y SOL Down perdieron juntos) muestran riesgo correlacionado. El resultado de ETH/SOL a las 12:02 fue favorable, pero no hay profundidad de libro guardada para convertirlo en rentabilidad ejecutable.
 - **Cotización y fee:** las primeras entradas del día no guardaron bid/ask o profundidad. En la cohorte tardía BTC sí constan bid/ask, spread y cap, pero no profundidad ni fill real. Cinco pérdidas antiguas omitían fee de match: el ajuste reduce el PnL del día en **$1.0297**. Véase `core/auto_btc_reporting.py`.
 
-## Libro de aperturas paper
+## Resultados separados
 
-Hora = entrada Lima. El resultado se empareja por señal, dirección y mercado; el PnL es el valor corregido de `core/auto_btc_reporting.py`. Un guion significa que falta una fila de cierre, no una posición ganadora ni perdedora comprobada en el journal.
+Hora = apertura en Lima. Cada posición figura una sola vez. El PnL paper se calcula con `core/auto_btc_reporting.py` y se atribuye al día de apertura aunque dos cierres se escribieron el 9 de octubre.
 
-| Hora | Señal | Dir. | Stake $ | Cierre | PnL paper $ |
-| --- | --- | --- | ---: | --- | ---: |
-| 00:02 | RSI BTC | UP | 5.95 | WIN | +2.6629 |
-| 12:02 | SMA5 ETH | UP | 6.88 | WIN | +8.8376 |
-| 12:02 | SMA5 SOL | UP | 6.66 | WIN | +11.0379 |
-| 12:32 | SMA5 SOL | UP | 7.00 | WIN, 9 oct | +3.7611 |
-| 12:32 | RSI BTC | UP | 5.95 | WIN | +2.6629 |
-| 12:32 | RSI ETH | UP | 5.90 | WIN, 9 oct | +3.9307 |
-| 12:47 | RSI ETH | UP | 5.92 | LOSS | -5.9200 |
-| 13:02 | RSI BTC | UP | 5.70 | LOSS | -5.7000 |
-| 13:02 | RSI ETH | UP | 5.98 | LOSS | -5.9800 |
-| 13:32 | SMA5 ETH | DOWN | 6.93 | LOSS | -6.9300 |
-| 13:32 | SMA5 BTC | DOWN | 6.89 | LOSS | -6.8900 |
-| 13:32 | SMA5 SOL | DOWN | 6.84 | LOSS | -6.8400 |
-| 13:32 | RSI ETH | UP | 5.80 | — | — |
-| 13:32 | RSI SOL | UP | 5.98 | — | — |
-| 15:35 | RSI BTC | DOWN | 5.95 | LOSS | -6.1385 |
-| 16:17 | RSI BTC | DOWN | 6.00 | WIN | +3.2195 |
-| 16:32 | RSI BTC | DOWN | 5.64 | LOSS | -5.8552 |
-| 22:32 | RSI BTC | DOWN | 5.95 | LOSS | -6.0871 |
-| 22:47 | RSI BTC | DOWN | 5.64 | LOSS | -5.8552 |
-| 23:02 | RSI BTC | DOWN | 5.94 | LOSS | -6.2137 |
-| 23:17 | RSI BTC | DOWN | 5.64 | WIN | +6.1448 |
-| 23:32 | RSI BTC | DOWN | 5.98 | WIN | +5.3133 |
-| 23:47 | RSI BTC | DOWN | 5.95 | WIN | +2.6629 |
+| Activo | Ganadas | PnL ganado $ | Perdidas | PnL perdido $ | Sin cierre | Neto registrado $ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTC | 6 | +22.6663 | 7 | -42.7397 | 0 | -20.0734 |
+| ETH | 2 | +12.7683 | 3 | -18.8300 | 1 | -6.0617 |
+| SOL | 2 | +14.7990 | 1 | -6.8400 | 1 | +7.9590 |
+| **Total** | **10** | **+50.2336** | **11** | **-68.4097** | **2** | **-18.1761** |
 
-Las dos filas de las 13:32 sin cierre son un defecto histórico de deduplicación por título: se mezclaron dos señales en el mismo mercado. La resolución del mercado puede investigarse por separado, pero no se inventa una fila de journal ni se suma un PnL a este total. El detalle está en `research/AUTOBTC_EVALUATION_AUDIT_2026-10-09.md`.
+### Ganadas — 10
+
+| Hora | Señal | Dir. | Stake $ | PnL paper $ | Nota |
+| --- | --- | --- | ---: | ---: | --- |
+| 00:02 | RSI BTC | UP | 5.95 | +2.6629 | |
+| 12:02 | SMA5 ETH | UP | 6.88 | +8.8376 | |
+| 12:02 | SMA5 SOL | UP | 6.66 | +11.0379 | |
+| 12:32 | SMA5 SOL | UP | 7.00 | +3.7611 | Cierre escrito el 9 oct |
+| 12:32 | RSI BTC | UP | 5.95 | +2.6629 | |
+| 12:32 | RSI ETH | UP | 5.90 | +3.9307 | Cierre escrito el 9 oct |
+| 16:17 | RSI BTC | DOWN | 6.00 | +3.2195 | |
+| 23:17 | RSI BTC | DOWN | 5.64 | +6.1448 | |
+| 23:32 | RSI BTC | DOWN | 5.98 | +5.3133 | |
+| 23:47 | RSI BTC | DOWN | 5.95 | +2.6629 | |
+
+### Perdidas — 11
+
+| Hora | Señal | Dir. | Stake $ | PnL paper $ |
+| --- | --- | --- | ---: | ---: |
+| 12:47 | RSI ETH | UP | 5.92 | -5.9200 |
+| 13:02 | RSI BTC | UP | 5.70 | -5.7000 |
+| 13:02 | RSI ETH | UP | 5.98 | -5.9800 |
+| 13:32 | SMA5 ETH | DOWN | 6.93 | -6.9300 |
+| 13:32 | SMA5 BTC | DOWN | 6.89 | -6.8900 |
+| 13:32 | SMA5 SOL | DOWN | 6.84 | -6.8400 |
+| 15:35 | RSI BTC | DOWN | 5.95 | -6.1385 |
+| 16:32 | RSI BTC | DOWN | 5.64 | -5.8552 |
+| 22:32 | RSI BTC | DOWN | 5.95 | -6.0871 |
+| 22:47 | RSI BTC | DOWN | 5.64 | -5.8552 |
+| 23:02 | RSI BTC | DOWN | 5.94 | -6.2137 |
+
+### Sin cierre registrado — 2
+
+| Hora | Señal | Dir. | Stake $ | Estado |
+| --- | --- | --- | ---: | --- |
+| 13:32 | RSI ETH | UP | 5.80 | Falta fila de cierre |
+| 13:32 | RSI SOL | UP | 5.98 | Falta fila de cierre |
+
+Estas dos aperturas quedaron sin cierre por el defecto histórico de deduplicación por título. No se les asigna PnL ni se suman a las ganadas o perdidas. El detalle está en `research/AUTOBTC_EVALUATION_AUDIT_2026-10-09.md`.
 
 ## Señales descartadas y límites
 

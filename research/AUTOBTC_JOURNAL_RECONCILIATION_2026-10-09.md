@@ -2,12 +2,12 @@
 
 **Corte:** 9 de octubre, 19:05 America/Lima. Fuentes: `logs/auto_btc_journal_live_pilot.jsonl`, `logs/auto_btc_journal.jsonl`, `logs/auto_btc_positions.json`, `core/auto_btc_reporting.py` y `core/telegram_alerts.py`. Repetir por día con `python -m research.reconcile_autobtc_journals YYYY-MM-DD`. Se cuenta **una operación por apertura**, aunque Telegram pueda enviar un aviso al abrir y otro al cerrar.
 
-| Día de entrada (Lima) | Modo | Aperturas | Cierres registrados | WIN / LOSS | Sin cierre | PnL del journal $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 7 oct | Live pilot BTC | 5 | 5 | 2 / 3 | 0 | -0.7715 |
-| 7 oct | Paper BTC/ETH/SOL | 9 | 9 | 6 / 3 | 0 | +17.5023 |
-| 8 oct | Paper BTC/ETH/SOL | 23 | 21 | 10 / 11 | 2 | -18.1761 |
-| 9 oct, hasta el corte | Paper BTC | 4 | 3 | 2 / 1 | 1 | +8.0035 |
+| Día de entrada (Lima) | Modo | Aperturas | Ganadas | PnL ganado $ | Perdidas | PnL perdido $ | Sin cierre | Neto journal $ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 oct | Live pilot BTC | 5 | 2 | +2.2285 | 3 | -3.0000 | 0 | -0.7715 |
+| 7 oct | Paper BTC/ETH/SOL | 9 | 6 | +34.7923 | 3 | -17.2900 | 0 | +17.5023 |
+| 8 oct | Paper BTC/ETH/SOL | 23 | 10 | +50.2336 | 11 | -68.4097 | 2 | -18.1761 |
+| 9 oct, hasta el corte | Paper BTC | 4 | 2 | +14.2135 | 1 | -6.2100 | 1 | +8.0035 |
 
 **Total del período:** 41 aperturas (5 live y 36 paper), 38 con cierre registrado y 3 sin cierre. Los importes paper son resultados **modelados**, no dinero de la billetera. El importe live es el valor que escribió el journal antiguo; su conciliación con gasto, shares, fees y redenciones reales aún no está acreditada y no debe llamarse beneficio realizado.
 
