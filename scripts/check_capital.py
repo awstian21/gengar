@@ -92,7 +92,13 @@ def native_balance(rpc: str, owner: str) -> float | None:
 
 def get_clob_collateral() -> float | None:
     """Query CLOB collateral via py_clob_client — authoritative cash balance."""
-    private_key = os.getenv("SIGNER_PRIVATE_KEY") or os.getenv("POLY_PRIVATE_KEY")
+    # The current Deposit Wallet flow uses POLYMARKET_PRIVATE_KEY.  Keep the
+    # older names as read-only compatibility fallbacks for existing setups.
+    private_key = (
+        os.getenv("POLYMARKET_PRIVATE_KEY")
+        or os.getenv("SIGNER_PRIVATE_KEY")
+        or os.getenv("POLY_PRIVATE_KEY")
+    )
     if not private_key:
         print("[info] CLOB query skipped: signer private key is not configured", file=sys.stderr)
         return None
