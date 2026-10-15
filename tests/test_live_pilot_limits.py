@@ -1,5 +1,6 @@
 import os
 import asyncio
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -102,6 +103,21 @@ def test_live_pilot_accepts_wallet_signer(monkeypatch):
     live_pilot._assert_wallet_signer()
 
 
+def test_live_pilot_allows_distinct_session_signer_and_relayer_identity(monkeypatch):
+    """Deposit Wallet session authorization intentionally keeps these separate."""
+    monkeypatch.setattr(
+        live_pilot,
+        "CONFIG",
+        replace(
+            live_pilot.CONFIG,
+            poly_private_key="0x" + "11" * 32,
+            relayer_api_key_address="0x176fe77794c6C3FedDEA38F0baa4f431D5E83318",
+        ),
+    )
+
+    live_pilot._assert_wallet_signer()
+
+
 def test_live_budget_scales_to_current_collateral(monkeypatch):
     monkeypatch.setattr(auto_btc, "TOTAL_BUDGET", 300.0)
     monkeypatch.setattr(auto_btc, "MAX_OPEN_POS", 16)
@@ -189,7 +205,7 @@ def test_autobtc_reserves_before_live_order_and_persists(tmp_path, monkeypatch):
             0.5,
             1.0,
             "Bitcoin Up or Down",
-            "SMA5_15M_BTC",
+            "BB_STOCHRSI_15M_BTC",
             100.0,
             False,
         )
@@ -220,7 +236,7 @@ def test_autobtc_releases_budget_when_live_order_rejected(tmp_path, monkeypatch)
             0.5,
             1.0,
             "Bitcoin Up or Down",
-            "SMA5_15M_BTC",
+            "BB_STOCHRSI_15M_BTC",
             100.0,
             False,
         )
@@ -251,7 +267,7 @@ def test_autobtc_records_actual_sdk_fill_under_reserved_spend(tmp_path, monkeypa
 
     asyncio.run(bot._place_trade(
         "UP", "token-filled", 0.50, 1.0, "Bitcoin Up or Down",
-        "SMA5_15M_BTC", 100.0, False,
+        "BB_STOCHRSI_15M_BTC", 100.0, False,
     ))
 
     pos = bot._open_positions["token-filled"]
@@ -288,7 +304,7 @@ def test_autobtc_bumps_fractional_kelly_to_exchange_minimum(tmp_path, monkeypatc
     asyncio.run(
         bot._place_trade(
             "UP", "token-kelly", 0.50, 0.67, "Bitcoin Up or Down",
-            "SMA5_15M_BTC", 100.0, False,
+            "BB_STOCHRSI_15M_BTC", 100.0, False,
         )
     )
 
@@ -319,7 +335,7 @@ def test_autobtc_uses_bounded_one_cent_fok_price_buffer(tmp_path, monkeypatch):
     asyncio.run(
         bot._place_trade(
             "UP", "token-buffer", 0.50, 1.0, "Bitcoin Up or Down",
-            "SMA5_15M_BTC", 100.0, False,
+        "BB_STOCHRSI_15M_BTC", 100.0, False,
         )
     )
 
@@ -345,7 +361,8 @@ def test_live_pilot_waits_for_block_monitor_before_autobtc_starts():
 
 def test_win_probability_is_bound_to_exact_historical_signal():
     assert auto_btc.signal_win_probability("BB_STOCHRSI_15M_BTC") == 0.712
-    assert auto_btc.signal_win_probability("SMA5_15M_BTC") == 0.762
+    assert auto_btc.signal_win_probability("SMA5_15M_BTC") is None
+    assert auto_btc.SMA5_HISTORICAL_DIRECTIONAL_WR == 0.762
     assert auto_btc.signal_win_probability("BB_STOCHRSI_DUAL_TF_BTC") == 0.889
     assert auto_btc.signal_win_probability("RSI_15M_BTC") is None
     assert auto_btc.signal_win_probability("BB_5M_BTC") is None
@@ -451,3 +468,68 @@ def test_paper_entry_requires_book_minimum_and_depth(tmp_path, monkeypatch):
 
 def test_live_pilot_uses_only_validated_stochrsi_bollinger_core():
     assert auto_btc.LIVE_PILOT_VALIDATED_CORE_ONLY is True
+
+
+def test_sma5_is_paper_only_even_when_place_trade_is_called_directly(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    bot = AutoBTC(_AcceptedClient(calls), _FakeKillSwitch(), status_file=str(tmp_path / "status.json"))
+
+    asyncio.run(bot._place_trade(
+        "UP", "sma5-live", 0.50, 1.0, "Bitcoin Up or Down",
+        "SMA5_15M_BTC", 100.0, False,
+    ))
+
+    assert calls == []
+    assert bot._open_positions == {}
+    assert json.loads((tmp_path / "status.json").read_text())["last_action"] == "skip_paper_only_signal"
+
+
+def test_paper_ledger_is_append_only_and_records_rejected_candidate(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    bot = AutoBTC(_AcceptedClient(calls), _FakeKillSwitch(), status_file=str(tmp_path / "status.json"))
+
+    asyncio.run(bot._place_trade(
+        "UP", "paper-reject", 0.90, 2.0, "Bitcoin Up or Down",
+        "SMA5_15M_BTC", 100.0, False,
+    ))
+
+    rows = [json.loads(line) for line in (tmp_path / bot._paper_ledger_file).read_text().splitlines()]
+    assert [row["event"] for row in rows] == ["candidate", "gate_decision"]
+    assert rows[0]["candidate_id"] == rows[1]["candidate_id"]
+    assert rows[0]["experiment_id"] == auto_btc.PAPER_EXPERIMENT_ID
+    assert rows[1]["decision"] == "rejected"
+    assert rows[1]["reason"] == "price_out_of_band"
+    assert rows[1]["simulated_fok"] is False
+
+
+def test_paper_snapshot_failure_releases_simulated_reservation_and_latches_incident(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=True))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    import core.event_bus as event_bus
+    import core.telegram_alerts as telegram_alerts
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+    monkeypatch.setattr(telegram_alerts, "notify_trade_opened", lambda _data: None)
+    bot = AutoBTC(_AcceptedClient(calls), _FakeKillSwitch(), status_file=str(tmp_path / "status.json"))
+    monkeypatch.setattr(bot, "_save_positions", lambda: False)
+
+    asyncio.run(bot._place_trade(
+        "UP", "paper-incident", 0.50, 1.0, "Bitcoin Up or Down",
+        "SMA5_15M_BTC", 100.0, False,
+    ))
+
+    assert bot._persistence_incident is True
+    assert bot._open_positions == {}
+    assert [call[0] for call in calls] == ["reserve", "release"]
+    incident = json.loads((tmp_path / bot._journal_file).read_text().splitlines()[-1])
+    assert incident["event"] == "persistence_incident"
+    rows = [json.loads(line) for line in (tmp_path / bot._paper_ledger_file).read_text().splitlines()]
+    assert rows[-1]["event"] == "gate_decision"
+    assert rows[-1]["reason"] == "open_position_snapshot_failed"

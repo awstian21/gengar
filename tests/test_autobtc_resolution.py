@@ -175,6 +175,8 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
             "title": "same title", "direction": "UP", "signal_name": "SMA5_15M_BTC",
             "entry_price": 0.5, "stake": 1.0, "size": 0.0, "ts": 1791491728,
             "market_slug": "btc-updown-15m-1791491400", "atr": 100,
+            "experiment_id": auto_btc.PAPER_EXPERIMENT_ID,
+            "candidate_id": f"candidate-{token}",
             "rsi_oi_context": {"label": "flush_candidate", "shadow_decision": "ALLOW"},
             "market_pain_context": {
                 "perps": {"crowded_side": "LONGS"},
@@ -194,6 +196,9 @@ def test_same_title_positions_each_get_a_resolution_row(tmp_path, monkeypatch):
     assert all(row["resolution_source"] == "gamma_closed_binary_outcome" for row in journal)
     assert all(row["rsi_oi_context"]["label"] == "flush_candidate" for row in journal)
     assert all(row["market_pain_context"]["perps"]["crowded_side"] == "LONGS" for row in journal)
+    ledger = [json.loads(line) for line in (tmp_path / bot._paper_ledger_file).read_text().splitlines()]
+    assert {row["candidate_id"] for row in ledger} == {"candidate-token-a", "candidate-token-b"}
+    assert all(row["event"] == "resolved" for row in ledger)
     assert bot._open_positions == {}
 
 

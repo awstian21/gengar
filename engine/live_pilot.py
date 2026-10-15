@@ -15,7 +15,14 @@ from engine.modules.risk_manager import KillSwitch, ModuleKillSwitch
 
 
 def _assert_wallet_signer() -> None:
-    """Fail closed before a live order if the pilot signer is not usable."""
+    """Fail closed when the isolated Deposit Wallet session signer is unusable.
+
+    The signer may intentionally differ from ``RELAYER_API_KEY_ADDRESS``.  The
+    former is granted CLOB scope by the Deposit Wallet authorization, whereas
+    the latter identifies a Relayer credential.  Comparing them would reject
+    a valid, scoped session-signer setup before its authorization can be
+    verified by Polymarket.
+    """
     private_key = CONFIG.poly_private_key
     if not private_key:
         raise RuntimeError("live pilot requires POLYMARKET_PRIVATE_KEY")
@@ -25,7 +32,6 @@ def _assert_wallet_signer() -> None:
         Account.from_key(private_key)
     except Exception as exc:
         raise RuntimeError("POLYMARKET_PRIVATE_KEY is invalid") from exc
-
 
 def _configure_live_budget(bankroll: float) -> None:
     """Scale the validated BTC strategy to its actual funded collateral."""

@@ -36,6 +36,7 @@ import logging
 import math
 import os
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -65,12 +66,22 @@ BUY  = "BUY"
 LEGACY_WIN_PROB_BY_SIGNAL = {
     "BB_STOCHRSI_DUAL_TF_BTC": 0.889,
     "BB_STOCHRSI_15M_BTC": 0.712,
-    "SMA5_15M_BTC": 0.762,
 }
+
+# This is a descriptive result from a direction-only historical replay, not a
+# calibrated executable win probability.  It must never feed sizing or EV.
+SMA5_HISTORICAL_DIRECTIONAL_WR = 0.762
+PAPER_ONLY_SIGNAL_PREFIXES = ("SMA5_",)
+PAPER_EXPERIMENT_ID = "autobtc-paper-microstructure-v1"
 
 
 def signal_win_probability(signal_name: str) -> Optional[float]:
     return LEGACY_WIN_PROB_BY_SIGNAL.get(signal_name)
+
+
+def is_paper_only_signal(signal_name: str) -> bool:
+    """Return the single runtime policy for hypotheses not eligible for live."""
+    return signal_name.startswith(PAPER_ONLY_SIGNAL_PREFIXES)
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
@@ -192,6 +203,7 @@ LIVE_PILOT_VALIDATED_CORE_ONLY = True
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
 POSITIONS_FILE   = "logs/auto_btc_positions.json"  # persisted open positions
+PAPER_LEDGER_FILE = "logs/auto_btc_paper_ledger.jsonl"
 
 
 class AutoBTC:
@@ -245,6 +257,8 @@ class AutoBTC:
         self._journal_file = (
             "logs/auto_btc_journal_live_pilot.jsonl" if self._live_pilot else JOURNAL_FILE
         )
+        self._paper_ledger_file = PAPER_LEDGER_FILE
+        self._persistence_incident = False
         self._status_file = status_file or (
             "logs/auto_btc_status_live_pilot.json" if self._live_pilot else "logs/auto_btc_status.json"
         )
@@ -1214,6 +1228,44 @@ class AutoBTC:
     ) -> None:
         """Coloca una orden FOK en el CLOB."""
 
+        candidate_id = uuid.uuid4().hex
+        if CONFIG.dry_run:
+            self._paper_ledger_write({
+                "event": "candidate", "experiment_id": PAPER_EXPERIMENT_ID,
+                "candidate_id": candidate_id, "signal": signal_name,
+                "direction": direction, "token_id": token_id, "title": title,
+                "signal_ts": int(time.time()), "requested_stake": stake,
+                "quoted_price": price, "market_slug": market_slug,
+            })
+
+        def paper_decision(decision: str, reason: str, **details: object) -> None:
+            if CONFIG.dry_run:
+                quote = self._quote_cache.get(token_id, {})
+                self._paper_ledger_write({
+                    "event": "gate_decision", "experiment_id": PAPER_EXPERIMENT_ID,
+                    "candidate_id": candidate_id, "signal": signal_name,
+                    "direction": direction, "token_id": token_id, "title": title,
+                    "decision": decision, "reason": reason,
+                    "quote_best_ask": quote.get("best_ask"),
+                    "quote_ts": quote.get("quoted_at"),
+                    "fok_price_cap": details.pop("fok_price_cap", None),
+                    "ask_depth_usdc_at_cap": quote.get("ask_depth_usdc_at_cap"),
+                    "min_order_shares": quote.get("min_order_size"),
+                    "stake": details.pop("stake", stake),
+                    "simulated_fok": decision == "opened",
+                    **details,
+                })
+
+        if self._persistence_incident:
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_persistence_incident", reason="durable_state_unverified")
+            paper_decision("rejected", "durable_state_unverified")
+            return
+
+        if not CONFIG.dry_run and is_paper_only_signal(signal_name):
+            self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_paper_only_signal", reason="sma5_paper_only")
+            logging.info(f"[AUTO_BTC] SKIP {signal_name} — policy paper_only")
+            return
+
         win_prob = signal_win_probability(signal_name)
         if win_prob is None and not CONFIG.dry_run:
             self._write_status(
@@ -1225,9 +1277,8 @@ class AutoBTC:
             return
 
         if self._live_pilot and not self._live_kelly_mode:
-            allow_single_tf_sma5 = signal_name == "SMA5_15M_BTC"
             allow_single_tf_rsi = signal_name == "RSI_15M_BTC"
-            if not dual_tf and not (allow_single_tf_sma5 or allow_single_tf_rsi):
+            if not dual_tf and not allow_single_tf_rsi:
                 self._write_status(
                     phase="trade_gate",
                     signal=signal_name,
@@ -1238,15 +1289,13 @@ class AutoBTC:
                     f"[AUTO_BTC] PILOT SKIP {signal_name} — requiere confirmación dual-TF"
                 )
                 return
-            if allow_single_tf_sma5 and not dual_tf:
-                stake = min(stake, 2.0)
-            else:
-                stake = min(stake, 1.0)
+            stake = min(stake, 1.0)
 
         stake = self._kelly_stake(price=price, signal_name=signal_name, fallback=stake)
         if stake < 0.50:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_kelly_minimum", reason="kelly_below_minimum")
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — Kelly ${stake:.2f} below exchange minimum")
+            paper_decision("rejected", "kelly_below_minimum")
             return
 
         # Kill switch check
@@ -1254,6 +1303,7 @@ class AutoBTC:
         if killed:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_kill_switch", reason="kill_switch")
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — kill switch activo")
+            paper_decision("rejected", "kill_switch")
             return
 
         # v9: Global deployment guard — don't exceed 85% of wallet across ALL modules
@@ -1266,6 +1316,7 @@ class AutoBTC:
                 self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_global_deploy_cap", reason="global_deploy_cap")
                 logging.info(f"[AUTO_BTC] SKIP {signal_name} — global deploy "
                              f"${total_deployed:.0f}+${stake:.0f} > 85% of ${wallet_bal:.0f}")
+                paper_decision("rejected", "global_deploy_cap")
                 return
         except Exception:
             pass
@@ -1277,6 +1328,7 @@ class AutoBTC:
                 f"[AUTO_BTC] SKIP {signal_name} — budget insuficiente "
                 f"(restante=${self._budget_remaining():.2f})"
             )
+            paper_decision("rejected", "budget_insufficient")
             return
 
         # Max open positions
@@ -1286,14 +1338,17 @@ class AutoBTC:
             logging.info(
                 f"[AUTO_BTC] SKIP {signal_name} — max {max_open} posiciones abiertas"
             )
+            paper_decision("rejected", "max_open_positions")
             return
 
         # Dedup: ya tenemos este token
         if token_id in self._open_positions:
             logging.debug(f"[AUTO_BTC] SKIP {signal_name} — token ya en posicion")
+            paper_decision("rejected", "already_open")
             return
         if token_id in self._recent_signals:
             logging.debug(f"[AUTO_BTC] SKIP {signal_name} — senal reciente duplicada")
+            paper_decision("rejected", "recent_duplicate")
             return
 
         # Price filter
@@ -1304,6 +1359,7 @@ class AutoBTC:
                 f"| price={price:.3f} | ATR={atr:.0f} "
                 f"| skip: precio fuera de [{MIN_ENTRY_PRICE},{MAX_ENTRY_PRICE}]"
             )
+            paper_decision("rejected", "price_out_of_band")
             return
 
         # The quote was read just before this call, but FOK orders can still be
@@ -1355,19 +1411,23 @@ class AutoBTC:
                 f"[AUTO_BTC] SKIP {signal_name} — stake ajustado ${stake_floor:.2f} "
                 f"< ${MIN_ORDER_USDC} mínimo CLOB (price={price:.2f} step=${step_cents/100:.2f})"
             )
+            paper_decision("rejected", "below_clob_min_order", stake=stake_floor, fok_price_cap=price)
             return
 
         quote = self._quote_cache.get(token_id)
         if quote:
             if time.time() - quote["quoted_at"] > 10:
                 self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_stale_quote", reason="quote_older_than_10s")
+                paper_decision("rejected", "quote_older_than_10s", stake=stake_floor, fok_price_cap=price)
                 return
             min_shares = float(quote.get("min_order_size") or 0)
             if min_shares > 0 and stake_floor / price < min_shares:
                 self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_order_below_min_shares", reason="order_below_book_minimum", min_shares=min_shares)
+                paper_decision("rejected", "order_below_book_minimum", stake=stake_floor, fok_price_cap=price)
                 return
             if float(quote.get("ask_depth_usdc_at_cap") or 0) + 1e-6 < stake_floor:
                 self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_insufficient_book_depth", reason="fok_not_fillable_at_price_cap")
+                paper_decision("rejected", "fok_not_fillable_at_price_cap", stake=stake_floor, fok_price_cap=price)
                 return
 
         # EV calculation uses the executable size, including the exchange
@@ -1382,6 +1442,7 @@ class AutoBTC:
                 f"| price={price:.3f} | ATR={atr:.0f} "
                 f"| skip: EV ROI={ev_roi:.4%} < {MIN_EV_ROI:.4%}"
             )
+            paper_decision("rejected", "ev_roi_below_floor", stake=stake_floor, fok_price_cap=price)
             return
 
         logging.info(
@@ -1397,6 +1458,7 @@ class AutoBTC:
         if not ok:
             self._write_status(phase="trade_post", signal=signal_name, last_action="skip_global_budget", reason="global_budget_agotado")
             logging.info(f"[AUTO_BTC] SKIP — GlobalBudget agotado")
+            paper_decision("rejected", "global_budget_exhausted", stake=stake_floor, fok_price_cap=price)
             return
 
         reserved_cap = stake_floor
@@ -1479,9 +1541,30 @@ class AutoBTC:
             "topdown_context": topdown_context,
             "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
             "market_pain_context": market_pain_context,
+            "experiment_id": PAPER_EXPERIMENT_ID if CONFIG.dry_run else None,
+            "candidate_id": candidate_id if CONFIG.dry_run else None,
         }
         self._open_positions[token_id] = pos_dict
-        self._save_positions()  # persist after opening
+        if not self._save_positions():
+            self._persistence_incident = True
+            self._write_status(phase="persistence_incident", signal=signal_name, last_action="persistence_incident", reason="open_position_snapshot_failed")
+            self._journal_write({
+                "ts": int(time.time()), "event": "persistence_incident",
+                "reason": "open_position_snapshot_failed", "token_id": token_id,
+                "signal": signal_name, "direction": direction,
+                "execution_mode": "PAPER" if CONFIG.dry_run else "LIVE",
+                "order_id": order_id, "budget_reserved": reserved_cap,
+            })
+            paper_decision("incident", "open_position_snapshot_failed", stake=stake_floor, fok_price_cap=price)
+            # Paper state is entirely simulated, so do not retain an open
+            # position whose durable snapshot failed.  A live fill remains in
+            # memory for reconciliation, but all subsequent entries fail closed.
+            if CONFIG.dry_run:
+                self._open_positions.pop(token_id, None)
+                self._deployed_usdc = max(0.0, self._deployed_usdc - reserved_cap)
+                await _gb.release(token_id)
+            return
+        paper_decision("opened", "simulated_fok_fillable_at_cap", stake=stake_floor, fok_price_cap=price)
         self._write_status(
             phase="trade_open",
             signal=signal_name,
@@ -1548,6 +1631,8 @@ class AutoBTC:
             "topdown_signal_context": describe_signal_alignment(topdown_context, direction) if topdown_context else None,
             "market_pain_context": market_pain_context,
             "order_id":     order_id,
+            "experiment_id": PAPER_EXPERIMENT_ID if CONFIG.dry_run else None,
+            "candidate_id": candidate_id if CONFIG.dry_run else None,
         })
         from core.telegram_alerts import notify_trade_opened
         notify_trade_opened({
@@ -1751,7 +1836,8 @@ class AutoBTC:
 
         # ── Señal 2: SMA5 15m (independiente, sin filtro de volumen) ─────────
         sig_sma = signals["sma5_15m"]
-        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_sma is not None and sig_sma not in executed_directions:
+        sma_signal_name = f"SMA5_15M_{asset_name}"
+        if (not self._live_pilot or not is_paper_only_signal(sma_signal_name)) and sig_sma is not None and sig_sma not in executed_directions:
             market = await self._find_active_market(sig_sma, "15m", asset_keywords=asset_kw)
             if market is None:
                 self._write_status(last_action="skip_sma_no_market_15m", reason=f"{asset_name}_sma_no_market_15m", signal=f"SMA5_15M_{asset_name}")
@@ -1763,7 +1849,7 @@ class AutoBTC:
                     await self._place_trade(
                         direction=sig_sma, token_id=token_id, price=price,
                         stake=STAKE_SMA5, title=market["title"],
-                        signal_name=f"SMA5_15M_{asset_name}", atr=atr_15m, dual_tf=False,
+                        signal_name=sma_signal_name, atr=atr_15m, dual_tf=False,
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
                         topdown_context=topdown_context,
@@ -1977,6 +2063,19 @@ class AutoBTC:
                         # settled outcome could disappear from evaluation data.
                         continue
                     self._journaled_resolved.add(dedup_key)
+                    if (pos.get("execution_mode") == "PAPER" or CONFIG.dry_run) and pos.get("candidate_id"):
+                        self._paper_ledger_write({
+                            "event": "resolved",
+                            "experiment_id": pos.get("experiment_id", PAPER_EXPERIMENT_ID),
+                            "candidate_id": pos["candidate_id"],
+                            "token_id": token_id,
+                            "signal": pos.get("signal_name"),
+                            "direction": direction,
+                            "outcome": "WIN" if won else "LOSS",
+                            "pnl": round(pnl, 4),
+                            "resolution_source": resolution_source,
+                            "opened_at": pos.get("ts"),
+                        })
 
                 self._total_trades += 1
                 self._pnl_total    += pnl
@@ -2104,16 +2203,18 @@ class AutoBTC:
             logging.warning(f"[AUTO_BTC] _load_positions error: {e}")
         return {}
 
-    def _save_positions(self) -> None:
-        """Persist open positions to disk after every change."""
+    def _save_positions(self) -> bool:
+        """Persist open positions atomically and report a durable-write failure."""
         try:
             path = Path(self._positions_file)
             path.parent.mkdir(exist_ok=True)
             pending = path.with_name(path.name + ".tmp")
             pending.write_text(json.dumps(self._open_positions, default=str), encoding="utf-8")
             os.replace(pending, path)
+            return True
         except Exception as e:
             logging.warning(f"[AUTO_BTC] _save_positions error: {e}")
+            return False
 
     # ── Journal ───────────────────────────────────────────────────────────────
 
@@ -2126,6 +2227,19 @@ class AutoBTC:
             return True
         except Exception as e:
             logging.warning(f"[AUTO_BTC] journal_write error: {e}")
+            return False
+
+    def _paper_ledger_write(self, entry: dict) -> bool:
+        """Append immutable paper experiment evidence; never used for orders."""
+        try:
+            path = Path(self._paper_ledger_file)
+            path.parent.mkdir(exist_ok=True)
+            record = {"recorded_at": datetime.now(timezone.utc).isoformat(), **entry}
+            with open(path, "a", encoding="utf-8") as file:
+                file.write(json.dumps(record, default=str, sort_keys=True) + "\n")
+            return True
+        except Exception as exc:
+            logging.warning(f"[AUTO_BTC] paper ledger write error: {exc}")
             return False
 
     def _write_status(self, **fields) -> None:
