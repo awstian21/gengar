@@ -37,7 +37,7 @@ import math
 import os
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -85,6 +85,23 @@ def is_paper_only_signal(signal_name: str) -> bool:
 
 # ── Fuente de datos ───────────────────────────────────────────────────────────
 BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
+COINBASE_CANDLES_URL = "https://api.exchange.coinbase.com/products/{product}/candles"
+COINBASE_PRODUCTS = {
+    "BTCUSDT": "BTC-USD",
+    "ETHUSDT": "ETH-USD",
+    "SOLUSDT": "SOL-USD",
+}
+COINBASE_GRANULARITY = {
+    "5m": 300,
+    "15m": 900,
+    "1h": 3600,
+    "4h": 21600,
+    "1d": 86400,
+    # Coinbase publishes daily candles. These are aggregated locally for the
+    # top-down weekly and monthly closed-candle views.
+    "1w": 86400,
+    "1M": 86400,
+}
 BINANCE_OI_HIST_URL = "https://fapi.binance.com/futures/data/openInterestHist"
 BINANCE_FUTURES_DATA_URL = "https://fapi.binance.com/futures/data/"
 BINANCE_ADL_RISK_URL = "https://fapi.binance.com/fapi/v1/symbolAdlRisk"
@@ -265,6 +282,7 @@ class AutoBTC:
         self._status: dict[str, object] = {}
         self._active_regime: dict[str, object] = {"label": "unknown"}
         self._topdown_cache: dict[tuple[str, str], tuple[int, dict]] = {}
+        self._market_data_sources: set[str] = set()
         self._positioning_cache: dict[str, tuple[int, int, dict]] = {}
         self._options_cache: tuple[int, int, list, list] | None = None
         # Latest executable CLOB quote for each token.  Paper entries retain it
@@ -325,9 +343,95 @@ class AutoBTC:
 
     # ── Indicadores tecnicos ──────────────────────────────────────────────────
 
+    @staticmethod
+    def _aggregate_coinbase_daily(rows: list[dict], interval: str) -> list[dict]:
+        """Aggregate Coinbase daily rows into closed UTC weekly/monthly bars."""
+        if interval not in {"1w", "1M"}:
+            return rows
+
+        buckets: dict[int, dict] = {}
+        for row in rows:
+            stamp = datetime.fromtimestamp(int(row["ts"]) / 1000, timezone.utc)
+            if interval == "1w":
+                start = (stamp - timedelta(days=stamp.weekday())).replace(
+                    hour=0, minute=0, second=0, microsecond=0,
+                )
+                end = start + timedelta(days=7)
+            else:
+                start = stamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                if start.month == 12:
+                    end = start.replace(year=start.year + 1, month=1)
+                else:
+                    end = start.replace(month=start.month + 1)
+            key = int(start.timestamp() * 1000)
+            bucket = buckets.get(key)
+            if bucket is None:
+                buckets[key] = {
+                    "ts": key, "open": row["open"], "high": row["high"],
+                    "low": row["low"], "close": row["close"],
+                    "volume": row["volume"], "close_ts": int(end.timestamp() * 1000),
+                }
+                continue
+            bucket["high"] = max(bucket["high"], row["high"])
+            bucket["low"] = min(bucket["low"], row["low"])
+            bucket["close"] = row["close"]
+            bucket["volume"] += row["volume"]
+        return [buckets[key] for key in sorted(buckets)]
+
+    async def _fetch_coinbase_candles(self, interval: str, limit: int, symbol: str) -> list:
+        """Fallback public candles when Binance is unavailable from this host."""
+        product = COINBASE_PRODUCTS.get(symbol)
+        granularity = COINBASE_GRANULARITY.get(interval)
+        if not product or not granularity:
+            return []
+
+        session = await self._get_session()
+        daily_aggregation = interval in {"1w", "1M"}
+        target_rows = limit * (7 if interval == "1w" else 32 if interval == "1M" else 1)
+        raw_by_ts: dict[int, list] = {}
+        end = datetime.now(timezone.utc)
+        while len(raw_by_ts) < target_rows:
+            params: dict[str, str | int] = {"granularity": granularity}
+            if daily_aggregation:
+                start = end - timedelta(days=299)
+                params.update(start=start.isoformat().replace("+00:00", "Z"), end=end.isoformat().replace("+00:00", "Z"))
+            try:
+                async with session.get(
+                    COINBASE_CANDLES_URL.format(product=product),
+                    params=params,
+                    timeout=aiohttp.ClientTimeout(total=8),
+                ) as response:
+                    if response.status != 200:
+                        logging.warning("[AUTO_BTC] Coinbase candles HTTP %s", response.status)
+                        return []
+                    payload = await response.json()
+            except Exception as error:
+                logging.warning("[AUTO_BTC] Coinbase candles unavailable: %s", type(error).__name__)
+                return []
+            if not isinstance(payload, list) or not payload:
+                return []
+            for row in payload:
+                if isinstance(row, list) and len(row) >= 6:
+                    raw_by_ts[int(row[0])] = row
+            if not daily_aggregation or len(payload) < 300:
+                break
+            end = start - timedelta(seconds=1)
+
+        rows = []
+        for row in sorted(raw_by_ts.values(), key=lambda value: int(value[0])):
+            ts_ms = int(row[0]) * 1000
+            rows.append({
+                "ts": ts_ms, "low": float(row[1]), "high": float(row[2]),
+                "open": float(row[3]), "close": float(row[4]), "volume": float(row[5]),
+                "close_ts": ts_ms + granularity * 1000,
+            })
+        rows = self._aggregate_coinbase_daily(rows, interval)
+        self._market_data_sources.add("coinbase_exchange")
+        return rows[-limit:]
+
     async def _fetch_candles(self, interval: str, limit: int,
                              symbol: str = "BTCUSDT") -> list:
-        """Obtiene velas de Binance REST API. v8: symbol configurable."""
+        """Fetch primary Binance candles with a public Coinbase fallback."""
         session = await self._get_session()
         params = {
             "symbol":   symbol,
@@ -342,7 +446,7 @@ class AutoBTC:
             ) as r:
                 if r.status != 200:
                     logging.warning(f"[AUTO_BTC] Binance klines HTTP {r.status}")
-                    return []
+                    return await self._fetch_coinbase_candles(interval, limit, symbol)
                 raw = await r.json()
             candles = []
             for row in raw:
@@ -355,10 +459,11 @@ class AutoBTC:
                     "volume": float(row[5]),
                     "close_ts": int(row[6]),
                 })
+            self._market_data_sources.add("binance_spot")
             return candles
         except Exception as e:
-            logging.warning(f"[AUTO_BTC] _fetch_candles error: {e}")
-            return []
+            logging.warning("[AUTO_BTC] Binance candles unavailable: %s", type(e).__name__)
+            return await self._fetch_coinbase_candles(interval, limit, symbol)
 
     async def _get_higher_timeframe(self, symbol: str, interval: str, now_ms: int) -> dict:
         """Refresh a higher-timeframe view only when its forming bar can close."""
@@ -385,7 +490,10 @@ class AutoBTC:
         summaries = dict(higher)
         summaries["15m"] = summarize_timeframe(candles_15m, now_ms)
         summaries["5m"] = summarize_timeframe(candles_5m, now_ms)
-        return build_topdown_context(symbol, summaries, now_ms)
+        context = build_topdown_context(symbol, summaries, now_ms)
+        if self._market_data_sources:
+            context["source"] = "+".join(sorted(self._market_data_sources))
+        return context
 
     async def _fetch_rsi_oi_context(
         self, symbol: str, direction: str, candles_15m: list[dict]
