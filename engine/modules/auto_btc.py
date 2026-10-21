@@ -204,9 +204,10 @@ STAKE_HIGH_CONV     = 15.00  # v18: 8→15. Dual-TF con WR backtest 88.9% + live
 STAKE_5M            = 7.00   # v18: 5→7. 5m solo: WR 57% — bump modesto.
 STAKE_SMA5          = 7.00   # v18: 5→7. SMA5 (WR 76.2% backtest) — bump.
 STAKE_RSI           = 6.00   # v18: 5→6. RSI standalone — bump mínimo (señal más débil).
-# Pilot candidates are capped at the exchange minimum rather than inheriting
-# historic stakes sized for a much larger bankroll.
-LIVE_CANDIDATE_STAKE = 1.00
+# The CLOB currently enforces a five-share minimum.  At the 0.75 maximum
+# entry price, $4 is the smallest whole-USDC stake that can satisfy it while
+# keeping candidate exposure well below the historic strategy stakes.
+LIVE_CANDIDATE_STAKE = 4.00
 MAX_LOSS_PER_ASSET  = 45.00  # v18: 30→45 — proporcional al budget ×1.5.
 TOTAL_BUDGET    = 300.00  # v18 (2026-04-17): 200→300 (+$100). Live edge validado: WR=87.5%, EV=+$2.48/trade.
 MAX_OPEN_POS    = 16      # v18: 12→16. Más slots para capturar señales concurrentes 15m+5m+SMA5.
@@ -2083,7 +2084,10 @@ class AutoBTC:
                     )
                 else:
                     self._write_status(last_action="idle_no_daily_market", reason="btc_no_daily_market")
-        elif asset_name == "BTC" and not executed_directions:
+        elif asset_name == "BTC" and not executed_directions and not any(
+            signals.get(name) is not None
+            for name in ("bb_stochrsi_15m", "sma5_15m", "bb_stochrsi_5m", "rsi_15m")
+        ):
             self._write_status(
                 last_action="idle_no_intraday_execution",
                 reason="btc_no_5m_15m_execution",

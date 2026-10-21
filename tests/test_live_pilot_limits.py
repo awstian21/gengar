@@ -51,6 +51,10 @@ def test_candidate_probabilities_are_specific_to_the_validated_holdout_signals()
     assert bot._signal_win_probability("BB_STOCHRSI_DUAL_TF_ETH") is None
 
 
+def test_live_candidate_stake_covers_five_share_minimum_at_price_cap():
+    assert auto_btc.LIVE_CANDIDATE_STAKE >= 5 * auto_btc.MAX_ENTRY_PRICE
+
+
 def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVE_PILOT", "true")
