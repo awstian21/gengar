@@ -108,8 +108,10 @@ async def main() -> None:
     redeemer = LiveRedeemer(client, pilot_wallet)
 
     logging.critical(
-        "[AUTO_BTC_LIVE] ACTIVE | BTC-only | fractional Kelly=%s | "
+        "[AUTO_BTC_LIVE] ACTIVE | assets=%s | candidates=%s | fractional Kelly=%s | "
         "deployable=$%.2f | bankroll=$%.2f",
+        ",".join(auto_btc._assets),
+        auto_btc._live_candidates,
         CONFIG.kelly_fraction,
         auto_btc_module.TOTAL_BUDGET,
         snapshot.clob_cash,

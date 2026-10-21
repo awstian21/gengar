@@ -28,6 +28,29 @@ def test_live_pilot_uses_btc_only_and_test_status_file(tmp_path, monkeypatch):
     assert status_path.exists()
 
 
+def test_live_pilot_candidates_add_only_eth(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    with patch.dict(os.environ, {"LIVE_PILOT": "true", "LIVE_AUTOBTC_CANDIDATES": "true"}):
+        bot = AutoBTC(client=object(), kill_switch=object(), status_file=str(tmp_path / "status.json"))
+
+    assert list(bot._assets) == ["BTC", "ETH"]
+    assert bot._live_candidates is True
+
+
+def test_candidate_probabilities_are_specific_to_the_validated_holdout_signals():
+    assert auto_btc.signal_win_probability("RSI_15M_BTC") is None
+    assert auto_btc.signal_win_probability("BB_STOCHRSI_15M_ETH") is None
+    original_config = auto_btc.CONFIG
+    auto_btc.CONFIG = replace(auto_btc.CONFIG, dry_run=False)
+    with patch.dict(os.environ, {"LIVE_PILOT": "true", "LIVE_AUTOBTC_CANDIDATES": "true"}):
+        bot = AutoBTC(client=object(), kill_switch=object())
+    auto_btc.CONFIG = original_config
+    assert bot._signal_win_probability("RSI_15M_BTC") == 0.565
+    assert bot._signal_win_probability("BB_STOCHRSI_15M_ETH") == 0.560
+    assert bot._signal_win_probability("BB_STOCHRSI_DUAL_TF_ETH") is None
+
+
 def test_dry_run_does_not_enable_live_pilot(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVE_PILOT", "true")

@@ -68,6 +68,14 @@ LEGACY_WIN_PROB_BY_SIGNAL = {
     "BB_STOCHRSI_15M_BTC": 0.712,
 }
 
+# Directional holdout replay, 2026-03-25 through 2026-04-10.  Candidate
+# probabilities deliberately live outside the legacy map: they can be used
+# only by an explicitly enabled live pilot, never by the general engine.
+LIVE_PILOT_CANDIDATE_WIN_PROB_BY_SIGNAL = {
+    "RSI_15M_BTC": 0.565,
+    "BB_STOCHRSI_15M_ETH": 0.560,
+}
+
 # This is a descriptive result from a direction-only historical replay, not a
 # calibrated executable win probability.  It must never feed sizing or EV.
 SMA5_HISTORICAL_DIRECTIONAL_WR = 0.762
@@ -196,6 +204,9 @@ STAKE_HIGH_CONV     = 15.00  # v18: 8→15. Dual-TF con WR backtest 88.9% + live
 STAKE_5M            = 7.00   # v18: 5→7. 5m solo: WR 57% — bump modesto.
 STAKE_SMA5          = 7.00   # v18: 5→7. SMA5 (WR 76.2% backtest) — bump.
 STAKE_RSI           = 6.00   # v18: 5→6. RSI standalone — bump mínimo (señal más débil).
+# Pilot candidates are capped at the exchange minimum rather than inheriting
+# historic stakes sized for a much larger bankroll.
+LIVE_CANDIDATE_STAKE = 1.00
 MAX_LOSS_PER_ASSET  = 45.00  # v18: 30→45 — proporcional al budget ×1.5.
 TOTAL_BUDGET    = 300.00  # v18 (2026-04-17): 200→300 (+$100). Live edge validado: WR=87.5%, EV=+$2.48/trade.
 MAX_OPEN_POS    = 16      # v18: 12→16. Más slots para capturar señales concurrentes 15m+5m+SMA5.
@@ -213,9 +224,11 @@ MIN_ORDER_USDC  = 1.00
 # the CLOB without admitting uncontrolled price movement.
 FOK_SLIPPAGE_BUFFER = 0.01
 
-# The live pilot must use the backtested 15-minute StochRSI+Bollinger signal
-# only. SMA5, 5m and RSI standalone remain available for research/paper runs.
+# The default live pilot uses the validated BTC core.  The two explicitly
+# selected candidates below are enabled only with LIVE_AUTOBTC_CANDIDATES=true.
+# SMA5 and 5m remain unavailable for live execution.
 LIVE_PILOT_VALIDATED_CORE_ONLY = True
+LIVE_PILOT_CANDIDATE_SIGNALS = frozenset({"RSI_15M_BTC", "BB_STOCHRSI_15M_ETH"})
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 JOURNAL_FILE     = "logs/auto_btc_journal.jsonl"
@@ -265,9 +278,18 @@ class AutoBTC:
         self._live_kelly_mode = self._live_pilot and os.environ.get(
             "LIVE_AUTOBTC_KELLY", "false"
         ).lower() == "true"
+        self._live_candidates = self._live_pilot and os.environ.get(
+            "LIVE_AUTOBTC_CANDIDATES", "false"
+        ).lower() == "true"
         self._live_bankroll = float(live_bankroll or 0.0)
         btc_only = os.environ.get("AUTO_BTC_ONLY", "false").lower() == "true"
-        self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if (self._live_pilot or btc_only) else SUPPORTED_ASSETS
+        if self._live_pilot:
+            pilot_assets = {"BTC": SUPPORTED_ASSETS["BTC"]}
+            if self._live_candidates:
+                pilot_assets["ETH"] = SUPPORTED_ASSETS["ETH"]
+            self._assets = pilot_assets
+        else:
+            self._assets = {"BTC": SUPPORTED_ASSETS["BTC"]} if btc_only else SUPPORTED_ASSETS
         self._positions_file = (
             "logs/auto_btc_positions_live_pilot.json" if self._live_pilot else POSITIONS_FILE
         )
@@ -1303,7 +1325,7 @@ class AutoBTC:
         """
         if not self._live_kelly_mode or self._live_bankroll <= 0:
             return fallback
-        win_prob = signal_win_probability(signal_name)
+        win_prob = self._signal_win_probability(signal_name)
         if win_prob is None:
             return 0.0
         max_pct = 0.05 if "DUAL" in signal_name else 0.04
@@ -1316,6 +1338,15 @@ class AutoBTC:
                 max_pct=max_pct,
             ),
         )
+
+    def _signal_win_probability(self, signal_name: str) -> Optional[float]:
+        """Resolve candidates only inside the explicitly enabled live pilot."""
+        legacy = signal_win_probability(signal_name)
+        if legacy is not None:
+            return legacy
+        if self._live_pilot and self._live_candidates:
+            return LIVE_PILOT_CANDIDATE_WIN_PROB_BY_SIGNAL.get(signal_name)
+        return None
 
     async def _place_trade(
         self,
@@ -1374,7 +1405,7 @@ class AutoBTC:
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — policy paper_only")
             return
 
-        win_prob = signal_win_probability(signal_name)
+        win_prob = self._signal_win_probability(signal_name)
         if win_prob is None and not CONFIG.dry_run:
             self._write_status(
                 phase="trade_gate", signal=signal_name,
@@ -1385,8 +1416,8 @@ class AutoBTC:
             return
 
         if self._live_pilot and not self._live_kelly_mode:
-            allow_single_tf_rsi = signal_name == "RSI_15M_BTC"
-            if not dual_tf and not allow_single_tf_rsi:
+            allow_candidate = signal_name in LIVE_PILOT_CANDIDATE_SIGNALS and self._live_candidates
+            if not dual_tf and not allow_candidate:
                 self._write_status(
                     phase="trade_gate",
                     signal=signal_name,
@@ -1397,7 +1428,7 @@ class AutoBTC:
                     f"[AUTO_BTC] PILOT SKIP {signal_name} — requiere confirmación dual-TF"
                 )
                 return
-            stake = min(stake, 1.0)
+            stake = min(stake, LIVE_CANDIDATE_STAKE)
 
         stake = self._kelly_stake(price=price, signal_name=signal_name, fallback=stake)
         if stake < 0.50:
@@ -1911,8 +1942,15 @@ class AutoBTC:
                     f"(vol_ok={vol_ok})"
                 )
             else:
-                signal_name = f"BB_STOCHRSI_DUAL_TF_{asset_name}" if dual_tf else f"BB_STOCHRSI_15M_{asset_name}"
-                stake_bb = min(STAKE_HIGH_CONV if dual_tf else STAKE_NORMAL, asset_budget)
+                is_eth_candidate = self._live_pilot and self._live_candidates and asset_name == "ETH"
+                signal_name = (
+                    "BB_STOCHRSI_15M_ETH" if is_eth_candidate
+                    else (f"BB_STOCHRSI_DUAL_TF_{asset_name}" if dual_tf else f"BB_STOCHRSI_15M_{asset_name}")
+                )
+                stake_bb = min(
+                    LIVE_CANDIDATE_STAKE if is_eth_candidate else (STAKE_HIGH_CONV if dual_tf else STAKE_NORMAL),
+                    asset_budget,
+                )
                 # OPT-01 PAPER LOCK 2026-04-19: hardcoded paper. NO usar env var.
                 # Para activar live: cambiar el `True` siguiente a `False` directamente en código.
                 _OPT01_PAPER_LOCKED = True  # PAPER LOCK — irrompible vía env var
@@ -1934,7 +1972,7 @@ class AutoBTC:
                             await self._place_trade(
                                 direction=sig_bb, token_id=token_id, price=price,
                                 stake=stake_bb, title=market["title"],
-                                signal_name=signal_name, atr=atr_15m, dual_tf=dual_tf,
+                                signal_name=signal_name, atr=atr_15m, dual_tf=(dual_tf and not is_eth_candidate),
                                 market_slug=market.get("slug"), market_id=market.get("market_id"),
                                 market_version=market.get("market_version"),
                                 topdown_context=topdown_context,
@@ -1998,7 +2036,8 @@ class AutoBTC:
 
         # ── Señal 4: RSI extremo 15m — sin filtro de volumen ─────────────────
         sig_rsi = signals.get("rsi_15m")
-        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY) and sig_rsi is not None and sig_rsi not in executed_directions:
+        allow_live_btc_rsi = self._live_pilot and self._live_candidates and asset_name == "BTC"
+        if (not self._live_pilot or not LIVE_PILOT_VALIDATED_CORE_ONLY or allow_live_btc_rsi) and sig_rsi is not None and sig_rsi not in executed_directions:
             rsi_oi_context = await self._fetch_rsi_oi_context(symbol, sig_rsi, candles_15m)
             self._write_status(rsi_oi_context=rsi_oi_context)
             market = await self._find_active_market(sig_rsi, "15m", asset_keywords=asset_kw)
@@ -2011,7 +2050,7 @@ class AutoBTC:
                 if price is not None:
                     await self._place_trade(
                         direction=sig_rsi, token_id=token_id, price=price,
-                        stake=STAKE_RSI, title=market["title"],
+                        stake=LIVE_CANDIDATE_STAKE if allow_live_btc_rsi else STAKE_RSI, title=market["title"],
                         signal_name=f"RSI_15M_{asset_name}", atr=atr_15m, dual_tf=False,
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),
