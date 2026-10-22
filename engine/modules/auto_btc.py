@@ -76,6 +76,13 @@ LIVE_PILOT_CANDIDATE_WIN_PROB_BY_SIGNAL = {
     "BB_STOCHRSI_15M_ETH": 0.560,
 }
 
+# The TAR resolved-market replay (1,022 BTC observations) measured 55.8% for
+# this exact threshold. It remains an execution-limited hypothesis: it may be
+# trialled only through its own opt-in pilot, never through the broad candidate
+# switch that also permits RSI/ETH.
+LIVE_PILOT_SMA_SIGNAL = "SMA5_15M_BTC"
+LIVE_PILOT_SMA_WIN_PROB = 0.558
+
 # This is a descriptive result from a direction-only historical replay, not a
 # calibrated executable win probability.  It must never feed sizing or EV.
 SMA5_HISTORICAL_DIRECTIONAL_WR = 0.762
@@ -281,6 +288,9 @@ class AutoBTC:
         ).lower() == "true"
         self._live_candidates = self._live_pilot and os.environ.get(
             "LIVE_AUTOBTC_CANDIDATES", "false"
+        ).lower() == "true"
+        self._live_sma_pilot = self._live_pilot and os.environ.get(
+            "LIVE_AUTOBTC_SMA_PILOT", "false"
         ).lower() == "true"
         self._live_bankroll = float(live_bankroll or 0.0)
         btc_only = os.environ.get("AUTO_BTC_ONLY", "false").lower() == "true"
@@ -1345,6 +1355,8 @@ class AutoBTC:
         legacy = signal_win_probability(signal_name)
         if legacy is not None:
             return legacy
+        if self._live_sma_pilot and signal_name == LIVE_PILOT_SMA_SIGNAL:
+            return LIVE_PILOT_SMA_WIN_PROB
         if self._live_pilot and self._live_candidates:
             return LIVE_PILOT_CANDIDATE_WIN_PROB_BY_SIGNAL.get(signal_name)
         return None
@@ -1401,7 +1413,8 @@ class AutoBTC:
             paper_decision("rejected", "durable_state_unverified")
             return
 
-        if not CONFIG.dry_run and is_paper_only_signal(signal_name):
+        live_sma_pilot_signal = self._live_sma_pilot and signal_name == LIVE_PILOT_SMA_SIGNAL
+        if not CONFIG.dry_run and is_paper_only_signal(signal_name) and not live_sma_pilot_signal:
             self._write_status(phase="trade_gate", signal=signal_name, last_action="skip_paper_only_signal", reason="sma5_paper_only")
             logging.info(f"[AUTO_BTC] SKIP {signal_name} — policy paper_only")
             return
@@ -1417,7 +1430,10 @@ class AutoBTC:
             return
 
         if self._live_pilot and not self._live_kelly_mode:
-            allow_candidate = signal_name in LIVE_PILOT_CANDIDATE_SIGNALS and self._live_candidates
+            allow_candidate = (
+                (signal_name in LIVE_PILOT_CANDIDATE_SIGNALS and self._live_candidates)
+                or live_sma_pilot_signal
+            )
             if not dual_tf and not allow_candidate:
                 self._write_status(
                     phase="trade_gate",
@@ -1984,7 +2000,8 @@ class AutoBTC:
         # ── Señal 2: SMA5 15m (independiente, sin filtro de volumen) ─────────
         sig_sma = signals["sma5_15m"]
         sma_signal_name = f"SMA5_15M_{asset_name}"
-        if (not self._live_pilot or not is_paper_only_signal(sma_signal_name)) and sig_sma is not None and sig_sma not in executed_directions:
+        allow_live_sma = self._live_sma_pilot and sma_signal_name == LIVE_PILOT_SMA_SIGNAL
+        if (not self._live_pilot or not is_paper_only_signal(sma_signal_name) or allow_live_sma) and sig_sma is not None and sig_sma not in executed_directions:
             market = await self._find_active_market(sig_sma, "15m", asset_keywords=asset_kw)
             if market is None:
                 self._write_status(last_action="skip_sma_no_market_15m", reason=f"{asset_name}_sma_no_market_15m", signal=f"SMA5_15M_{asset_name}")
@@ -1995,7 +2012,7 @@ class AutoBTC:
                 if price is not None:
                     await self._place_trade(
                         direction=sig_sma, token_id=token_id, price=price,
-                        stake=STAKE_SMA5, title=market["title"],
+                        stake=LIVE_CANDIDATE_STAKE if allow_live_sma else STAKE_SMA5, title=market["title"],
                         signal_name=sma_signal_name, atr=atr_15m, dual_tf=False,
                         market_slug=market.get("slug"), market_id=market.get("market_id"),
                         market_version=market.get("market_version"),

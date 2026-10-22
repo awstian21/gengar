@@ -514,6 +514,35 @@ def test_sma5_is_paper_only_even_when_place_trade_is_called_directly(tmp_path, m
     assert json.loads((tmp_path / "status.json").read_text())["last_action"] == "skip_paper_only_signal"
 
 
+def test_explicit_sma_pilot_can_place_only_the_bounded_btc_sma_signal(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_btc, "CONFIG", replace(auto_btc.CONFIG, dry_run=False))
+    monkeypatch.setattr(auto_btc, "_gb", _FakeBudget(calls))
+    import core.event_bus as event_bus
+    import core.telegram_alerts as telegram_alerts
+    monkeypatch.setattr(event_bus.bus, "publish", _noop_publish)
+    monkeypatch.setattr(telegram_alerts, "notify_trade_opened", lambda _data: None)
+
+    with patch.dict(os.environ, {
+        "LIVE_PILOT": "true",
+        "LIVE_AUTOBTC_SMA_PILOT": "true",
+        "LIVE_AUTOBTC_CANDIDATES": "false",
+    }):
+        bot = AutoBTC(_AcceptedClient(calls), _FakeKillSwitch(), status_file=str(tmp_path / "status.json"))
+        assert bot._live_sma_pilot is True
+        assert bot._live_candidates is False
+        assert bot._signal_win_probability("SMA5_15M_BTC") == 0.558
+        assert bot._signal_win_probability("SMA5_15M_ETH") is None
+        asyncio.run(bot._place_trade(
+            "UP", "sma5-pilot", 0.50, 7.0, "Bitcoin Up or Down",
+            "SMA5_15M_BTC", 100.0, False,
+        ))
+
+    assert [call[0] for call in calls[:2]] == ["reserve", "place_market_order"]
+    assert bot._open_positions["sma5-pilot"]["stake"] == auto_btc.LIVE_CANDIDATE_STAKE
+
+
 def test_paper_ledger_is_append_only_and_records_rejected_candidate(tmp_path, monkeypatch):
     calls = []
     monkeypatch.chdir(tmp_path)
