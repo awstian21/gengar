@@ -77,7 +77,7 @@ Gengar OS is a high-performance, mathematically rigorous execution engine design
 
 **Math:** Buy both sides, pay 2x2% fees + gas. If net edge > 1%, execute. Revenue: $0.05-$0.30 per arb, 1-3 per day. Zero risk.
 
-### 5. auto_btc.py — BTC Bracket Sniper
+### 5. auto_btc.py — BTC Bracket Sniper (EDGE TESTED)
 **What it does:** Trades Bitcoin "Up or Down" 5-minute bracket markets using technical signals. Primary revenue source: 83% WR historically, $100 allocation (67% of total capital).
 
 ### 6. haunter/haunter.py — RSI/Stochastic + Lag Signal
